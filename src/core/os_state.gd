@@ -128,6 +128,21 @@ func _build_network() -> void:
 		], ["root"], [
 			_file("/etc/nginx/sites-enabled/default", "# ACME staging vhost\nserver {\n    listen 443 ssl default_server;\n    server_name _;\n    ssl_certificate /etc/ssl/certs/ssl-cert-snakeoil.pem;\n}\n"),
 		], "Serves the default snakeoil certificate. Flags the expiring certificate the assessment team noted."),
+		_host("10.20.4.35", "acme-ci-01", "Build server", "Ubuntu 22.04 LTS", "10.20.4.0/24", [
+			_port(22, "tcp", "ssh", "OpenSSH 8.9p1"),
+			_port(8080, "tcp", "http-alt", "Jetty 10.0.20 (Jenkins 2.452)"),
+			_port(50000, "tcp", "jenkins-agent", "Jenkins Remoting 3.1"),
+		], ["jenkins", "build"], [
+			_file("/var/jenkins_home/config.xml", "<?xml version='1.1' encoding='UTF-8'?>\n<hudson>\n  <version>2.452</version>\n  <useSecurity>false</useSecurity>\n  <authorizationStrategy class=\"hudson.security.AuthorizationStrategy$Unsecured\"/>\n  <slaveAgentPort>50000</slaveAgentPort>\n</hudson>\n"),
+			_file("/var/jenkins_home/jobs/acme-booking/config.xml", "<project>\n  <description>Builds and deploys the ACME booking application.</description>\n  <scm class=\"hudson.scm.NullSCM\"/>\n  <builders>\n    <hudson.tasks.Shell>\n      <command>scp target/booking.war deploy@acme-app-01:/opt/tomcat/webapps/</command>\n    </hudson.tasks.Shell>\n  </builders>\n</project>\n"),
+		], "Builds and deploys the ACME booking application. The Jenkins controller has no authentication configured and deploys straight to acme-app-01."),
+		_host("10.20.4.36", "acme-wiki-01", "Documentation server", "Ubuntu 22.04 LTS", "10.20.4.0/24", [
+			_port(22, "tcp", "ssh", "OpenSSH 8.9p1"),
+			_port(80, "tcp", "http", "nginx 1.24.0 (proxy)"),
+			_port(8090, "tcp", "http-alt", "Atlassian Confluence 7.19.6"),
+		], ["confluence"], [
+			_file("/var/atlassian/application-data/confluence/confluence.cfg.xml", "<confluence-configuration>\n  <buildNumber>8703</buildNumber>\n  <version>7.19.6</version>\n  <database-type>postgresql</database-type>\n</confluence-configuration>\n"),
+		], "Hosts the internal engineering wiki. The Confluence version is two years behind the vendor support line."),
 		_host("10.20.8.5", "dmz-fw-01", "DMZ firewall", "VANTA Gateway OS 3.2", "10.20.8.0/24", [
 			_port(22, "tcp", "ssh", "OpenSSH 9.6"),
 			_port(443, "tcp", "https", "VANTA firewall console"),
@@ -143,11 +158,21 @@ func _build_network() -> void:
 			_port(587, "tcp", "submission", "Postfix 3.8"),
 			_port(993, "tcp", "imaps", "Dovecot 2.3"),
 		], ["postfix"], [], "Handles mail for acme.example."),
+		_host("10.20.8.15", "acme-ftp-01", "Legacy file transfer", "Windows Server 2016", "10.20.8.0/24", [
+			_port(21, "tcp", "ftp", "Microsoft ftpd 10.0"),
+			_port(3389, "tcp", "rdp", "Windows RDP", "filtered"),
+		], ["ftpuser"], [
+			_file("C:\\inetpub\\ftproot\\README.txt", "Drop files for the booking platform migration here.\r\nThis share is temporary and will be removed after the December cut-over.\r\n"),
+		], "Legacy FTP share kept alive for a migration that finished in 2025. Reads and writes are allowed without authentication."),
 		_host("10.20.12.14", "vpn-gw-01", "VPN gateway", "VANTA Gateway OS 3.2", "10.20.12.0/24", [
 			_port(443, "tcp", "https", "OpenVPN 2.6"),
 		], ["admin"], [], "Remote access concentrator used by staff working off-site."),
 	]
 	alerts = [
+		_alert("10:36:12", "Unauthenticated Jenkins Access", "High", "198.51.100.25", "10.20.4.35", "New"),
+		_alert("10:35:02", "Anonymous FTP Write", "High", "203.0.113.45", "10.20.8.15", "Investigating"),
+		_alert("10:34:18", "Outdated Confluence Probe", "Medium", "198.51.100.25", "10.20.4.36", "New"),
+		_alert("10:33:40", "Deployment Outside Change Window", "Low", "10.20.4.35", "10.20.4.31", "New"),
 		_alert("10:32:45", "Brute Force Login Attempt", "Critical", "203.0.113.45", "10.20.4.31", "New"),
 		_alert("10:31:12", "Malware Detected", "High", "198.51.100.25", local_ip, "New"),
 		_alert("10:30:05", "Phishing URL Detected", "Medium", "203.0.113.78", "10.20.4.10", "Investigating"),
@@ -308,6 +333,21 @@ func _build_cyber() -> void:
 			"fs-01 SMB configuration reports signing as optional",
 			"Require SMB signing through policy and monitor for unsigned sessions.",
 			"Open"),
+		_vuln("VANTA-006", "10.20.4.35", "High", "8.8", 8080, "Unauthenticated Jenkins script console",
+			"The build server runs with security disabled, so anyone who can reach 8080 can open the script console and run commands as the jenkins service account. That account deploys to the application tier.",
+			"config.xml on acme-ci-01 sets useSecurity=false and an Unsecured authorization strategy",
+			"Enable authentication and matrix authorisation, remove anonymous script access, and scope the deploy account to the application host.",
+			"Open"),
+		_vuln("VANTA-007", "10.20.8.15", "High", "7.5", 21, "Anonymous FTP with write access",
+			"The legacy FTP share accepts anonymous logins and allows uploads, giving the internet a drop box directly beside the ACME application tier.",
+			"ftp 10.20.8.15 answers USER anonymous and permits STOR on the root share",
+			"Retire the share or require authenticated FTPS, and restrict the DMZ listener to the migration host only.",
+			"Open"),
+		_vuln("VANTA-008", "10.20.4.36", "Medium", "5.9", 8090, "Outdated Confluence with public exploits",
+			"The engineering wiki runs Confluence 7.19.6, which is outside vendor support and has published remote code execution advisories for older 7.x releases.",
+			"Server response header and confluence.cfg.xml both report 7.19.6",
+			"Upgrade to a supported Confluence release, restrict 8090 to the engineering VLAN, and review the plugin inventory.",
+			"Open"),
 	]
 	packet_capture = [
 		_packet(1, "0.000000", "10.20.4.17", "10.20.0.10", "DNS", 74, "Standard query 0x1a2b A acme.example", 51234, 53, "0x0100"),
@@ -326,6 +366,14 @@ func _build_cyber() -> void:
 		_packet(14, "1.215004", "10.20.4.17", "10.20.4.21", "ICMP", 98, "Echo (ping) request  id=0x0012, seq=1/256, ttl=64", 0, 0, ""),
 		_packet(15, "1.480332", "10.20.4.17", "185.220.101.45", "TLS", 583, "Client Hello (SNI: update-checker.example)", 50777, 443, "0x0018"),
 		_packet(16, "1.602771", "10.20.4.17", "broadcast", "ARP", 42, "Who has 10.20.4.1? Tell 10.20.4.17", 0, 0, ""),
+		_packet(17, "1.884002", "10.20.4.17", "10.20.4.35", "TCP", 74, "51880 > 8080 [SYN] Seq=0 Win=64240 Len=0", 51880, 8080, "0x0002"),
+		_packet(18, "1.902114", "10.20.4.35", "10.20.4.17", "HTTP", 386, "HTTP/1.1 200 OK  X-Jenkins: 2.452  (no authentication)", 8080, 51880, "0x0018"),
+		_packet(19, "2.104388", "10.20.4.17", "10.20.4.35", "HTTP", 442, "POST /scriptText HTTP/1.1  (Groovy script console)", 51880, 8080, "0x0018"),
+		_packet(20, "2.330109", "10.20.4.17", "10.20.4.36", "HTTP", 378, "GET /login.action HTTP/1.1  Host: acme-wiki-01", 51990, 8090, "0x0018"),
+		_packet(21, "2.550844", "10.20.4.36", "10.20.4.17", "HTTP", 612, "HTTP/1.1 200 OK  (Confluence 7.19.6)", 8090, 51990, "0x0018"),
+		_packet(22, "2.914007", "10.20.4.17", "10.20.8.15", "FTP", 96, "Request: USER anonymous", 50411, 21, "0x0018"),
+		_packet(23, "2.938112", "10.20.8.15", "10.20.4.17", "FTP", 108, "Response: 230 Login successful (anonymous)", 21, 50411, "0x0018"),
+		_packet(24, "3.104557", "10.20.4.17", "10.20.4.12", "SMB2", 382, "Tree Connect Request \\\\fs-01\\Clients", 50512, 445, "0x0018"),
 	]
 	event_log = [
 		_event("10:32:45", "Security", 4625, "Warning", "dc-01", "An account failed to log on. Subject: a.johnson, Source: 10.20.4.31, Logon type: 3."),
@@ -349,6 +397,12 @@ func _build_cyber() -> void:
 		_event("Yesterday 11:27:09", "Firewall", 5157, "Warning", "dmz-fw-01", "Reconnaissance scan from 192.0.2.88 blocked at the DMZ firewall."),
 		_event("07:05:00", "System", 7045, "Information", machine_name, "A service was installed: VANTA Endpoint Sensor 4.2."),
 		_event("07:01:12", "Security", 1102, "Warning", machine_name, "The audit log was cleared. Subject: WKS-ANALYST-07\\a.johnson."),
+		_event("10:36:44", "Application", 2003, "Information", "acme-ci-01", "Jenkins controller started with security disabled. Script approval is bypassed for the jenkins account."),
+		_event("10:35:51", "Security", 4624, "Information", "acme-ci-01", "An account was successfully logged on. Logon type: 3. Source: 10.20.4.17. Account: jenkins."),
+		_event("10:34:06", "Application", 4000, "Warning", "acme-wiki-01", "Confluence version check: 7.19.6 is outside the supported branch. Plugin inventory reports 14 outdated add-ons."),
+		_event("10:33:22", "Security", 4663, "Information", "acme-ftp-01", "An attempt was made to access an object. Object: C:\\inetpub\\ftproot. Account: ANONYMOUS LOGON."),
+		_event("10:32:07", "System", 7036, "Information", "acme-ftp-01", "The FTP Server service entered the running state after the migration rollback."),
+		_event("09:48:10", "Application", 1001, "Information", "acme-cert-01", "Certificate renewal workflow started for CN=acme.example. Expected completion 2026-12-11."),
 	]
 
 func _vuln(id: String, host: String, severity: String, cvss: String, port: int, title: String, description: String, evidence: String, remediation: String, status: String) -> Dictionary:
@@ -538,11 +592,84 @@ admin,tomcat,changeme,default credentials left in place
 - 10.20.4.31 admin console is reachable from the assessment desk
 - Tomcat manager page still uses a default password
 - Certificate on 10.20.4.44 expires in 12 days
+- Jenkins on 10.20.4.35 answers without authentication
+- Legacy FTP on 10.20.8.15 still accepts anonymous uploads
 - Next step: confirm whether the admin console is in scope
 
 Reminder: collect a screenshot and the request/response pair as evidence.
 """)
-	_add_folder(acme, "evidence")
+	_add_file(acme, "appendix_a.txt", """APPENDIX A - AUTHORISED EXTERNAL ADDRESS RANGES
+
+Corporate LAN (10.20.4.0/24)
+  10.20.4.1    gateway
+  10.20.4.10   domain controller
+  10.20.4.12   file server
+  10.20.4.17   analyst workstation
+  10.20.4.21   print server
+  10.20.4.31   application server
+  10.20.4.33   database server
+  10.20.4.35   build server
+  10.20.4.36   documentation wiki
+  10.20.4.44   certificate host
+
+Client DMZ (10.20.8.0/24)
+  10.20.8.5    dmz firewall
+  10.20.8.10   web server
+  10.20.8.15   legacy FTP share
+  10.20.8.20   mail server
+
+OUT OF SCOPE
+The VPN pool (10.20.12.0/24) and all third-party hosting are excluded.
+Testing outside this appendix is a scope breach and is logged.
+""")
+	_add_file(acme, "meeting_notes.md", """# ACME kickoff - 2026-12-08 09:15
+
+Present: Priya Nair (VANTA lead), Alex Johnson (tester), Marta Ellison (ACME CTO)
+
+- Testing window is 08 Dec 09:00 to 11 Dec 18:00. No DoS, no social engineering.
+- Marta confirmed the build server and wiki are both operated by ACME, not a hosting provider.
+- ACME asked for the certificate finding to be written as a business risk, not just a CVSS score.
+- Evidence goes into the shared client folder; nothing leaves the workstation unhashed.
+""")
+	_add_file(acme, "previous_findings.txt", """VANTA - prior ACME engagement summary (2025-06)
+
+F-01  Tomcat manager exposed with default credentials ............ Critical
+F-02  Self-signed certificate on the staging host ................. Medium
+F-03  SMB signing optional on the file server ..................... Low
+
+Notes from the last delivery:
+  - F-01 was reported twice; ACME closed it as accepted risk.
+  - The build server was added to scope for this engagement because the
+    platform team now treats deployments as part of the public tier.
+  - Request captured last time: 'GET /manager/html' returned 401 then 200
+    after Basic authentication with admin:changeme.
+""")
+	_add_file(acme, "dns_zone.txt", """; vanta.local zone export - 2026-12-08
+$TTL 300
+@   IN SOA dc-01.vanta.local. hostmaster.vanta.local. ( 2026120801 3600 900 604800 300 )
+    IN NS  dc-01.vanta.local.
+dc-01           IN A 10.20.4.10
+fs-01            IN A 10.20.4.12
+acme-app-01      IN A 10.20.4.31
+acme-db-01       IN A 10.20.4.33
+acme-ci-01       IN A 10.20.4.35
+acme-wiki-01     IN A 10.20.4.36
+acme-cert-01     IN A 10.20.4.44
+acme-web-01      IN A 10.20.8.10
+acme-mail-01     IN A 10.20.8.20
+ftp              IN CNAME acme-ftp-01.vanta.local.
+staging          IN CNAME acme-cert-01.vanta.local.
+""")
+	var evidence_dir := _add_folder(acme, "evidence")
+	_add_file(evidence_dir, "README.txt", """Evidence handling for the ACME assessment
+
+1. Save captures and exports here, named by tool and timestamp.
+2. Hash every file with the Hash Calculator before it is attached.
+3. Keep the original untouched; work on a copy in the lab.
+4. Record the request/response pair for every web finding.
+
+The final report links back to the files in this folder.
+""")
 	_add_file(resolve("/Desktop"), "assessment_checklist.md", """# Engagement checklist
 
 - [x] Review authorized scope
@@ -703,6 +830,19 @@ func copy_item(path: String, dest_folder: String) -> bool:
 	files_changed.emit(dest_folder)
 	return true
 
+func _merge_fs(dst: Dictionary, src: Dictionary) -> void:
+	if String(dst.get("type", "")) != "folder" or String(src.get("type", "")) != "folder":
+		return
+	var children: Dictionary = dst["children"]
+	for name in src["children"].keys():
+		var from: Dictionary = src["children"][name]
+		if not children.has(name):
+			children[name] = from.duplicate(true)
+			continue
+		var to: Dictionary = children[name]
+		if String(to.get("type", "")) == "folder" and String(from.get("type", "")) == "folder":
+			_merge_fs(to, from)
+
 func _repath(node: Dictionary) -> void:
 	var kids: Dictionary = node["children"]
 	for key in kids.keys():
@@ -740,6 +880,9 @@ func _build_processes() -> void:
 		{"pid": 1440, "name": "MsMpEng.exe", "status": "Running", "cpu": 1.6, "ram": 240.0, "user": "SYSTEM", "kind": "service", "path": "C:\\ProgramData\\Microsoft\\Windows Defender\\MsMpEng.exe"},
 		{"pid": 2088, "name": "VANTA-Agent.exe", "status": "Running", "cpu": 2.2, "ram": 214.0, "user": "SYSTEM", "kind": "service", "path": "C:\\Program Files\\VANTA\\Agent\\VANTA-Agent.exe"},
 		{"pid": 3320, "name": "SearchIndexer.exe", "status": "Running", "cpu": 0.3, "ram": 68.0, "user": "SYSTEM", "kind": "service", "path": "C:\\Windows\\System32\\SearchIndexer.exe"},
+		{"pid": 4188, "name": "OUTLOOK.EXE", "status": "Running", "cpu": 0.9, "ram": 186.0, "user": username, "kind": "app", "path": "C:\\Program Files\\Microsoft Office\\root\\Office16\\OUTLOOK.EXE"},
+		{"pid": 4420, "name": "ms-teams.exe", "status": "Running", "cpu": 1.4, "ram": 312.0, "user": username, "kind": "app", "path": "C:\\Program Files\\WindowsApps\\MSTeams\\ms-teams.exe"},
+		{"pid": 4652, "name": "vpncli.exe", "status": "Running", "cpu": 0.2, "ram": 48.0, "user": username, "kind": "app", "path": "C:\\Program Files\\VANTA\\VPN\\vpncli.exe"},
 	]
 	services = [
 		{"name": "Audiosrv", "description": "Windows Audio", "start": "Automatic", "status": "Running"},
@@ -751,6 +894,8 @@ func _build_processes() -> void:
 		{"name": "SamSs", "description": "Security Accounts Manager", "start": "Automatic", "status": "Running"},
 		{"name": "Spooler", "description": "Print Spooler", "start": "Automatic", "status": "Stopped"},
 		{"name": "wuauserv", "description": "Windows Update", "start": "Manual", "status": "Stopped"},
+		{"name": "VantaVPN", "description": "VANTA VPN Client", "start": "Automatic", "status": "Running"},
+		{"name": "TermService", "description": "Remote Desktop Services", "start": "Manual", "status": "Stopped"},
 	]
 
 func sample_processes() -> Array:
@@ -844,11 +989,15 @@ func _build_company() -> void:
 		{"name": "Yuki Tanaka", "role": "Threat Intelligence Analyst", "team": "Threat Intel", "email": "yuki.tanaka@vanta.security", "status": "Away"},
 		{"name": "Owen Grant", "role": "Red Team Operator", "team": "Red Team", "email": "owen.grant@vanta.security", "status": "Offline"},
 		{"name": "Lena Fischer", "role": "GRC Consultant", "team": "Governance", "email": "lena.fischer@vanta.security", "status": "Online"},
+		{"name": "Tom Whitfield", "role": "IT Operations Lead", "team": "IT Operations", "email": "tom.whitfield@vanta.security", "status": "Online"},
+		{"name": "Iris Chen", "role": "Platform Lead (ACME)", "team": "Client Engineering", "email": "iris.chen@acme.example", "status": "In a meeting"},
 	]
 	announcements = [
 		{"title": "Q4 assessment backlog published", "author": "Priya Nair", "when": "Today 09:12", "body": "The Q4 client backlog is now visible in the portal. Confirm your assignments by Friday so resourcing can finalise the schedule."},
 		{"title": "New EDR agent rollout complete", "author": "IT Operations", "when": "Yesterday 17:40", "body": "All analyst workstations now run VANTA Endpoint Sensor 4.2. Report false positives through the SOC channel rather than disabling the agent."},
 		{"title": "Reminder: evidence handling policy", "author": "Compliance", "when": "Monday 11:05", "body": "Screenshots and logs collected during an engagement belong in the client folder under /Documents/Clients. Do not store client data on removable media."},
+		{"title": "ACME build server added to scope", "author": "Priya Nair", "when": "Today 10:40", "body": "The ACME build server (acme-ci-01, 10.20.4.35) and the engineering wiki (acme-wiki-01, 10.20.4.36) are confirmed in scope. The VPN pool remains out of scope."},
+		{"title": "Certificate renewal scheduled", "author": "IT Operations", "when": "Today 09:48", "body": "The ACME certificate renewal is booked for 2026-12-11 17:00. Keep the default-certificate finding in the report as a delivery risk until the change is confirmed."},
 	]
 	project = {
 		"id": "VANTA-2026-0417",
@@ -874,7 +1023,11 @@ func _build_company() -> void:
 		{"id": "m3", "from": "Dana Okafor", "address": "dana.okafor@vanta.security", "subject": "Alert triage handover — night shift", "when": "07:05", "unread": false, "body": "Handing over four open alerts. Two are brute force attempts from 203.0.113.45 and one is a malware detection on WKS-ANALYST-07.\n\nThe fourth looks like a phishing URL in a finance mailbox. I have not clicked it and neither should you — analyse it in the sandbox instead.\n\nDana", "attachments": [{"name": "suspicious_activity.log", "path": "/Downloads/suspicious_activity.log"}]},
 		{"id": "m4", "from": "IT Operations", "address": "it@vanta.security", "subject": "Your password expires in 7 days", "when": "Yesterday", "unread": false, "body": "Your VANTA account password expires in 7 days. Update it from the account settings page to avoid losing access to client engagements.", "attachments": []},
 		{"id": "m5", "from": "Accounts Receivable", "address": "billing@acme-invoices.example", "subject": "Invoice #88213 overdue — immediate action required", "when": "Yesterday", "unread": true, "body": "Dear customer,\n\nOur records show invoice #88213 remains unpaid. To avoid service suspension, confirm your payment details at the portal below within 24 hours.\n\nhttp://acme-invoices.example/secure/pay\n\nAccounts Receivable", "attachments": []},
-		{"id": "m6", "from": "Yuki Tanaka", "address": "yuki.tanaka@vanta.security", "subject": "Threat intel: Luminous Mantle IOCs", "when": "Monday", "unread": false, "body": "New indicators for the Luminous Mantle campaign: 185.220.101.45 and the domain update-checker.example. The campaign targets finance teams with invoice-themed lures, so the mail in your inbox is probably a sample of it.\n\nYuki", "attachments": []},
+				{"id": "m6", "from": "Yuki Tanaka", "address": "yuki.tanaka@vanta.security", "subject": "Threat intel: Luminous Mantle IOCs", "when": "Monday", "unread": false, "body": "New indicators for the Luminous Mantle campaign: 185.220.101.45 and the domain update-checker.example. The campaign targets finance teams with invoice-themed lures, so the mail in your inbox is probably a sample of it.\n\nYuki", "attachments": []},
+		{"id": "m9", "from": "Priya Nair", "address": "priya.nair@vanta.security", "subject": "ACME scope follow-up — build server and wiki added", "when": "10:39", "unread": true, "body": "Alex,\n\nTwo additions to the signed scope: acme-ci-01 (10.20.4.35) and acme-wiki-01 (10.20.4.36). Both are operated by ACME, so they are fair game inside the testing window.\n\nThe VPN pool (10.20.12.0/24) stays out of scope. The full address list is in appendix_a.txt in the client folder, and the scope change is in the announcements.\n\nPriya", "attachments": [{"name": "appendix_a.txt", "path": "/Documents/Clients/ACME/appendix_a.txt"}]},
+		{"id": "m10", "from": "Marcus Bell", "address": "marcus.bell@vanta.security", "subject": "Re: Jenkins on acme-ci-01", "when": "10:42", "unread": true, "body": "The build box has no authentication at all — the config sets useSecurity to false and leaves the script console open. It deploys to acme-app-01 over SCP.\n\nDo not restart it or change the config. Open the console read-only, capture the headers and the script page, and note the deploy path for the write-up.\n\nMarcus", "attachments": []},
+		{"id": "m11", "from": "Tom Whitfield", "address": "tom.whitfield@vanta.security", "subject": "Cert renewal booked for 11 Dec", "when": "09:50", "unread": false, "body": "The ACME certificate renewal is booked for 2026-12-11 at 17:00. Until it lands, keep the default-certificate finding in the report as a business risk rather than closing it early.\n\nTom\nIT Operations", "attachments": []},
+		{"id": "m12", "from": "Dana Okafor", "address": "dana.okafor@vanta.security", "subject": "Invoice lure — do not sign in", "when": "11:05", "unread": true, "body": "The invoice mail in your inbox points at acme-invoices.example, which is not an ACME domain. It is the Luminous Mantle pattern we saw in the night-shift alerts.\n\nYou can look at the page in the Browser sandbox, but do not enter credentials or mark it as trusted. Flag the domain in your report notes.\n\nDana", "attachments": []},
 	]
 	chat_channels = {
 		"acme-assessment": [
@@ -888,6 +1041,13 @@ func _build_company() -> void:
 		],
 		"random": [
 			{"from": "Owen Grant", "when": "Monday", "text": "Whoever keeps booking the lab for 6am, I owe you a coffee and an apology for the angry ticket."},
+			{"from": "Tom Whitfield", "when": "Yesterday", "text": "If the Jenkins box falls over again I am renaming it to acme-ci-02 and pretending it was always like that."},
+		],
+		"engagement-review": [
+			{"from": "Priya Nair", "when": "10:41", "text": "Scope update is in your inbox and the announcements. Build server and wiki are in, VPN pool is out."},
+			{"from": "You", "when": "10:44", "text": "Read it. The Jenkins console has no auth at all, and the FTP share still takes anonymous writes."},
+			{"from": "Marcus Bell", "when": "10:47", "text": "Both are good findings. Keep them inside the window and write them up with the request and response."},
+			{"from": "Priya Nair", "when": "10:52", "text": "And remember the invoice domain in your inbox is not ACME. Do not sign in to it from the workstation."},
 		],
 	}
 	performance = {
@@ -1266,6 +1426,10 @@ func _build_career() -> void:
 			"note": "Detection and triage certification for the operations track."},
 		{"id": "THP", "short": "THP", "name": "VANTA Threat Hunter Practitioner", "topics": ["threat-intel", "logs"], "min_evidence": 8, "min_reviewed": 4, "earned": "",
 			"note": "Hunting certification built around indicators and log correlation."},
+		{"id": "CWA", "short": "CWA", "name": "VANTA Web Application Tester", "topics": ["web", "methodology"], "min_evidence": 9, "min_reviewed": 3, "earned": "",
+			"note": "Web assessment certification for exposed application tiers."},
+		{"id": "CSP", "short": "CSP", "name": "VANTA Cloud Security Practitioner", "topics": ["cloud", "scope"], "min_evidence": 9, "min_reviewed": 3, "earned": "",
+			"note": "Cloud and build pipeline security for delivery work."},
 	]
 	study_topics = {
 		"scope": {"title": "Engagement scoping and authorisation", "area": "Delivery", "studied": false, "when": ""},
@@ -1275,6 +1439,8 @@ func _build_career() -> void:
 		"adversary": {"title": "Adversary emulation basics", "area": "Red team", "studied": false, "when": ""},
 		"logs": {"title": "Evidence and log analysis", "area": "Operations", "studied": false, "when": ""},
 		"threat-intel": {"title": "Threat intelligence indicators", "area": "Intelligence", "studied": false, "when": ""},
+		"web": {"title": "Assessing exposed application tiers", "area": "Delivery", "studied": false, "when": ""},
+		"cloud": {"title": "Build pipelines and credential scope", "area": "Delivery", "studied": false, "when": ""},
 	}
 	career_reviews = [
 		{"date": "2026-09-12", "title": "Q3 performance review", "detail": "Exceeds expectations. Strong evidence handling and clear documentation."},
@@ -1551,6 +1717,8 @@ func _build_web() -> void:
 		{"id": "intranet", "name": "VANTA Intranet", "url": "intranet.vanta.local", "icon": "shield", "tint": Color("#b197fc"), "tag": "Internal", "home": "intranet/home", "note": "Knowledge base, policies and people."},
 		{"id": "techforum", "name": "TechForum", "url": "techforum.example", "icon": "notes", "tint": Color("#ff9f6e"), "tag": "Community", "home": "techforum/home", "note": "Public discussion board."},
 		{"id": "devhub", "name": "DevHub", "url": "devhub.example", "icon": "code", "tint": Color("#5cd79a"), "tag": "Public website", "home": "devhub/home", "note": "Public code and issue tracker."},
+		{"id": "threatlens", "name": "ThreatLens", "url": "threatlens.example", "icon": "search", "tint": Color("#b197fc"), "tag": "Public intel", "home": "threatlens/home", "note": "Public threat research and campaign tracking."},
+		{"id": "invoices", "name": "ACME Invoices", "url": "acme-invoices.example", "icon": "mail", "tint": Color("#ff6b6b"), "tag": "Unverified domain", "home": "invoices/secure/pay", "note": "Domain from the invoice mail. Not an ACME property."},
 	]
 	web_pages = {}
 	_add_page("acme/home", "acme", "/", "ACME Corporation", "Public website", [
@@ -1561,7 +1729,24 @@ func _build_web() -> void:
 		_blk_li("ACME Logistics — route planning and dispatch"),
 		_blk_kv("Head office", "Bristol, United Kingdom"),
 		_blk_kv("Security contact", "security@acme.example"),
-	], [_lnk("About ACME", "acme/about"), _lnk("Services", "acme/services"), _lnk("Newsroom", "acme/news"), _lnk("Careers", "acme/careers")])
+	], [_lnk("About ACME", "acme/about"), _lnk("Services", "acme/services"), _lnk("Newsroom", "acme/news"), _lnk("Careers", "acme/careers"), _lnk("Security", "acme/security"), _lnk("Status", "acme/status")])
+	_add_page("acme/security", "acme", "/security", "Security at ACME", "Public website", [
+		_blk_h("Security at ACME"),
+		_blk_p("ACME runs an external assessment every quarter. Report a suspected issue to the security team and include the affected domain, time and any request or response you captured."),
+		_blk_kv("Contact", "security@acme.example"),
+		_blk_kv("PGP key", "0xC0FFEE41 (fingerprint on request)"),
+		_blk_kv("Response window", "Two business days"),
+		_blk_p("Please do not test systems outside the published scope. The current assessment covers the booking platform, the build server and the engineering wiki."),
+	], [_lnk("Back to home", "acme/home"), _lnk("Service status", "acme/status")])
+	_add_page("acme/status", "acme", "/status", "ACME service status", "Public website", [
+		_blk_h("All systems operational"),
+		_blk_kv("Booking platform", "Operational"),
+		_blk_kv("Payments", "Operational"),
+		_blk_kv("Build pipeline", "Maintenance 2026-12-11 17:00–17:30"),
+		_blk_kv("Engineering wiki", "Operational"),
+		_blk_p("A certificate replacement is scheduled for the staging host on 11 December. The maintenance window is published here and in the change calendar."),
+		_blk_p("Staging host: acme-cert-01.vanta.local. Contact the platform team through the security address if the maintenance window changes."),
+	], [_lnk("Back to home", "acme/home"), _lnk("Security", "acme/security")])
 	_add_page("acme/about", "acme", "/about", "About ACME", "Public website", [
 		_blk_h("A booking platform built over twelve years"),
 		_blk_p("ACME started in a single office in 2014 and now runs a booking platform used by service businesses in the UK, Ireland and the Netherlands."),
@@ -1599,7 +1784,19 @@ func _build_web() -> void:
 		_blk_li("Tomcat manager exposed on 8080 — still a thing?"),
 		_blk_li("Nginx default certificate in production, again"),
 		_blk_li("Do you actually require SMB signing?"),
-	], [_lnk("Tomcat manager thread", "techforum/tomcat"), _lnk("SMB signing thread", "techforum/smb")])
+	], [_lnk("Tomcat manager thread", "techforum/tomcat"), _lnk("SMB signing thread", "techforum/smb"), _lnk("MySQL exposure thread", "techforum/mysql"), _lnk("Jenkins console thread", "techforum/jenkins")])
+	_add_page("techforum/mysql", "techforum", "/thread/1155", "MySQL listener on the whole corporate LAN", "Community thread", [
+		_blk_h("MySQL listener on the whole corporate LAN"),
+		_blk_p("Posted by dba_anna: The booking database still binds to 0.0.0.0 and the firewall rule allows the entire 10.20.4.0/24 range. Every workstation can reach 3306."),
+		_blk_p("Reply from sec_matt: Bind it to the application host, add TLS and make the rule application-tier only. A database on the workstation VLAN is a finding, not a convenience."),
+		_blk_p("Reply from dba_anna: The app tier lives on acme-app-01 and acme-db-01 is the read replica. Both changes are queued for the December maintenance window."),
+	], [_lnk("Back to the forum", "techforum/home"), _lnk("Tomcat manager thread", "techforum/tomcat")])
+	_add_page("techforum/jenkins", "techforum", "/thread/1201", "Build server with no authentication — normal here?", "Community thread", [
+		_blk_h("Build server with no authentication — normal here?"),
+		_blk_p("Posted by pipeline_pete: Our Jenkins controller has security disabled because the old agents could not authenticate. The script console is reachable from the whole corporate LAN."),
+		_blk_p("Reply from sec_matt: That is a remote code execution finding waiting for a reason. Enable authentication, remove anonymous script access and rotate the deploy key that ships to the application tier."),
+		_blk_p("Reply from pipeline_pete: Agreed. It deploys to acme-app-01 as the jenkins account, so the blast radius is the booking platform."),
+	], [_lnk("Back to the forum", "techforum/home"), _lnk("Tomcat manager thread", "techforum/tomcat")])
 	_add_page("techforum/tomcat", "techforum", "/thread/1042", "Tomcat manager exposed on 8080 — still a thing?", "Community thread", [
 		_blk_h("Tomcat manager exposed on 8080 — still a thing?"),
 		_blk_p("Posted by netops_kat: I keep finding Tomcat manager consoles published on 8080 with the default admin:changeme account left in tomcat-users.xml. Two this month alone."),
@@ -1616,7 +1813,15 @@ func _build_web() -> void:
 		_blk_p("DevHub hosts open repositories and issue trackers for small teams."),
 		_blk_li("acme-booking — ACME booking platform (public mirror)"),
 		_blk_li("vanta-tools — internal assessment helper scripts"),
-	], [_lnk("acme-booking", "devhub/acme-booking"), _lnk("vanta-tools", "devhub/vanta-tools")])
+	], [_lnk("acme-booking", "devhub/acme-booking"), _lnk("vanta-tools", "devhub/vanta-tools"), _lnk("acme-booking issues", "devhub/issues/acme-booking")])
+	_add_page("devhub/issues/acme-booking", "devhub", "/acme-booking/issues", "acme-booking — open issues", "Repository", [
+		_blk_h("Open issues (4)"),
+		_blk_li("#212 — Tomcat manager still accepts the default admin account (open, security)"),
+		_blk_li("#219 — Staging certificate expired, renewal booked for 11 Dec (open, ops)"),
+		_blk_li("#224 — Jenkins console reachable from the corporate LAN (open, security)"),
+		_blk_li("#228 — MySQL listener allows the whole workstation range (open, database)"),
+		_blk_p("Issues marked security are triaged by the platform team. The assessment is read-only; do not comment on or close issues during testing."),
+	], [_lnk("Back to the repository", "devhub/acme-booking"), _lnk("Back to DevHub", "devhub/home")])
 	_add_page("devhub/acme-booking", "devhub", "/acme-booking", "acme-booking — README", "Repository", [
 		_blk_h("acme-booking"),
 		_blk_p("Public mirror of the ACME booking platform configuration. Deployment notes are kept in the private repository."),
@@ -1634,7 +1839,11 @@ func _build_web() -> void:
 		_blk_li("Security knowledge base — methodology, reporting, triage, threat intelligence"),
 		_blk_li("Delivery handbook — scoping and authorisation"),
 		_blk_li("People directory — teams and contacts"),
-	], [_lnk("Knowledge base", "intranet/kb"), _lnk("Delivery policies", "intranet/policies")])
+	], [_lnk("Knowledge base", "intranet/kb"), _lnk("Delivery policies", "intranet/policies"), _lnk("People directory", "intranet/people")])
+	var people_blocks: Array = []
+	for person in employees:
+		people_blocks.append(_blk_kv(String(person["name"]), String(person["role"]) + " · " + String(person["team"])))
+	_add_page("intranet/people", "intranet", "/people", "People directory", "Internal", people_blocks, [_lnk("Back to the intranet", "intranet/home")])
 	_add_page("intranet/kb", "intranet", "/kb", "Security knowledge base", "Internal", [
 		_blk_h("Security knowledge base"),
 		_blk_p("Studying an article records it against your professional development and opens the related certification exam."),
@@ -1645,7 +1854,7 @@ func _build_web() -> void:
 		_blk_li("Adversary emulation basics — Red team"),
 		_blk_li("Evidence and log analysis — Operations"),
 		_blk_li("Threat intelligence indicators — Intelligence"),
-	], [_lnk("Scoping and authorisation", "intranet/kb/scope"), _lnk("Assessment methodology", "intranet/kb/methodology"), _lnk("Writing findings", "intranet/kb/reporting"), _lnk("Alert triage", "intranet/kb/triage"), _lnk("Adversary emulation", "intranet/kb/adversary"), _lnk("Evidence and logs", "intranet/kb/logs"), _lnk("Threat intelligence", "intranet/kb/threat-intel")])
+	], [_lnk("Scoping and authorisation", "intranet/kb/scope"), _lnk("Assessment methodology", "intranet/kb/methodology"), _lnk("Writing findings", "intranet/kb/reporting"), _lnk("Alert triage", "intranet/kb/triage"), _lnk("Adversary emulation", "intranet/kb/adversary"), _lnk("Evidence and logs", "intranet/kb/logs"), _lnk("Threat intelligence", "intranet/kb/threat-intel"), _lnk("Exposed application tiers", "intranet/kb/web"), _lnk("Build pipelines and credentials", "intranet/kb/cloud")])
 	_add_page("intranet/kb/scope", "intranet", "/kb/scope", "Engagement scoping and authorisation", "Knowledge base", [
 		_blk_h("Engagement scoping and authorisation"),
 		_blk_p("An engagement starts with a signed scope. The scope names the target ranges, the testing window and the systems that are explicitly excluded."),
@@ -1700,13 +1909,52 @@ func _build_web() -> void:
 		_blk_li("Check indicators against captured traffic and alert history"),
 		_blk_li("Record the source and the date with every indicator"),
 	], [_lnk("Back to the knowledge base", "intranet/kb")], "threat-intel")
+	_add_page("intranet/kb/web", "intranet", "/kb/web", "Assessing exposed application tiers", "Knowledge base", [
+		_blk_h("Assessing exposed application tiers"),
+		_blk_p("An application tier is more than its login page. Map the build pipeline, the deployment path and the credentials the service uses before you decide what the exposure means."),
+		_blk_li("Find how the application is built and deployed"),
+		_blk_li("Check admin consoles for default or missing authentication"),
+		_blk_li("Follow the deploy account to see the blast radius"),
+		_blk_p("The ACME build server is the example: an unauthenticated console on acme-ci-01 deploys straight to acme-app-01, so the exposure reaches the booking platform."),
+	], [_lnk("Back to the knowledge base", "intranet/kb"), _lnk("Writing findings", "intranet/kb/reporting")], "web")
+	_add_page("intranet/kb/cloud", "intranet", "/kb/cloud", "Build pipelines and credential scope", "Knowledge base", [
+		_blk_h("Build pipelines and credential scope"),
+		_blk_p("A pipeline credential is only as narrow as the account behind it. A deploy key that can write to every application host is an application-wide compromise, not a build issue."),
+		_blk_li("Identify the account each pipeline step runs as"),
+		_blk_li("List the hosts and repositories that account can write to"),
+		_blk_li("Prefer short-lived, per-environment credentials"),
+		_blk_p("Build servers and the credentials they store belong in the engagement scope. The ACME build server and its deploy account are covered by the current assessment."),
+	], [_lnk("Back to the knowledge base", "intranet/kb"), _lnk("Engagement scoping", "intranet/kb/scope")], "cloud")
 	_add_page("intranet/policies", "intranet", "/policies", "Delivery policies", "Internal", [
 		_blk_h("Delivery policies"),
 		_blk_li("Client data stays in the client folder under /Documents/Clients"),
 		_blk_li("Testing stays inside the signed scope and window"),
 		_blk_li("Evidence is hashed before it leaves the workstation"),
 		_blk_li("Reports go to the engagement lead before the client"),
-	], [_lnk("Back to the intranet", "intranet/home"), _lnk("Knowledge base", "intranet/kb")])
+	], [_lnk("Back to the intranet", "intranet/home"), _lnk("Knowledge base", "intranet/kb"), _lnk("People directory", "intranet/people")])
+	_add_page("threatlens/home", "threatlens", "/", "ThreatLens", "Public intel", [
+		_blk_h("ThreatLens — campaign tracking"),
+		_blk_p("Public research on financially motivated intrusion sets. Reports are written for defenders and published after the affected organisations are notified."),
+		_blk_li("Luminous Mantle — invoice-themed phishing against finance teams"),
+		_blk_li("Default credentials remain the most common initial access path"),
+	], [_lnk("Luminous Mantle report", "threatlens/luminous-mantle")])
+	_add_page("threatlens/luminous-mantle", "threatlens", "/luminous-mantle", "Luminous Mantle — campaign report", "Public intel", [
+		_blk_h("Luminous Mantle"),
+		_blk_p("First observed in October 2026. The campaign sends invoice-themed mail from finance-looking domains, then harvests credentials from a look-alike payment page."),
+		_blk_kv("C2 address", "185.220.101.45"),
+		_blk_kv("Look-alike domain", "update-checker.example"),
+		_blk_kv("Invoice lure domain", "acme-invoices.example"),
+		_blk_p("Organisations should block the indicators, warn finance teams and verify payment changes over a second channel. Never sign in to the look-alike page."),
+		_blk_p("indicator confidence: high for the C2 address, medium for the look-alike domains"),
+	], [_lnk("Back to ThreatLens", "threatlens/home")])
+	_add_page("invoices/secure/pay", "invoices", "/secure/pay", "Confirm your payment details", "Unverified domain", [
+		_blk_h("Invoice #88213 — immediate action required"),
+		_blk_p("Our records show invoice #88213 remains unpaid. To avoid service suspension, confirm your payment details below within 24 hours."),
+		_blk_kv("Invoice", "#88213"),
+		_blk_kv("Amount", "£2,480.00"),
+		_blk_kv("Deadline", "24 hours"),
+		_blk_p("This page is not part of acme.example. The domain, urgency and request for payment details match the Luminous Mantle pattern described by ThreatLens. Close the page and report the mail."),
+	], [_lnk("Back to the mail", "invoices/secure/pay")])
 
 func web_page(key: String) -> Dictionary:
 	_build_web()
@@ -2010,7 +2258,9 @@ func _apply_saved(data: Dictionary) -> void:
 		display_scale = scale_text if SCALES.has(scale_text) else "100%"
 	var fs = data.get("filesystem")
 	if typeof(fs) == TYPE_DICTIONARY and not (fs as Dictionary).is_empty():
+		var built: Dictionary = _root.duplicate(true)
 		_root = (fs as Dictionary).duplicate(true)
+		_merge_fs(_root, built)
 		_repath(_root)
 	var ev = data.get("evidence")
 	if typeof(ev) == TYPE_ARRAY:
@@ -2028,29 +2278,62 @@ func _apply_saved(data: Dictionary) -> void:
 		career = (cr as Dictionary).duplicate(true)
 	var study = data.get("study")
 	if typeof(study) == TYPE_DICTIONARY:
-		study_topics = (study as Dictionary).duplicate(true)
+		var topics: Dictionary = (study as Dictionary).duplicate(true)
+		for key in study_topics.keys():
+			if not topics.has(key):
+				topics[key] = study_topics[key].duplicate(true)
+		study_topics = topics
 	var certs = data.get("certs")
 	if typeof(certs) == TYPE_ARRAY:
-		certifications = (certs as Array).duplicate(true)
+		var saved_certs: Array = (certs as Array).duplicate(true)
+		var have_cert := {}
+		for c in saved_certs:
+			have_cert[String(c.get("id", ""))] = true
+		for c in certifications:
+			if not have_cert.has(String(c.get("id", ""))):
+				saved_certs.append(c.duplicate(true))
+		certifications = saved_certs
 	var reviews = data.get("reviews")
 	if typeof(reviews) == TYPE_ARRAY:
 		career_reviews = (reviews as Array).duplicate(true)
 	var news = data.get("announcements")
 	if typeof(news) == TYPE_ARRAY:
-		announcements = (news as Array).duplicate(true)
+		var saved_news: Array = (news as Array).duplicate(true)
+		var have_news := {}
+		for a in saved_news:
+			have_news[String(a.get("title", ""))] = true
+		for a in announcements:
+			if not have_news.has(String(a.get("title", ""))):
+				saved_news.append(a.duplicate(true))
+		announcements = saved_news
 	var ch = data.get("chat")
 	if typeof(ch) == TYPE_DICTIONARY:
-		chat_channels = (ch as Dictionary).duplicate(true)
+		var channels: Dictionary = (ch as Dictionary).duplicate(true)
+		for key in chat_channels.keys():
+			if not channels.has(key):
+				channels[key] = chat_channels[key].duplicate(true)
+		chat_channels = channels
 	chat_sent = int(data.get("chat_sent", 0))
 	var ml = data.get("mail")
 	if typeof(ml) == TYPE_ARRAY:
-		mail = (ml as Array).duplicate(true)
+		var saved_mail: Array = (ml as Array).duplicate(true)
+		var have_mail := {}
+		for m in saved_mail:
+			have_mail[String(m.get("id", ""))] = true
+		for m in mail:
+			if not have_mail.has(String(m.get("id", ""))):
+				saved_mail.append(m.duplicate(true))
+		mail = saved_mail
 	var tk = data.get("tasks")
 	if typeof(tk) == TYPE_ARRAY:
 		tasks = (tk as Array).duplicate(true)
 	var wp = data.get("web_pages")
 	if typeof(wp) == TYPE_DICTIONARY and not (wp as Dictionary).is_empty():
-		web_pages = (wp as Dictionary).duplicate(true)
+		var pages: Dictionary = (wp as Dictionary).duplicate(true)
+		for key in web_pages.keys():
+			if not pages.has(key):
+				pages[key] = web_pages[key].duplicate(true)
+		web_pages = pages
 	var st = data.get("startup")
 	if typeof(st) == TYPE_DICTIONARY:
 		startup_disabled = (st as Dictionary).duplicate(true)
