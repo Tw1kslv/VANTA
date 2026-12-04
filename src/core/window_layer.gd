@@ -99,6 +99,12 @@ func _make_content(app_id: String, args: Dictionary):
 			return load("res://src/apps/hash_calculator.gd").new()
 		"report":
 			return load("res://src/apps/report.gd").new()
+		"career":
+			return load("res://src/apps/career.gd").new()
+		"browser":
+			var b = load("res://src/apps/browser.gd").new()
+			b.initial_page = String(args.get("page", ""))
+			return b
 		"viewer":
 			var v = load("res://src/apps/text_viewer.gd").new()
 			v.file_path = String(args.get("path", ""))

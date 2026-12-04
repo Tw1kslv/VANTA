@@ -1,0 +1,324 @@
+class_name BrowserApp
+extends Control
+
+const BG := Color("#0a1120")
+const SIDE := Color("#070d19")
+const LINE := Color("#1d2a41")
+const DIM := Color("#8494b0")
+
+var initial_page := ""
+
+var _page_key := "acme/home"
+var _history: Array = []
+var _future: Array = []
+var _address: LineEdit
+var _page_box: VBoxContainer
+var _status: Label
+var _back_button: Button
+var _forward_button: Button
+
+func _ready() -> void:
+	OSState._build_web()
+	if initial_page != "" and not OSState.web_page(initial_page).is_empty():
+		_page_key = initial_page
+	_build()
+	_render()
+
+func _build() -> void:
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var root := VBoxContainer.new()
+	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 0)
+	root.add_child(CyberUi.header("Browser", "VANTA Edge · simulated internet · " + str(OSState.web_pages.size()) + " pages", "browser", Ui.ACCENT))
+	root.add_child(_nav_bar())
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 0)
+	root.add_child(body)
+	body.add_child(_sidebar())
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(scroll)
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_left", 22)
+	pad.add_theme_constant_override("margin_right", 22)
+	pad.add_theme_constant_override("margin_top", 18)
+	pad.add_theme_constant_override("margin_bottom", 20)
+	scroll.add_child(pad)
+	_page_box = VBoxContainer.new()
+	_page_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_page_box.add_theme_constant_override("separation", 10)
+	pad.add_child(_page_box)
+	var footer := PanelContainer.new()
+	footer.add_theme_stylebox_override("panel", Ui.box(Color("#0b1322"), 0, LINE))
+	root.add_child(footer)
+	var fm := MarginContainer.new()
+	fm.add_theme_constant_override("margin_left", 14)
+	fm.add_theme_constant_override("margin_right", 14)
+	fm.add_theme_constant_override("margin_top", 4)
+	fm.add_theme_constant_override("margin_bottom", 4)
+	footer.add_child(fm)
+	_status = Ui.label("", 9, DIM)
+	fm.add_child(_status)
+
+func _nav_bar() -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.box(Color("#0c1424"), 0, LINE))
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 10)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 7)
+	m.add_theme_constant_override("margin_bottom", 7)
+	p.add_child(m)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	m.add_child(row)
+	_back_button = _nav_button("chev_left", _go_back)
+	row.add_child(_back_button)
+	_forward_button = _nav_button("chev_right", _go_forward)
+	row.add_child(_forward_button)
+	row.add_child(_nav_button("monitor", _go_home))
+	_address = LineEdit.new()
+	_address.custom_minimum_size = Vector2(0, 30)
+	_address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_address.placeholder_text = "Type an address, e.g. acme.example or intranet.vanta.local/kb"
+	_address.add_theme_font_size_override("font_size", 12)
+	_address.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.06), 8, Color(1, 1, 1, 0.08)))
+	_address.add_theme_stylebox_override("focus", Ui.box(Color(1, 1, 1, 0.09), 8, Ui.ACCENT))
+	_address.text_submitted.connect(_on_address)
+	row.add_child(_address)
+	var go := CyberUi.action_button("Go", Ui.ACCENT)
+	go.custom_minimum_size = Vector2(58, 30)
+	go.pressed.connect(_submit_address)
+	row.add_child(go)
+	return p
+
+func _nav_button(kind: String, callback: Callable) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(30, 30)
+	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.04), 7))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 7))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.16), 7))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var icon := UiIcon.new(kind, 14, Ui.TEXT_DIM)
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.add_child(icon)
+	b.pressed.connect(callback)
+	return b
+
+func _sidebar() -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.box(SIDE, 0, LINE))
+	p.custom_minimum_size = Vector2(238, 0)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 14)
+	m.add_theme_constant_override("margin_bottom", 12)
+	p.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	m.add_child(v)
+	v.add_child(Ui.label("SITES", 9, DIM))
+	for site in OSState.web_sites:
+		v.add_child(_site_row(site))
+	v.add_child(Ui.gap(8))
+	v.add_child(Ui.label("QUICK LINKS", 9, DIM))
+	for link in [["Knowledge base", "intranet/kb"], ["Delivery policies", "intranet/policies"], ["ACME newsroom", "acme/news"], ["TechForum", "techforum/home"]]:
+		var b := CyberUi.row_button(24)
+		var row := CyberUi.row_content(b)
+		row.add_child(UiIcon.new("chev_right", 9, DIM))
+		var l := Ui.label(String(link[0]), 10, DIM)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(l)
+		b.pressed.connect(_navigate.bind(String(link[1])))
+		v.add_child(b)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(fill)
+	v.add_child(Ui.label("STUDY CREDITS", 9, DIM))
+	var credits := Ui.label(str(OSState.study_count()) + " of " + str(OSState.STUDY_CREDIT_TOTAL) + " articles studied", 10, Ui.TEXT)
+	v.add_child(credits)
+	var note := Ui.label("Articles count toward certification exams in the Career app.", 8, Ui.TEXT_FAINT)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(note)
+	return p
+
+func _site_row(site: Dictionary) -> Button:
+	var b := CyberUi.row_button(40)
+	var row := CyberUi.row_content(b)
+	row.add_child(UiIcon.new(String(site["icon"]), 14, Color(site["tint"])))
+	var text := VBoxContainer.new()
+	text.add_theme_constant_override("separation", -2)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(text)
+	var name_label := Ui.label(String(site["name"]), 10, Ui.TEXT)
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.add_child(name_label)
+	var url_label := CyberUi.mono_label(String(site["url"]), 8, Ui.TEXT_FAINT)
+	url_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.add_child(url_label)
+	b.pressed.connect(_navigate.bind(String(site["home"])))
+	return b
+
+func _render() -> void:
+	if _page_box == null:
+		return
+	for c in _page_box.get_children():
+		_page_box.remove_child(c)
+		c.queue_free()
+	var page := OSState.web_page(_page_key)
+	if page.is_empty():
+		_page_box.add_child(Ui.label("Page not found", 16, Ui.TEXT))
+		_page_box.add_child(Ui.label("The address does not resolve on the simulated internet.", 10, DIM))
+		return
+	var site := OSState.web_site(String(page["site"]))
+	var url := "http://" + String(site.get("url", "")) + String(page["path"])
+	_address.text = url
+	_back_button.disabled = _history.is_empty()
+	_forward_button.disabled = _future.is_empty()
+	_status.text = "Simulated internet · " + String(site.get("tag", "")) + " · " + url + " · " + str(OSState.study_count()) + "/" + str(OSState.STUDY_CREDIT_TOTAL) + " articles studied"
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_page_box.add_child(head)
+	var title := Ui.label(String(page["title"]), 20, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(title)
+	head.add_child(Ui.pill(String(page["tag"]), Ui.ACCENT))
+	_page_box.add_child(CyberUi.mono_label(url, 9, DIM))
+	var divider := ColorRect.new()
+	divider.color = LINE
+	divider.custom_minimum_size = Vector2(0, 1)
+	_page_box.add_child(divider)
+	for block in page["blocks"]:
+		_page_box.add_child(_block(block))
+	if String(page["study"]) != "":
+		_page_box.add_child(_study_card(String(page["study"])))
+	if not page["links"].is_empty():
+		_page_box.add_child(Ui.gap(4))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		_page_box.add_child(row)
+		for link in page["links"]:
+			var b := CyberUi.action_button(String(link["label"]), Ui.ACCENT)
+			b.pressed.connect(_navigate.bind(String(link["to"])))
+			row.add_child(b)
+
+func _block(block: Dictionary) -> Control:
+	match String(block["t"]):
+		"h":
+			var h := Ui.label(String(block["text"]), 16, Ui.TEXT)
+			h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			return h
+		"li":
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			var dot := UiIcon.new("dot", 6, Ui.ACCENT)
+			dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(dot)
+			var l := Ui.label(String(block["text"]), 11, Ui.TEXT_DIM)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(l)
+			return row
+		"kv":
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			var k := Ui.label(String(block["k"]), 10, Ui.TEXT_FAINT)
+			k.custom_minimum_size = Vector2(160, 0)
+			row.add_child(k)
+			var value := Ui.label(String(block["v"]), 10, Ui.TEXT)
+			value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(value)
+			return row
+		"code":
+			var p := PanelContainer.new()
+			p.add_theme_stylebox_override("panel", Ui.box(Color("#060b15"), 8, LINE))
+			var m := MarginContainer.new()
+			m.add_theme_constant_override("margin_left", 12)
+			m.add_theme_constant_override("margin_right", 12)
+			m.add_theme_constant_override("margin_top", 8)
+			m.add_theme_constant_override("margin_bottom", 8)
+			p.add_child(m)
+			m.add_child(CyberUi.mono_label(String(block["text"]), 10, Color("#9fe3c0")))
+			return p
+	var body := Ui.label(String(block.get("text", "")), 11, DIM)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return body
+
+func _study_card(id: String) -> Control:
+	var p := CyberUi.card(LINE)
+	var v := CyberUi.inner(p, 12)
+	var topic: Dictionary = OSState.study_topics.get(id, {})
+	var studied := bool(topic.get("studied", false))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	var title := Ui.label("Professional development", 11, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(Ui.pill(String(topic.get("area", "Knowledge base")), Color("#b197fc")))
+	if studied:
+		v.add_child(Ui.label("Studied and recorded against your career record.", 10, Ui.OK))
+	else:
+		v.add_child(Ui.label("Studying this article records it on your career record and opens the related certification exams.", 10, DIM))
+		var button := CyberUi.action_button("Study this article", Ui.OK)
+		button.custom_minimum_size = Vector2(150, 28)
+		button.pressed.connect(_study.bind(id))
+		v.add_child(button)
+	return p
+
+func _study(id: String) -> void:
+	OSState.study_topic(id)
+	_render()
+
+func _navigate(key: String) -> void:
+	if key == "" or key == _page_key:
+		return
+	if not OSState.web_page(_page_key).is_empty():
+		_history.append(_page_key)
+	_future.clear()
+	_page_key = key
+	_render()
+
+func _go_back() -> void:
+	if _history.is_empty():
+		return
+	_future.push_front(_page_key)
+	_page_key = String(_history.pop_back())
+	_render()
+
+func _go_forward() -> void:
+	if _future.is_empty():
+		return
+	_history.append(_page_key)
+	_page_key = String(_future.pop_front())
+	_render()
+
+func _go_home() -> void:
+	_navigate("acme/home")
+
+func _on_address(text: String) -> void:
+	var key := OSState.web_resolve(text)
+	if key == "":
+		OSState.notify("That address does not resolve on the simulated internet.")
+		return
+	_navigate(key)
+
+func _submit_address() -> void:
+	if _address != null:
+		_on_address(_address.text)

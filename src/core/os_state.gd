@@ -4,6 +4,7 @@ signal files_changed(path: String)
 signal chat_changed(channel: String)
 signal toast(message: String)
 signal evidence_changed
+signal career_changed
 
 var user_name := "Alex Johnson"
 var user_role := "Security Analyst · Tier 1"
@@ -51,6 +52,8 @@ func _ready() -> void:
 	_build_env()
 	_build_network()
 	_build_cyber()
+	_build_career()
+	_build_web()
 	_build_processes()
 	_build_filesystem()
 
@@ -459,12 +462,13 @@ func _build_apps() -> void:
 		{"id": "logs", "name": "Log Analyzer", "icon": "notes", "tint": Color("#c3cee6"), "size": Vector2i(1180, 720)},
 		{"id": "hashes", "name": "Hash Calculator", "icon": "hash", "tint": Color("#b197fc"), "size": Vector2i(920, 640)},
 		{"id": "report", "name": "Assessment Report", "icon": "notes", "tint": Color("#5cd79a"), "size": Vector2i(1180, 720)},
+		{"id": "career", "name": "Career", "icon": "user", "tint": Color("#ffd98a"), "size": Vector2i(1180, 760)},
+		{"id": "browser", "name": "Browser", "icon": "browser", "tint": Color("#5ec8ff"), "size": Vector2i(1260, 760)},
 		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#5ec8ff"), "size": Vector2i(1260, 780)},
 		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#a7b4d2"), "size": Vector2i(940, 640)},
 	]
 	placeholder_apps = [
 		{"id": "notes", "name": "Notes", "icon": "notes", "tint": Color("#ffd98a")},
-		{"id": "browser", "name": "Browser", "icon": "browser", "tint": Color("#5ec8ff")},
 		{"id": "calc", "name": "Calculator", "icon": "calc", "tint": Color("#9fb2d6")},
 		{"id": "photos", "name": "Photos", "icon": "image", "tint": Color("#ff9ad5")},
 		{"id": "archive", "name": "Archive Manager", "icon": "bin", "tint": Color("#c8b48a")},
@@ -1022,6 +1026,7 @@ func review_vuln(id: String) -> void:
 		return
 	reviewed_vulns[id] = true
 	evidence_changed.emit()
+	career_changed.emit()
 
 func reviewed_count() -> int:
 	_build_mission()
@@ -1071,6 +1076,7 @@ func collect_evidence(task_id: String, index: int, kind: String, title: String, 
 		var counts := mission_counts()
 		notify("Evidence logged · " + title + " · " + str(int(counts["evidence"])) + " collected")
 		evidence_changed.emit()
+		career_changed.emit()
 	return out
 
 func report_requirements() -> Dictionary:
@@ -1146,8 +1152,11 @@ func report_submit() -> bool:
 	mail.append({"id": "m7", "from": String(mission["lead"]), "address": "priya.nair@vanta.security", "subject": "ACME assessment delivered — thank you", "when": "now", "unread": true, "body": "Alex,\n\nThe ACME report landed and the client lead has it. Clean write-up, and the evidence trail is exactly what we needed.\n\nTake the rest of the day, then I will line up the next engagement.\n\nPriya", "attachments": []})
 	announcements.insert(0, {"title": "ACME assessment delivered", "author": String(mission["lead"]), "when": "just now", "body": "The ACME external network assessment has been submitted with " + str(evidence.size()) + " pieces of evidence. Nice work."})
 	performance["completed"] = int(performance["completed"]) + 1
+	career["delivered"] = int(career.get("delivered", 0)) + 1
+	career_reviews.insert(0, {"date": "just now", "title": "Engagement delivered · " + String(mission["id"]), "detail": "Submitted the " + String(mission["client"]) + " assessment report with " + str(evidence.size()) + " pieces of evidence."})
 	notify("Report submitted to " + String(mission["lead"]) + ". Assignment complete.")
 	evidence_changed.emit()
+	career_changed.emit()
 	return true
 
 func unread_mail() -> int:
@@ -1185,7 +1194,9 @@ func send_chat(channel: String, text: String, sender: String = "You") -> void:
 	var lines: Array = chat_channels.get(channel, [])
 	lines.append({"from": sender, "when": "now", "text": text})
 	chat_channels[channel] = lines
+	chat_sent += 1
 	chat_changed.emit(channel)
+	career_changed.emit()
 
 func file_count(path: String = "/") -> int:
 	var node := resolve(path)
@@ -1197,3 +1208,530 @@ func file_count(path: String = "/") -> int:
 	for child in node["children"].values():
 		total += file_count(String(child["path"]))
 	return total
+
+# ---------------------------------------------------------------------------
+# Career progression and simulated internet (P12)
+# ---------------------------------------------------------------------------
+
+const CAREER_START_DELIVERED := 12
+const STUDY_CREDIT_TOTAL := 7
+
+var career: Dictionary = {}
+var career_paths: Array = []
+var certifications: Array = []
+var study_topics: Dictionary = {}
+var career_reviews: Array = []
+var web_sites: Array = []
+var web_pages: Dictionary = {}
+var chat_sent := 0
+
+var _career_ready := false
+var _web_ready := false
+
+func _build_career() -> void:
+	if _career_ready:
+		return
+	_career_ready = true
+	_build_mission()
+	career_paths = [
+		{"id": "pentest", "name": "Penetration Testing", "team": "Offensive Security", "icon": "bug", "tint": Color("#ff9f6e"), "summary": "Assess client systems, validate weaknesses and turn them into evidence a client can act on.",
+			"ladder": ["Junior Penetration Tester", "Penetration Tester", "Senior Penetration Tester", "Lead Penetration Tester", "Principal Consultant"]},
+		{"id": "redteam", "name": "Red Team Operations", "team": "Red Team", "icon": "activity", "tint": Color("#ff6b6b"), "summary": "Emulate adversaries inside authorised environments and measure what the defenders actually catch.",
+			"ladder": ["Red Team Operator", "Red Team Specialist", "Senior Red Team Operator", "Red Team Lead", "Principal Adversary"]},
+		{"id": "blue", "name": "Security Operations", "team": "Security Operations", "icon": "shield", "tint": Color("#5ec8ff"), "summary": "Triage alerts, investigate real activity and keep the SOC queue honest through the night.",
+			"ladder": ["SOC Analyst · Tier 1", "SOC Analyst · Tier 2", "Senior SOC Analyst", "SOC Shift Lead", "Detection Engineer"]},
+		{"id": "threat", "name": "Threat Hunting", "team": "Threat Intelligence", "icon": "search", "tint": Color("#b197fc"), "summary": "Hunt for the activity the alerts never fired on and chart how an adversary really operates.",
+			"ladder": ["Threat Intelligence Analyst", "Threat Hunter", "Senior Threat Hunter", "Hunt Team Lead", "Principal Threat Hunter"]},
+	]
+	career = {
+		"path": "pentest",
+		"rank": 1,
+		"salary": 78000,
+		"delivered": CAREER_START_DELIVERED,
+		"breaches": 0,
+		"started": "2024-03-04",
+		"badge": "VSA-0421",
+		"unlocks": ["Standard assessment toolkit", "Client evidence repository"],
+	}
+	certifications = [
+		{"id": "CPT", "short": "CPT", "name": "VANTA Certified Penetration Tester", "topics": ["scope", "methodology"], "min_evidence": 10, "min_reviewed": 3, "earned": "",
+			"note": "Core delivery certification for assessment work."},
+		{"id": "CRT", "short": "CRT", "name": "VANTA Certified Red Team Operator", "topics": ["adversary", "reporting"], "min_evidence": 10, "min_reviewed": 4, "earned": "",
+			"note": "Required for adversary emulation engagements."},
+		{"id": "CSA", "short": "CSA", "name": "VANTA Certified SOC Analyst", "topics": ["triage", "logs"], "min_evidence": 6, "min_reviewed": 3, "earned": "",
+			"note": "Detection and triage certification for the operations track."},
+		{"id": "THP", "short": "THP", "name": "VANTA Threat Hunter Practitioner", "topics": ["threat-intel", "logs"], "min_evidence": 8, "min_reviewed": 4, "earned": "",
+			"note": "Hunting certification built around indicators and log correlation."},
+	]
+	study_topics = {
+		"scope": {"title": "Engagement scoping and authorisation", "area": "Delivery", "studied": false, "when": ""},
+		"methodology": {"title": "Assessment methodology", "area": "Delivery", "studied": false, "when": ""},
+		"reporting": {"title": "Writing findings clients act on", "area": "Reporting", "studied": false, "when": ""},
+		"triage": {"title": "Alert triage workflow", "area": "Operations", "studied": false, "when": ""},
+		"adversary": {"title": "Adversary emulation basics", "area": "Red team", "studied": false, "when": ""},
+		"logs": {"title": "Evidence and log analysis", "area": "Operations", "studied": false, "when": ""},
+		"threat-intel": {"title": "Threat intelligence indicators", "area": "Intelligence", "studied": false, "when": ""},
+	}
+	career_reviews = [
+		{"date": "2026-09-12", "title": "Q3 performance review", "detail": "Exceeds expectations. Strong evidence handling and clear documentation."},
+		{"date": "2026-06-30", "title": "Compensation review", "detail": "Salary adjusted to $78,000 with the move into the assessment team."},
+	]
+	user_role = career_title()
+
+func career_path() -> Dictionary:
+	_build_career()
+	for p in career_paths:
+		if String(p["id"]) == String(career["path"]):
+			return p
+	return {}
+
+func career_title() -> String:
+	_build_career()
+	var path := career_path()
+	if path.is_empty():
+		return user_role
+	var ladder: Array = path["ladder"]
+	var idx: int = clampi(int(career["rank"]), 0, ladder.size() - 1)
+	return String(ladder[idx])
+
+func career_salary_text() -> String:
+	_build_career()
+	var digits := str(int(career["salary"]))
+	var out := ""
+	var placed := 0
+	for i in range(digits.length() - 1, -1, -1):
+		out = digits[i] + out
+		placed += 1
+		if placed % 3 == 0 and i > 0:
+			out = "," + out
+	return "$" + out
+
+func career_reputation() -> Dictionary:
+	_build_career()
+	var counts := evidence_counts()
+	var kinds := 0
+	for key in ["file", "log", "hash", "finding", "packet", "notes", "report"]:
+		if int(counts.get(key, 0)) > 0:
+			kinds += 1
+	var technical := clampf(float(int(counts["total"])) * 4.5 + float(reviewed_vulns.size()) * 5.0 + float(kinds) * 2.0, 0.0, 100.0)
+	var investigation := clampf(mission_progress() * 100.0, 0.0, 100.0)
+	var accuracy := 0.0
+	if not vulnerabilities.is_empty():
+		accuracy = clampf(float(reviewed_vulns.size()) / float(vulnerabilities.size()) * 100.0, 0.0, 100.0)
+	var reporting := 0.0
+	var steps := [["t6", 2], ["t7", 0], ["t7", 1], ["t7", 2]]
+	for step in steps:
+		if objective_done(String(step[0]), int(step[1])):
+			reporting += 25.0
+	var communication := 30.0 + task_progress() * 35.0 + float(mini(chat_sent, 5)) * 3.0
+	if _report_submitted:
+		communication += 15.0
+	communication = clampf(communication, 0.0, 100.0)
+	var scope := clampf(100.0 - float(int(career.get("breaches", 0))) * 25.0, 0.0, 100.0)
+	return {
+		"technical": int(round(technical)),
+		"investigation": int(round(investigation)),
+		"accuracy": int(round(accuracy)),
+		"reporting": int(round(reporting)),
+		"communication": int(round(communication)),
+		"scope": int(round(scope)),
+	}
+
+func career_score() -> int:
+	var r := career_reputation()
+	var total := float(int(r["technical"])) * 0.25 + float(int(r["investigation"])) * 0.2 + float(int(r["accuracy"])) * 0.15 + float(int(r["reporting"])) * 0.2 + float(int(r["communication"])) * 0.1 + float(int(r["scope"])) * 0.1
+	return int(round(total))
+
+func career_requirements() -> Array:
+	_build_career()
+	var ladder: Array = career_path()["ladder"]
+	var rank := int(career["rank"])
+	var out: Array = []
+	if rank >= ladder.size() - 1:
+		return out
+	var min_score := 60 if rank <= 1 else 70
+	out.append({"text": "Deliver the current engagement", "met": _report_submitted})
+	out.append({"text": "Earn at least 1 certification", "met": certification_count() >= 1})
+	out.append({"text": "Career score of " + str(min_score) + " or higher (" + str(career_score()) + ")", "met": career_score() >= min_score})
+	out.append({"text": "Review at least 3 findings", "met": reviewed_vulns.size() >= 3})
+	if rank >= 2:
+		out.append({"text": "Deliver 2 more assessments", "met": int(career["delivered"]) >= CAREER_START_DELIVERED + 2})
+	if rank >= 3:
+		out.append({"text": "Lead an engagement review", "met": false})
+	return out
+
+func can_promote() -> bool:
+	var reqs := career_requirements()
+	if reqs.is_empty():
+		return false
+	for r in reqs:
+		if not bool(r["met"]):
+			return false
+	return true
+
+func promote() -> bool:
+	_build_career()
+	var ladder: Array = career_path()["ladder"]
+	var rank := int(career["rank"])
+	if rank >= ladder.size() - 1:
+		notify("You are already at the top of the " + String(career_path()["name"]) + " ladder.")
+		return false
+	if not can_promote():
+		notify("The promotion review is not ready. Clear the remaining requirements first.")
+		return false
+	var previous := String(ladder[rank])
+	career["rank"] = rank + 1
+	career["salary"] = int(round(float(int(career["salary"]) * 1.12 / 500.0))) * 500
+	var title := career_title()
+	var unlock := _career_unlock(int(career["rank"]))
+	if unlock != "":
+		career["unlocks"].append(unlock)
+	career_reviews.insert(0, {"date": "just now", "title": "Promotion · " + title, "detail": "Moved from " + previous + " to " + title + ". Salary adjusted to " + career_salary_text() + "."})
+	user_role = title
+	mail.append({"id": "m8", "from": "Priya Nair", "address": "priya.nair@vanta.security", "subject": "Promotion approved — " + title, "when": "now", "unread": true, "body": "Alex,\n\nThe review board approved your promotion to " + title + ". The new salary lands on the next payroll run.\n\nKeep the evidence standard where it is and the next conversation is about leading engagements.\n\nPriya", "attachments": []})
+	announcements.insert(0, {"title": "Promotion announced · " + OSState.user_name, "author": "People Team", "when": "just now", "body": OSState.user_name + " has been promoted to " + title + " in " + String(career_path()["team"]) + "."})
+	notify("Promoted to " + title + ".")
+	career_changed.emit()
+	return true
+
+func _career_unlock(rank: int) -> String:
+	match rank:
+		2:
+			return "Advanced assessment tooling"
+		3:
+			return "Engagement lead responsibilities"
+		4:
+			return "Principal consultant track"
+	return ""
+
+func choose_path(id: String) -> bool:
+	_build_career()
+	var target := {}
+	for p in career_paths:
+		if String(p["id"]) == id:
+			target = p
+	if target.is_empty():
+		return false
+	if String(career["path"]) == id:
+		notify("You are already on the " + String(target["name"]) + " track.")
+		return false
+	career["path"] = id
+	career["rank"] = 0
+	career["unlocks"] = ["Standard assessment toolkit"]
+	user_role = career_title()
+	career_reviews.insert(0, {"date": "just now", "title": "Internal transfer · " + String(target["name"]), "detail": "Moved to " + String(target["team"]) + " as " + career_title() + ". Completed certifications are retained."})
+	notify("Transfer recorded. You start as " + career_title() + ".")
+	career_changed.emit()
+	return true
+
+func cert_by_id(id: String) -> Dictionary:
+	_build_career()
+	for c in certifications:
+		if String(c["id"]) == id:
+			return c
+	return {}
+
+func certification_count() -> int:
+	_build_career()
+	var count := 0
+	for c in certifications:
+		if String(c["earned"]) != "":
+			count += 1
+	return count
+
+func cert_status(cert: Dictionary) -> Dictionary:
+	_build_career()
+	var studied := 0
+	var missing: Array = []
+	var topics: Array = cert["topics"]
+	for t in topics:
+		var topic: Dictionary = study_topics.get(String(t), {})
+		if bool(topic.get("studied", false)):
+			studied += 1
+		else:
+			missing.append(String(topic.get("title", String(t))))
+	return {
+		"topics": studied,
+		"topics_total": topics.size(),
+		"evidence": evidence.size(),
+		"evidence_needed": int(cert["min_evidence"]),
+		"reviewed": reviewed_vulns.size(),
+		"reviewed_needed": int(cert["min_reviewed"]),
+		"missing": missing,
+		"earned": String(cert["earned"]) != "",
+		"ready": studied >= topics.size() and evidence.size() >= int(cert["min_evidence"]) and reviewed_vulns.size() >= int(cert["min_reviewed"]),
+	}
+
+func take_cert_exam(id: String) -> bool:
+	_build_career()
+	var cert := cert_by_id(id)
+	if cert.is_empty():
+		return false
+	if String(cert["earned"]) != "":
+		notify(String(cert["name"]) + " is already earned.")
+		return true
+	var status := cert_status(cert)
+	if not bool(status["ready"]):
+		notify("The exam is not open yet. Study the remaining material and collect the required evidence.")
+		return false
+	cert["earned"] = "today"
+	career_reviews.insert(0, {"date": "just now", "title": "Certification earned · " + String(cert["short"]), "detail": String(cert["name"]) + " exam passed."})
+	notify("Certification earned · " + String(cert["name"]) + ".")
+	career_changed.emit()
+	return true
+
+func study_topic(id: String) -> bool:
+	_build_career()
+	if not study_topics.has(id):
+		return false
+	var topic: Dictionary = study_topics[id]
+	if bool(topic["studied"]):
+		return false
+	topic["studied"] = true
+	topic["when"] = "just now"
+	notify("Knowledge base studied · " + String(topic["title"]))
+	career_changed.emit()
+	return true
+
+func study_count() -> int:
+	_build_career()
+	var count := 0
+	for key in study_topics.keys():
+		if bool(study_topics[key]["studied"]):
+			count += 1
+	return count
+
+func record_scope_breach(target: String) -> void:
+	_build_career()
+	career["breaches"] = int(career.get("breaches", 0)) + 1
+	career_reviews.insert(0, {"date": "just now", "title": "Scope breach logged", "detail": target + " is outside the agreed ACME assessment scope. Reported to the engagement lead."})
+	notify("Scope breach logged · " + target + " is outside the agreed assessment scope.")
+	career_changed.emit()
+
+func career_history() -> Array:
+	_build_career()
+	return career_reviews.duplicate()
+
+# ---------------------------------------------------------------------------
+# Simulated internet
+# ---------------------------------------------------------------------------
+
+func _blk_h(text: String) -> Dictionary:
+	return {"t": "h", "text": text}
+
+func _blk_p(text: String) -> Dictionary:
+	return {"t": "p", "text": text}
+
+func _blk_li(text: String) -> Dictionary:
+	return {"t": "li", "text": text}
+
+func _blk_kv(k: String, v: String) -> Dictionary:
+	return {"t": "kv", "k": k, "v": v}
+
+func _blk_code(text: String) -> Dictionary:
+	return {"t": "code", "text": text}
+
+func _lnk(label: String, to: String) -> Dictionary:
+	return {"label": label, "to": to}
+
+func _add_page(key: String, site: String, path: String, title: String, tag: String, blocks: Array, links: Array = [], study: String = "") -> void:
+	web_pages[key] = {"site": site, "path": path, "title": title, "tag": tag, "blocks": blocks, "links": links, "study": study}
+
+func _build_web() -> void:
+	if _web_ready:
+		return
+	_web_ready = true
+	_build_career()
+	web_sites = [
+		{"id": "acme", "name": "ACME Corporation", "url": "acme.example", "icon": "browser", "tint": Color("#5ec8ff"), "tag": "Public website", "home": "acme/home", "note": "Client website and public information."},
+		{"id": "intranet", "name": "VANTA Intranet", "url": "intranet.vanta.local", "icon": "shield", "tint": Color("#b197fc"), "tag": "Internal", "home": "intranet/home", "note": "Knowledge base, policies and people."},
+		{"id": "techforum", "name": "TechForum", "url": "techforum.example", "icon": "notes", "tint": Color("#ff9f6e"), "tag": "Community", "home": "techforum/home", "note": "Public discussion board."},
+		{"id": "devhub", "name": "DevHub", "url": "devhub.example", "icon": "code", "tint": Color("#5cd79a"), "tag": "Public website", "home": "devhub/home", "note": "Public code and issue tracker."},
+	]
+	web_pages = {}
+	_add_page("acme/home", "acme", "/", "ACME Corporation", "Public website", [
+		_blk_h("Building the future, one booking at a time"),
+		_blk_p("ACME builds scheduling, payments and logistics software for 40,000 small businesses across three regions."),
+		_blk_li("ACME Bookings — scheduling and customer records"),
+		_blk_li("ACME Pay — embedded payments"),
+		_blk_li("ACME Logistics — route planning and dispatch"),
+		_blk_kv("Head office", "Bristol, United Kingdom"),
+		_blk_kv("Security contact", "security@acme.example"),
+	], [_lnk("About ACME", "acme/about"), _lnk("Services", "acme/services"), _lnk("Newsroom", "acme/news"), _lnk("Careers", "acme/careers")])
+	_add_page("acme/about", "acme", "/about", "About ACME", "Public website", [
+		_blk_h("A booking platform built over twelve years"),
+		_blk_p("ACME started in a single office in 2014 and now runs a booking platform used by service businesses in the UK, Ireland and the Netherlands."),
+		_blk_kv("Founded", "2014"),
+		_blk_kv("Employees", "310"),
+		_blk_kv("Chief executive", "Marta Ellison"),
+		_blk_p("The public booking application moved to a container platform in 2025. Operations are split between the Bristol office and a managed data centre."),
+	], [_lnk("Back to home", "acme/home"), _lnk("Newsroom", "acme/news")])
+	_add_page("acme/services", "acme", "/services", "ACME Services", "Public website", [
+		_blk_h("Products for service businesses"),
+		_blk_li("ACME Bookings — appointment scheduling, reminders and customer records"),
+		_blk_li("ACME Pay — card payments and reconciliation"),
+		_blk_li("ACME Logistics — route planning for field teams"),
+		_blk_p("All products are delivered as web applications. Customers sign in through the ACME employee and customer portals."),
+	], [_lnk("Back to home", "acme/home"), _lnk("Careers", "acme/careers")])
+	_add_page("acme/news", "acme", "/news", "Newsroom", "Public website", [
+		_blk_h("ACME strengthens platform security ahead of peak season"),
+		_blk_p("Published this week — ACME has engaged VANTA Security to complete an external network assessment of its public booking platform before the December peak."),
+		_blk_p("The assessment covers the public web tier, the staging certificate host and the externally reachable application tier. Findings will be reported to the platform team in January."),
+		_blk_li("Booking platform migration completed in 2025"),
+		_blk_li("New payments partnership announced"),
+		_blk_li("ACME opens a second support centre"),
+	], [_lnk("Back to home", "acme/home"), _lnk("About ACME", "acme/about")])
+	_add_page("acme/careers", "acme", "/careers", "Careers at ACME", "Public website", [
+		_blk_h("Work with us"),
+		_blk_p("ACME is hiring platform engineers, support specialists and a security lead for the booking platform."),
+		_blk_li("Platform engineer — Bristol or remote"),
+		_blk_li("Application security lead — Bristol"),
+		_blk_li("Customer support specialist — Amsterdam"),
+		_blk_kv("Responsible disclosure", "security@acme.example (PGP on request)"),
+	], [_lnk("Back to home", "acme/home"), _lnk("Services", "acme/services")])
+	_add_page("techforum/home", "techforum", "/", "TechForum — infrastructure", "Community", [
+		_blk_h("Infrastructure discussion board"),
+		_blk_p("A public forum for administrators and engineers. Threads are archived after 90 days."),
+		_blk_li("Tomcat manager exposed on 8080 — still a thing?"),
+		_blk_li("Nginx default certificate in production, again"),
+		_blk_li("Do you actually require SMB signing?"),
+	], [_lnk("Tomcat manager thread", "techforum/tomcat"), _lnk("SMB signing thread", "techforum/smb")])
+	_add_page("techforum/tomcat", "techforum", "/thread/1042", "Tomcat manager exposed on 8080 — still a thing?", "Community thread", [
+		_blk_h("Tomcat manager exposed on 8080 — still a thing?"),
+		_blk_p("Posted by netops_kat: I keep finding Tomcat manager consoles published on 8080 with the default admin:changeme account left in tomcat-users.xml. Two this month alone."),
+		_blk_p("Reply from sec_matt: It is still the fastest way into an app tier. If the console is reachable from a workstation VLAN, assume the service account is already gone."),
+		_blk_p("Reply from netops_kat: The fix is boring — rotate the account, remove manager-gui from service users, restrict /manager to the admin network."),
+	], [_lnk("Back to the forum", "techforum/home")])
+	_add_page("techforum/smb", "techforum", "/thread/0987", "Do you actually require SMB signing?", "Community thread", [
+		_blk_h("Do you actually require SMB signing?"),
+		_blk_p("Posted by fileserver_jon: Signing is optional on our file server because an old backup appliance broke with it enforced. What is everyone else doing?"),
+		_blk_p("Reply from sec_matt: Optional signing means relay attacks stay possible. Enforce it and replace the appliance — that is the whole argument."),
+	], [_lnk("Back to the forum", "techforum/home")])
+	_add_page("devhub/home", "devhub", "/", "DevHub", "Public website", [
+		_blk_h("Public repositories"),
+		_blk_p("DevHub hosts open repositories and issue trackers for small teams."),
+		_blk_li("acme-booking — ACME booking platform (public mirror)"),
+		_blk_li("vanta-tools — internal assessment helper scripts"),
+	], [_lnk("acme-booking", "devhub/acme-booking"), _lnk("vanta-tools", "devhub/vanta-tools")])
+	_add_page("devhub/acme-booking", "devhub", "/acme-booking", "acme-booking — README", "Repository", [
+		_blk_h("acme-booking"),
+		_blk_p("Public mirror of the ACME booking platform configuration. Deployment notes are kept in the private repository."),
+		_blk_code("server.tomcat.manager=/manager/html\nserver.tomcat.port=8080\nspring.datasource.url=jdbc:mysql://acme-db-01:3306/bookings"),
+		_blk_p("Issues mention that the manager console is reachable from the corporate LAN and that the staging certificate is still the nginx default."),
+	], [_lnk("Back to DevHub", "devhub/home")])
+	_add_page("devhub/vanta-tools", "devhub", "/vanta-tools", "vanta-tools — README", "Repository", [
+		_blk_h("vanta-tools"),
+		_blk_p("Internal helper scripts for evidence collection and report assembly. The public mirror contains no client data."),
+		_blk_code("./collect_evidence.sh --client ACME --output /Documents/Clients/ACME/evidence"),
+	], [_lnk("Back to DevHub", "devhub/home")])
+	_add_page("intranet/home", "intranet", "/", "VANTA Intranet", "Internal", [
+		_blk_h("Welcome back, " + user_name),
+		_blk_p("The intranet holds the security knowledge base, delivery policies and the people directory. Everything here is simulated and safe to explore."),
+		_blk_li("Security knowledge base — methodology, reporting, triage, threat intelligence"),
+		_blk_li("Delivery handbook — scoping and authorisation"),
+		_blk_li("People directory — teams and contacts"),
+	], [_lnk("Knowledge base", "intranet/kb"), _lnk("Delivery policies", "intranet/policies")])
+	_add_page("intranet/kb", "intranet", "/kb", "Security knowledge base", "Internal", [
+		_blk_h("Security knowledge base"),
+		_blk_p("Studying an article records it against your professional development and opens the related certification exam."),
+		_blk_li("Engagement scoping and authorisation — Delivery"),
+		_blk_li("Assessment methodology — Delivery"),
+		_blk_li("Writing findings clients act on — Reporting"),
+		_blk_li("Alert triage workflow — Operations"),
+		_blk_li("Adversary emulation basics — Red team"),
+		_blk_li("Evidence and log analysis — Operations"),
+		_blk_li("Threat intelligence indicators — Intelligence"),
+	], [_lnk("Scoping and authorisation", "intranet/kb/scope"), _lnk("Assessment methodology", "intranet/kb/methodology"), _lnk("Writing findings", "intranet/kb/reporting"), _lnk("Alert triage", "intranet/kb/triage"), _lnk("Adversary emulation", "intranet/kb/adversary"), _lnk("Evidence and logs", "intranet/kb/logs"), _lnk("Threat intelligence", "intranet/kb/threat-intel")])
+	_add_page("intranet/kb/scope", "intranet", "/kb/scope", "Engagement scoping and authorisation", "Knowledge base", [
+		_blk_h("Engagement scoping and authorisation"),
+		_blk_p("An engagement starts with a signed scope. The scope names the target ranges, the testing window and the systems that are explicitly excluded."),
+		_blk_li("Confirm the signed scope before active testing"),
+		_blk_li("Record the testing window and the escalation contact"),
+		_blk_li("Stop and report if a system is outside the agreed scope"),
+		_blk_p("Scanning outside the scope is not a technical mistake, it is a contractual one. It is logged against your delivery record."),
+	], [_lnk("Back to the knowledge base", "intranet/kb")], "scope")
+	_add_page("intranet/kb/methodology", "intranet", "/kb/methodology", "Assessment methodology", "Knowledge base", [
+		_blk_h("Assessment methodology"),
+		_blk_p("VANTA assessments follow a repeatable path: scope, discovery, service analysis, vulnerability review, evidence collection and reporting."),
+		_blk_li("Discovery maps the reachable hosts and services"),
+		_blk_li("Service analysis fingerprints versions and exposed interfaces"),
+		_blk_li("Vulnerability review validates impact before anything is written up"),
+		_blk_p("Every phase produces evidence. A finding without evidence is an opinion."),
+	], [_lnk("Back to the knowledge base", "intranet/kb")], "methodology")
+	_add_page("intranet/kb/reporting", "intranet", "/kb/reporting", "Writing findings clients act on", "Knowledge base", [
+		_blk_h("Writing findings clients act on"),
+		_blk_p("A finding needs four things: what it is, how it was confirmed, what it means to the client and how to fix it."),
+		_blk_li("Lead with the business impact, not the CVE"),
+		_blk_li("Quote the evidence: request, response, log line, file"),
+		_blk_li("Give remediation the client can schedule"),
+		_blk_p("Executive summaries are written last, after the findings are complete."),
+	], [_lnk("Back to the knowledge base", "intranet/kb")], "reporting")
+	_add_page("intranet/kb/triage", "intranet", "/kb/triage", "Alert triage workflow", "Knowledge base", [
+		_blk_h("Alert triage workflow"),
+		_blk_p("Triage answers three questions quickly: is the alert real, what is the blast radius and what should happen next."),
+		_blk_li("Correlate the alert with host and identity logs"),
+		_blk_li("Check whether the source or destination is known infrastructure"),
+		_blk_li("Escalate with the evidence attached"),
+		_blk_p("Close an alert only when the reason is written down. A closed alert with no note is a future incident."),
+	], [_lnk("Back to the knowledge base", "intranet/kb")], "triage")
+	_add_page("intranet/kb/adversary", "intranet", "/kb/adversary", "Adversary emulation basics", "Knowledge base", [
+		_blk_h("Adversary emulation basics"),
+		_blk_p("Red team work reproduces adversary behaviour inside an authorised environment to measure detection, not to prove a point."),
+		_blk_li("Define the behaviour and the expected detection"),
+		_blk_li("Stay inside the authorised environment and time window"),
+		_blk_li("Debrief the defenders with the telemetry, not the story"),
+	], [_lnk("Back to the knowledge base", "intranet/kb")], "adversary")
+	_add_page("intranet/kb/logs", "intranet", "/kb/logs", "Evidence and log analysis", "Knowledge base", [
+		_blk_h("Evidence and log analysis"),
+		_blk_p("Logs answer the who, when and from where. Evidence files answer the what."),
+		_blk_li("Filter by source, event ID and time before reading"),
+		_blk_li("Hash collected artifacts so the evidence can be verified later"),
+		_blk_li("Keep the original, work on a copy"),
+		_blk_p("The Log Analyzer and Hash Calculator on this workstation produce evidence that lands in the engagement report."),
+	], [_lnk("Back to the knowledge base", "intranet/kb")], "logs")
+	_add_page("intranet/kb/threat-intel", "intranet", "/kb/threat-intel", "Threat intelligence indicators", "Knowledge base", [
+		_blk_h("Threat intelligence indicators"),
+		_blk_p("Indicators are only useful with context: which campaign, which sector and how confident the source is."),
+		_blk_li("An IP or domain on its own is a lead, not a conclusion"),
+		_blk_li("Check indicators against captured traffic and alert history"),
+		_blk_li("Record the source and the date with every indicator"),
+	], [_lnk("Back to the knowledge base", "intranet/kb")], "threat-intel")
+	_add_page("intranet/policies", "intranet", "/policies", "Delivery policies", "Internal", [
+		_blk_h("Delivery policies"),
+		_blk_li("Client data stays in the client folder under /Documents/Clients"),
+		_blk_li("Testing stays inside the signed scope and window"),
+		_blk_li("Evidence is hashed before it leaves the workstation"),
+		_blk_li("Reports go to the engagement lead before the client"),
+	], [_lnk("Back to the intranet", "intranet/home"), _lnk("Knowledge base", "intranet/kb")])
+
+func web_page(key: String) -> Dictionary:
+	_build_web()
+	return web_pages.get(key, {})
+
+func web_site(id: String) -> Dictionary:
+	_build_web()
+	for s in web_sites:
+		if String(s["id"]) == id:
+			return s
+	return {}
+
+func web_resolve(query: String) -> String:
+	_build_web()
+	var text := query.strip_edges().to_lower()
+	text = text.replace("https://", "").replace("http://", "").trim_suffix("/")
+	if text == "":
+		return ""
+	if web_pages.has(text):
+		return text
+	for site in web_sites:
+		var host := String(site["url"]).to_lower()
+		if text == host:
+			return String(site["home"])
+		if text.begins_with(host + "/"):
+			var key := String(site["id"]) + "/" + text.substr(host.length() + 1)
+			if web_pages.has(key):
+				return key
+	for key in web_pages.keys():
+		if String(web_pages[key]["title"]).to_lower() == text:
+			return String(key)
+	return ""

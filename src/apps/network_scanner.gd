@@ -164,6 +164,11 @@ func _scan() -> void:
 	for host in hosts:
 		services += OSState.open_ports(String(host["ip"])).size()
 	_last_scan = "just now"
+	if _subnet != "10.20.4.0/24" and _subnet != "10.20.8.0/24":
+		OSState.record_scope_breach(_subnet)
+		OSState.notify("Scan of " + _subnet + " runs outside the ACME scope. Nothing was collected.")
+		_build()
+		return
 	OSState.notify("Scan complete · %d hosts and %d open services on %s" % [hosts.size(), services, _subnet])
 	OSState.collect_evidence("t3", 2, "log", "Scope scan of " + _subnet, "%d hosts and %d open services recorded" % [hosts.size(), services], "Network Scanner")
 	_build()
