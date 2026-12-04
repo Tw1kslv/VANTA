@@ -212,12 +212,13 @@ func _series(seed_value: int, count: int) -> Array:
 func _kpi_row() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
+	var stats := OSState.alert_stats()
 	var defs := [
-		["TOTAL ALERTS", "128", "+23% vs last 24h", false, Color("#ff6b6b"), 11],
-		["CRITICAL ALERTS", "18", "+12% vs last 24h", false, Color("#ffa94d"), 21],
-		["OPEN INCIDENTS", "7", "-13% vs last 24h", true, Color("#b197fc"), 32],
-		["ASSETS MONITORED", "1,248", "+8% vs last 24h", true, Color("#5ec8ff"), 43],
-		["THREATS BLOCKED", "342", "+31% vs last 24h", true, Color("#5cd79a"), 54],
+		["TOTAL ALERTS", str(int(stats["total"])), "Last 24 hours", false, Color("#ff6b6b"), 11],
+		["CRITICAL ALERTS", str(int(stats["critical"])), "Needs triage", false, Color("#ffa94d"), 21],
+		["OPEN INCIDENTS", str(OSState.open_incidents()), "Assigned to you", false, Color("#b197fc"), 32],
+		["ASSETS MONITORED", str(OSState.hosts.size()), "Discovered hosts", true, Color("#5ec8ff"), 43],
+		["THREATS BLOCKED", str(OSState.blocked_threats()), "Blocked by controls", true, Color("#5cd79a"), 54],
 	]
 	for d in defs:
 		var v := _card(null, "")
@@ -270,15 +271,15 @@ func _alerts_panel() -> Control:
 	head.add_child(t)
 	head.add_child(Ui.label("View all alerts  ›", 10, Ui.ACCENT))
 	v.add_child(_alert_row(["Time", "Alert Name", "Severity", "Source", "Destination", "Status"], true))
-	var rows := [
-		["10:32:45", "Brute Force Login Attempt", "Critical", "203.0.113.45", "192.168.1.10", "New"],
-		["10:31:12", "Malware Detected", "High", "198.51.100.25", "192.168.1.80", "New"],
-		["10:30:05", "Phishing URL Detected", "Medium", "203.0.113.78", "192.168.1.15", "Investigating"],
-		["10:29:47", "Unusual Data Transfer", "High", "192.168.1.30", "203.0.113.200", "Investigating"],
-		["10:28:33", "Exploit Attempt Blocked", "Critical", "198.51.100.23", "192.168.1.5", "New"],
-	]
-	for r in rows:
-		v.add_child(_alert_row(r, false))
+	for a in OSState.recent_alerts(5):
+		v.add_child(_alert_row([
+			String(a["time"]),
+			String(a["title"]),
+			String(a["severity"]),
+			String(a["source"]),
+			String(a["destination"]),
+			String(a["status"]),
+		], false))
 	return panel
 
 func _sev_color(text: String) -> Color:
@@ -332,21 +333,22 @@ func _distribution_panel() -> Control:
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
 	head.add_child(Ui.pill("24h", DIM))
+	var stats := OSState.alert_stats()
+	var total := maxi(1, int(stats["total"]))
 	var donut := DonutChart.new([
-		{"value": 18, "color": Ui.DANGER},
-		{"value": 32, "color": Color("#ffa94d")},
-		{"value": 45, "color": Color("#f7ce63")},
-		{"value": 25, "color": Ui.ACCENT},
-		{"value": 8, "color": DIM},
-	], "128", "Total")
+		{"value": int(stats["critical"]), "color": Ui.DANGER},
+		{"value": int(stats["high"]), "color": Color("#ffa94d")},
+		{"value": int(stats["medium"]), "color": Color("#f7ce63")},
+		{"value": int(stats["low"]), "color": Ui.ACCENT},
+	], str(int(stats["total"])), "Total")
 	donut.custom_minimum_size = Vector2(0, 128)
 	v.add_child(donut)
 	for g in [
-		["Critical", "18 (14%)", Ui.DANGER],
-		["High", "32 (25%)", Color("#ffa94d")],
-		["Medium", "45 (35%)", Color("#f7ce63")],
-		["Low", "25 (20%)", Ui.ACCENT],
-		["Informational", "8 (6%)", DIM],
+		["Critical", "critical", Ui.DANGER],
+		["High", "high", Color("#ffa94d")],
+		["Medium", "medium", Color("#f7ce63")],
+		["Low", "low", Ui.ACCENT],
+		["Informational", "info", DIM],
 	]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -355,7 +357,9 @@ func _distribution_panel() -> Control:
 		var l := Ui.label(String(g[0]), 10, DIM)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
-		row.add_child(Ui.label(String(g[1]), 10, Ui.TEXT))
+		var count := int(stats.get(String(g[1]), 0))
+		var pct := roundi(100.0 * float(count) / float(total))
+		row.add_child(Ui.label("%d (%d%%)" % [count, pct], 10, Ui.TEXT))
 	var panel: Control = v.get_parent().get_parent()
 	return panel
 

@@ -35,6 +35,8 @@ const HELP := [
 	["whoami", "Show the current user"],
 	["hostname", "Show the machine name"],
 	["ipconfig", "Show the simulated network configuration"],
+	["hosts [filter]", "List machines discovered on the simulated network"],
+	["nslookup <name>", "Resolve a simulated hostname"],
 	["date", "Show the current date and time"],
 	["env [name]", "Show environment variables"],
 	["set <name>=<value>", "Set an environment variable"],
@@ -275,6 +277,10 @@ func _run(stage: String, piped: Array) -> Dictionary:
 			return {"out": [OSState.machine_name], "err": ""}
 		"ipconfig":
 			return {"out": _ipconfig(), "err": ""}
+		"hosts":
+			return _hosts(args)
+		"nslookup", "resolve-dnsname":
+			return _nslookup(args)
 		"date", "get-date":
 			return {"out": [_date_text()], "err": ""}
 		"env", "get-childitem-env":
@@ -559,20 +565,59 @@ func _history_lines() -> Dictionary:
 func _ping(args: Array) -> Dictionary:
 	if args.is_empty():
 		return {"out": [], "err": "ping: a host is required."}
-	var host := String(args[0])
-	var out: Array = ["", "Pinging %s with 32 bytes of data:" % host]
-	var known: Array = [OSState.local_ip, OSState.gateway, "localhost", "127.0.0.1", "10.20.4.31", "10.20.4.44"]
-	for dns in OSState.dns_servers.split(",", false):
-		known.append(dns.strip_edges())
-	if known.has(host):
-		for t in [1, 2, 1, 3]:
-			out.append("Reply from %s: bytes=32 time=%dms TTL=64" % [host, t])
-	else:
+	var query := String(args[0])
+	var target := OSState.resolve_host(query)
+	if target.is_empty():
+		var out: Array = ["", "Pinging %s with 32 bytes of data:" % query]
 		for i in range(4):
 			out.append("Request timed out.")
+		out.append("")
+		out.append("Ping statistics for %s:" % query)
+		out.append("    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss)")
+		out.append("")
+		return {"out": out, "err": ""}
+	var ip := String(target["ip"])
+	var name := String(target["hostname"])
+	var base := int(target["latency"])
+	var ttl := int(target["ttl"])
+	var out2: Array = ["", "Pinging %s [%s] with 32 bytes of data:" % [name, ip]]
+	for step in [1, 2, 1, 3]:
+		out2.append("Reply from %s: bytes=32 time=%dms TTL=%d" % [ip, base + int(step), ttl])
+	out2.append("")
+	out2.append("Ping statistics for %s:" % ip)
+	out2.append("    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss)")
+	out2.append("")
+	return {"out": out2, "err": ""}
+
+func _hosts(args: Array) -> Dictionary:
+	var filter := String(args[0]).to_lower() if args.size() > 0 else ""
+	var out: Array = ["", "Discovered machines (VANTA discovery cache)", ""]
+	out.append("%-13s %-16s %-23s %-24s %s" % ["IP", "HOSTNAME", "ROLE", "OS", "OPEN PORTS"])
+	for h in OSState.hosts:
+		var line := String(h["ip"]) + " " + String(h["hostname"]) + " " + String(h["role"]) + " " + String(h["os"])
+		if filter != "" and not line.to_lower().contains(filter):
+			continue
+		out.append("%-13s %-16s %-23s %-24s %s" % [String(h["ip"]), String(h["hostname"]), String(h["role"]), String(h["os"]), OSState.port_summary(String(h["ip"]))])
 	out.append("")
-	out.append("Ping statistics for %s:" % host)
-	out.append("    Packets: Sent = 4, Received = %d, Lost = %d (0%% loss)" % [4 if known.has(host) else 0, 0 if known.has(host) else 4])
+	return {"out": out, "err": ""}
+
+func _nslookup(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "nslookup: a name or address is required."}
+	var query := String(args[0])
+	var servers := OSState.dns_servers.split(",", false)
+	var dns := String(servers[0]).strip_edges()
+	var out: Array = ["", "Server:  " + dns, "Address:  " + dns, "", "Non-authoritative answer:"]
+	var target := OSState.host_by_name(query)
+	if target.is_empty():
+		target = OSState.host_by_ip(query)
+	if target.is_empty():
+		out.append("*** " + dns + " can't find " + query + ": NXDOMAIN")
+		out.append("")
+		return {"out": out, "err": ""}
+	out.append("Name:    " + String(target["fqdn"]))
+	out.append("Address:  " + String(target["ip"]))
+	out.append("Aliases:  " + String(target["hostname"]))
 	out.append("")
 	return {"out": out, "err": ""}
 

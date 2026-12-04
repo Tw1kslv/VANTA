@@ -30,6 +30,9 @@ var display_scale := "100%"
 var startup_disabled: Dictionary = {}
 var system_processes: Array = []
 var services: Array = []
+var net_subnets: Array = []
+var hosts: Array = []
+var alerts: Array = []
 
 var apps: Array = []
 var placeholder_apps: Array = []
@@ -42,6 +45,7 @@ func notify(message: String) -> void:
 func _ready() -> void:
 	_build_apps()
 	_build_env()
+	_build_network()
 	_build_processes()
 	_build_filesystem()
 
@@ -58,6 +62,208 @@ func _build_env() -> void:
 		"PATH": "C:\\Windows\\System32;C:\\Windows;C:\\Windows\\System32\\WindowsPowerShell\\v1.0;",
 		"PSModulePath": "C:\\Users\\" + user_name + "\\Documents\\WindowsPowerShell\\Modules",
 	}
+
+func _build_network() -> void:
+	if not net_subnets.is_empty():
+		return
+	net_subnets = [
+		{"cidr": "10.20.4.0/24", "name": "Corporate LAN", "gateway": "10.20.4.1", "vlan": 40, "purpose": "Analyst workstations and internal servers"},
+		{"cidr": "10.20.8.0/24", "name": "Client DMZ", "gateway": "10.20.8.1", "vlan": 80, "purpose": "Public-facing services for the ACME assessment"},
+		{"cidr": "10.20.12.0/24", "name": "VPN Pool", "gateway": "10.20.12.1", "vlan": 120, "purpose": "Remote access clients and the VPN gateway"},
+	]
+	hosts = [
+		_host("10.20.4.1", "gw-core-01", "Network gateway", "VANTA Gateway OS 3.2", "10.20.4.0/24", [
+			_port(22, "tcp", "ssh", "OpenSSH 9.6"),
+			_port(443, "tcp", "https", "VANTA gateway console"),
+			_port(161, "udp", "snmp", "net-snmp 5.9"),
+		], ["admin"], [], "Routes traffic between VLANs and enforces the firewall policy."),
+		_host("10.20.4.10", "dc-01", "Domain controller", "Windows Server 2022", "10.20.4.0/24", [
+			_port(53, "tcp", "dns", "Microsoft DNS 10.0"),
+			_port(53, "udp", "dns", "Microsoft DNS 10.0"),
+			_port(88, "tcp", "kerberos", "Windows Kerberos"),
+			_port(389, "tcp", "ldap", "Active Directory"),
+			_port(445, "tcp", "smb", "Windows SMB 10.0"),
+			_port(3389, "tcp", "rdp", "Windows RDP", "filtered"),
+		], ["Administrator"], [], "Authoritative domain controller for vanta.local. Managed by IT Operations."),
+		_host("10.20.4.12", "fs-01", "File server", "Windows Server 2022", "10.20.4.0/24", [
+			_port(139, "tcp", "netbios-ssn", "Windows NetBIOS"),
+			_port(445, "tcp", "smb", "Windows SMB 10.0"),
+			_port(3389, "tcp", "rdp", "Windows RDP", "filtered"),
+		], ["SYSTEM"], [], "Stores the shared client folders and engagement evidence."),
+		_host(local_ip, machine_name.to_lower(), "Analyst workstation", os_name, "10.20.4.0/24", [
+			_port(135, "tcp", "rpc", "Windows RPC"),
+			_port(445, "tcp", "smb", "Windows SMB 10.0"),
+			_port(3389, "tcp", "rdp", "Windows RDP", "filtered"),
+		], [username], [], "Your enrolled workstation. Runs VANTA OS with the endpoint sensor."),
+		_host("10.20.4.21", "print-01", "Print server", "Windows Server 2019", "10.20.4.0/24", [
+			_port(445, "tcp", "smb", "Windows SMB 10.0"),
+			_port(9100, "tcp", "jetdirect", "HP JetDirect"),
+		], ["SYSTEM"], [], "Shared office printer queue."),
+		_host("10.20.4.31", "acme-app-01", "Application server", "Ubuntu 24.04 LTS", "10.20.4.0/24", [
+			_port(22, "tcp", "ssh", "OpenSSH 9.6p1"),
+			_port(8080, "tcp", "http-alt", "Apache Tomcat 10.1"),
+			_port(8443, "tcp", "https-alt", "Apache Tomcat 10.1"),
+		], ["svc_backup", "admin"], [
+			_file("/etc/hostname", "acme-app-01\n"),
+			_file("/opt/tomcat/conf/tomcat-users.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<tomcat-users>\n  <role rolename=\"manager-gui\"/>\n  <role rolename=\"manager-script\"/>\n  <user username=\"admin\" password=\"changeme\" roles=\"manager-gui,manager-script\"/>\n  <user username=\"svc_backup\" password=\"Winter-Sunrise-42\" roles=\"manager-script\"/>\n</tomcat-users>\n"),
+		], "ACME booking application. The Tomcat manager console is exposed on 8080."),
+		_host("10.20.4.33", "acme-db-01", "Database server", "Ubuntu 24.04 LTS", "10.20.4.0/24", [
+			_port(22, "tcp", "ssh", "OpenSSH 9.6p1"),
+			_port(3306, "tcp", "mysql", "MySQL 8.4.3"),
+		], ["svc_backup"], [], "Read replica used by the ACME booking application."),
+		_host("10.20.4.44", "acme-cert-01", "Certificate test host", "Ubuntu 24.04 LTS", "10.20.4.0/24", [
+			_port(443, "tcp", "https", "nginx 1.26.2 (default certificate)"),
+		], ["root"], [
+			_file("/etc/nginx/sites-enabled/default", "# ACME staging vhost\nserver {\n    listen 443 ssl default_server;\n    server_name _;\n    ssl_certificate /etc/ssl/certs/ssl-cert-snakeoil.pem;\n}\n"),
+		], "Serves the default snakeoil certificate. Flags the expiring certificate the assessment team noted."),
+		_host("10.20.8.5", "dmz-fw-01", "DMZ firewall", "VANTA Gateway OS 3.2", "10.20.8.0/24", [
+			_port(22, "tcp", "ssh", "OpenSSH 9.6"),
+			_port(443, "tcp", "https", "VANTA firewall console"),
+		], ["admin"], [], "Perimeter firewall in front of the ACME services."),
+		_host("10.20.8.10", "acme-web-01", "Web server", "Ubuntu 24.04 LTS", "10.20.8.0/24", [
+			_port(80, "tcp", "http", "nginx 1.26.2"),
+			_port(443, "tcp", "https", "nginx 1.26.2"),
+		], ["www-data"], [
+			_file("/var/www/html/index.html", "<!doctype html>\n<title>ACME Corporation</title>\n<h1>ACME Corporation</h1>\n<p>Building the future, one booking at a time.</p>\n"),
+		], "Public ACME website. This is the system named in the assessment scope."),
+		_host("10.20.8.20", "acme-mail-01", "Mail server", "Ubuntu 24.04 LTS", "10.20.8.0/24", [
+			_port(25, "tcp", "smtp", "Postfix 3.8"),
+			_port(587, "tcp", "submission", "Postfix 3.8"),
+			_port(993, "tcp", "imaps", "Dovecot 2.3"),
+		], ["postfix"], [], "Handles mail for acme.example."),
+		_host("10.20.12.14", "vpn-gw-01", "VPN gateway", "VANTA Gateway OS 3.2", "10.20.12.0/24", [
+			_port(443, "tcp", "https", "OpenVPN 2.6"),
+		], ["admin"], [], "Remote access concentrator used by staff working off-site."),
+	]
+	alerts = [
+		_alert("10:32:45", "Brute Force Login Attempt", "Critical", "203.0.113.45", "10.20.4.31", "New"),
+		_alert("10:31:12", "Malware Detected", "High", "198.51.100.25", local_ip, "New"),
+		_alert("10:30:05", "Phishing URL Detected", "Medium", "203.0.113.78", "10.20.4.10", "Investigating"),
+		_alert("10:29:47", "Unusual Data Transfer", "High", local_ip, "203.0.113.200", "Investigating"),
+		_alert("10:28:33", "Exploit Attempt Blocked", "Critical", "198.51.100.23", "10.20.8.10", "Blocked"),
+		_alert("10:24:10", "Malware Callback Blocked", "Critical", "185.220.101.45", local_ip, "Blocked"),
+		_alert("10:18:02", "Suspicious DNS Query", "Medium", "192.0.2.88", "10.20.4.12", "Investigating"),
+		_alert("10:05:41", "Failed SMB Authentication", "High", local_ip, "10.20.4.12", "Investigating"),
+		_alert("09:52:18", "Certificate Expiry Warning", "Low", "10.20.4.44", "10.20.4.44", "New"),
+		_alert("09:44:03", "Port Scan Detected", "Medium", "203.0.113.45", "10.20.8.5", "Blocked"),
+		_alert("09:31:27", "Suspicious PowerShell Execution", "High", local_ip, local_ip, "Investigating"),
+		_alert("09:12:55", "New Admin Account Created", "Medium", "10.20.4.31", "10.20.4.10", "Investigating"),
+		_alert("08:58:34", "Impossible Travel Sign-in", "Low", "203.0.113.78", "10.20.12.14", "New"),
+		_alert("08:41:19", "Repeated 404 on Admin Path", "Low", "198.51.100.25", "10.20.8.10", "Investigating"),
+		_alert("Yesterday 22:17:44", "Outbound Connection to Known C2", "Critical", local_ip, "185.220.101.45", "Blocked"),
+		_alert("Yesterday 21:36:08", "Sign-in from New Device", "Low", local_ip, "10.20.4.10", "New"),
+		_alert("Yesterday 19:02:51", "Privilege Escalation Attempt", "High", "10.20.4.31", "10.20.4.10", "Investigating"),
+		_alert("Yesterday 16:48:02", "Large Outbound Transfer", "Medium", "10.20.4.12", "203.0.113.200", "Investigating"),
+		_alert("Yesterday 14:12:37", "Malware Quarantined", "High", local_ip, local_ip, "Blocked"),
+		_alert("Yesterday 11:27:09", "Reconnaissance Scan", "Low", "192.0.2.88", "10.20.8.5", "Blocked"),
+	]
+
+func _host(ip: String, hostname: String, role: String, os: String, subnet: String, ports: Array, users: Array, files: Array, notes: String) -> Dictionary:
+	var octet := int(ip.get_slice(".", 2))
+	return {
+		"ip": ip,
+		"hostname": hostname,
+		"fqdn": hostname + "." + domain,
+		"role": role,
+		"os": os,
+		"subnet": subnet,
+		"state": "online",
+		"ttl": 128 if subnet == "10.20.8.0/24" else 64,
+		"latency": 1 + octet % 4,
+		"ports": ports,
+		"users": users,
+		"files": files,
+		"notes": notes,
+	}
+
+func _port(port: int, protocol: String, service: String, version: String, state: String = "open") -> Dictionary:
+	return {"port": port, "protocol": protocol, "service": service, "version": version, "state": state}
+
+func _file(path: String, content: String) -> Dictionary:
+	return {"path": path, "content": content}
+
+func _alert(time: String, title: String, severity: String, source: String, destination: String, status: String) -> Dictionary:
+	return {"time": time, "title": title, "severity": severity, "source": source, "destination": destination, "status": status}
+
+func host_by_ip(ip: String) -> Dictionary:
+	var target := ip.strip_edges()
+	for h in hosts:
+		if String(h["ip"]) == target:
+			return h
+	return {}
+
+func host_by_name(name: String) -> Dictionary:
+	var needle := name.strip_edges().to_lower()
+	if needle == "":
+		return {}
+	for h in hosts:
+		if String(h["hostname"]).to_lower() == needle or String(h["fqdn"]).to_lower() == needle:
+			return h
+	return {}
+
+func resolve_host(query: String) -> Dictionary:
+	var text := query.strip_edges()
+	var lower := text.to_lower()
+	if lower == "":
+		return {}
+	if lower == "localhost" or lower == "127.0.0.1":
+		return host_by_ip(local_ip)
+	var by_ip := host_by_ip(text)
+	if not by_ip.is_empty():
+		return by_ip
+	return host_by_name(lower)
+
+func hosts_on(subnet: String) -> Array:
+	var out: Array = []
+	for h in hosts:
+		if String(h["subnet"]) == subnet:
+			out.append(h)
+	return out
+
+func open_ports(ip: String) -> Array:
+	var h := host_by_ip(ip)
+	if h.is_empty():
+		return []
+	var out: Array = []
+	for p in h["ports"]:
+		if String(p["state"]) == "open":
+			out.append(p)
+	return out
+
+func port_summary(ip: String) -> String:
+	var parts: Array = []
+	for p in open_ports(ip):
+		var text := str(p["port"])
+		if String(p["protocol"]) == "udp":
+			text += "/udp"
+		parts.append(text)
+	return "none" if parts.is_empty() else " ".join(PackedStringArray(parts))
+
+func alert_stats() -> Dictionary:
+	var out := {"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0}
+	for a in alerts:
+		out["total"] = int(out["total"]) + 1
+		var key := String(a["severity"]).to_lower()
+		if out.has(key):
+			out[key] = int(out[key]) + 1
+	return out
+
+func open_incidents() -> int:
+	var count := 0
+	for a in alerts:
+		if String(a["status"]) != "Closed":
+			count += 1
+	return count
+
+func blocked_threats() -> int:
+	var count := 0
+	for a in alerts:
+		if String(a["status"]) == "Blocked":
+			count += 1
+	return count
+
+func recent_alerts(limit: int = 5) -> Array:
+	return alerts.slice(0, mini(limit, alerts.size()))
 
 func _build_apps() -> void:
 	apps = [
