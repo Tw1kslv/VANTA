@@ -9,6 +9,10 @@ const FAINT := Color("#7b88a3")
 
 var cwd := "/"
 
+var _remote_ip := ""
+var _remote_user := ""
+var _remote_cwd := "/"
+
 var _log: VBoxContainer
 var _scroll: ScrollContainer
 var _entry: LineEdit
@@ -34,6 +38,8 @@ const HELP := [
 	["open <path>", "Open a file or folder on the desktop"],
 	["whoami", "Show the current user"],
 	["hostname", "Show the machine name"],
+	["ssh <user>@<host>", "Open a shell on a discovered machine"],
+	["connect <host>", "Alias for ssh"],
 	["ipconfig", "Show the simulated network configuration"],
 	["hosts [filter]", "List machines discovered on the simulated network"],
 	["nslookup <name>", "Resolve a simulated hostname"],
@@ -196,18 +202,20 @@ func _execute(line: String) -> void:
 		var out: Array = result["out"]
 		var mode := String(redir["mode"])
 		if mode != "":
-			var target := _to_vfs(String(redir["path"]))
+			var remote := _remote_ip != ""
+			var target := _remote_path(String(redir["path"])) if remote else _to_vfs(String(redir["path"]))
 			var text := ""
 			for l in out:
 				text += String(l) + "\n"
 			text = text.trim_suffix("\n")
 			if mode == "append":
-				var node := OSState.resolve(target)
+				var node := OSState.remote_resolve(_remote_ip, target) if remote else OSState.resolve(target)
 				if not node.is_empty() and node["type"] == "file":
 					var old := String(node["content"]).trim_suffix("\n")
 					text = text if old == "" else old + "\n" + text
-			if not OSState.write_file(target, text):
-				_emit_text("Cannot write to '%s'." % _display(target), ERR)
+			var written := OSState.remote_write_file(_remote_ip, target, text) if remote else OSState.write_file(target, text)
+			if not written:
+				_emit_text("Cannot write to '%s'." % (_remote_path(String(redir["path"])) if remote else _display(target)), ERR)
 		elif i == stages.size() - 1:
 			for l in out:
 				_emit_text(String(l), OUT)
@@ -237,6 +245,8 @@ func _run(stage: String, piped: Array) -> Dictionary:
 	var args: Array = []
 	for i in range(1, tokens.size()):
 		args.append(String(tokens[i]))
+	if _remote_ip != "":
+		return _run_remote(name, args, piped)
 	match name:
 		"help", "?":
 			return {"out": _help_lines(), "err": ""}
@@ -275,6 +285,8 @@ func _run(stage: String, piped: Array) -> Dictionary:
 			return {"out": ["vanta\\" + OSState.username], "err": ""}
 		"hostname":
 			return {"out": [OSState.machine_name], "err": ""}
+		"ssh", "connect":
+			return _ssh(args)
 		"ipconfig":
 			return {"out": _ipconfig(), "err": ""}
 		"hosts":
@@ -648,6 +660,276 @@ func _taskkill(args: Array) -> Dictionary:
 				return {"out": ["SUCCESS: Sent termination signal to the process with PID %d." % pid], "err": ""}
 	return {"out": [], "err": "ERROR: The process with PID %d could not be terminated. It is a protected system process or no longer running." % pid}
 
+func _ssh(args: Array) -> Dictionary:
+	if _remote_ip != "":
+		return {"out": [], "err": "Already connected to %s. Type 'exit' to disconnect." % _remote_ip}
+	if args.is_empty():
+		return {"out": [], "err": "ssh: usage: ssh <user>@<host>"}
+	var target := String(args[0]).strip_edges()
+	var user := ""
+	var at := target.find("@")
+	if at > 0:
+		user = target.substr(0, at)
+		target = target.substr(at + 1)
+	var host := OSState.resolve_host(target)
+	if host.is_empty():
+		return {"out": [], "err": "ssh: Could not resolve hostname %s: Name or service not known" % target}
+	if OSState.open_ports(String(host["ip"])).is_empty():
+		return {"out": [], "err": "ssh: connect to host %s port 22: Connection refused" % String(host["ip"])}
+	var users: Array = host["users"]
+	if user == "":
+		user = String(users[0]) if not users.is_empty() else "user"
+	if not users.has(user):
+		return {"out": [], "err": "%s@%s: Permission denied (publickey,password)." % [user, String(host["hostname"])]}
+	_remote_ip = String(host["ip"])
+	_remote_user = user
+	var session := OSState.remote_session(_remote_ip)
+	_remote_cwd = String(session.get("cwd", "/"))
+	session["user"] = user
+	return {"out": [
+		"Connecting to %s (%s)..." % [String(host["hostname"]), _remote_ip],
+		"Warning: Permanently added '%s' (ED25519) to the list of known hosts." % _remote_ip,
+		"",
+		"Welcome to " + String(host["os"]),
+		"Remote shell on " + String(host["hostname"]) + " as " + user + ". Type 'help' for commands, 'exit' to disconnect.",
+		"",
+	], "err": ""}
+
+func _run_remote(name: String, args: Array, piped: Array) -> Dictionary:
+	match name:
+		"exit", "logout", "disconnect":
+			var closed := _remote_ip
+			_remote_ip = ""
+			_remote_user = ""
+			_remote_cwd = "/"
+			return {"out": ["Connection to %s closed." % closed], "err": ""}
+		"clear", "cls":
+			_clear_log()
+			return {"out": [], "err": ""}
+		"help", "?":
+			return {"out": _remote_help_lines(), "err": ""}
+		"pwd":
+			return {"out": [_remote_cwd], "err": ""}
+		"cd":
+			return _remote_cd(args)
+		"ls", "dir", "ll", "gci", "get-childitem":
+			return _remote_ls(args)
+		"cat", "type", "gc", "get-content":
+			return _remote_cat(args)
+		"tree":
+			return _remote_tree(args)
+		"find":
+			return _remote_find(args)
+		"findstr", "grep", "select-string":
+			return _remote_findstr(args, piped)
+		"whoami":
+			return {"out": [_remote_user], "err": ""}
+		"hostname":
+			return {"out": [String(OSState.host_by_ip(_remote_ip).get("hostname", _remote_ip))], "err": ""}
+		"uname":
+			return {"out": [String(OSState.host_by_ip(_remote_ip).get("os", "unknown"))], "err": ""}
+		"users", "who":
+			return _remote_users()
+		"last":
+			return _remote_last()
+		"services", "ports", "netstat":
+			return _remote_services()
+		"ps", "tasklist":
+			return _remote_ps()
+		"echo":
+			return _echo(args, piped)
+		"history", "h":
+			return _history_lines()
+		"date", "get-date":
+			return {"out": [_date_text()], "err": ""}
+		"ssh", "connect":
+			return {"out": [], "err": "Already connected to %s. Type 'exit' to disconnect." % _remote_ip}
+		"open", "start":
+			return {"out": [], "err": "open: '%s' is on a remote machine. Use 'cat' to read it." % _remote_cwd}
+	return {"out": [], "err": "'%s' is not recognized in a remote shell. Type 'help' for the supported list." % name}
+
+func _remote_path(raw: String) -> String:
+	var text := raw.strip_edges().trim_prefix("\"").trim_suffix("\"")
+	if text == "":
+		return _remote_cwd
+	var plain := text.replace("\\", "/")
+	if plain.begins_with("~"):
+		plain = "/home/" + _remote_user + plain.substr(1)
+	if plain.begins_with("/"):
+		return _normalize(plain)
+	return _normalize(_remote_cwd + "/" + plain)
+
+func _remote_cd(args: Array) -> Dictionary:
+	var target := "/home/" + _remote_user if args.is_empty() else _remote_path(String(args[0]))
+	var node := OSState.remote_resolve(_remote_ip, target)
+	if node.is_empty():
+		return {"out": [], "err": "cd: %s: No such file or directory" % target}
+	if node["type"] != "folder":
+		return {"out": [], "err": "cd: %s: Not a directory" % target}
+	_remote_cwd = target
+	var session := OSState.remote_session(_remote_ip)
+	session["cwd"] = target
+	return {"out": [], "err": ""}
+
+func _remote_ls(args: Array) -> Dictionary:
+	var target := _remote_cwd
+	for a in args:
+		var arg := String(a)
+		if arg.begins_with("-"):
+			continue
+		target = _remote_path(arg)
+	var node := OSState.remote_resolve(_remote_ip, target)
+	if node.is_empty():
+		return {"out": [], "err": "ls: cannot access '%s': No such file or directory" % target}
+	if node["type"] != "folder":
+		return _remote_cat([target])
+	var out: Array = []
+	for item in OSState.remote_children_of(_remote_ip, target):
+		var is_dir: bool = item["type"] == "folder"
+		var size := "-" if is_dir else str(String(item["content"]).length())
+		out.append("%s  %6s  %s" % ["drwxr-xr-x" if is_dir else "-rw-r--r--", size, String(item["name"])])
+	if out.is_empty():
+		out.append("")
+	return {"out": out, "err": ""}
+
+func _remote_cat(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "cat: a file path is required."}
+	var path := _remote_path(String(args[0]))
+	var node := OSState.remote_resolve(_remote_ip, path)
+	if node.is_empty():
+		return {"out": [], "err": "cat: %s: No such file or directory" % path}
+	if node["type"] != "file":
+		return {"out": [], "err": "cat: %s: Is a directory" % path}
+	return {"out": _lines_of(String(node["content"])), "err": ""}
+
+func _remote_tree(args: Array) -> Dictionary:
+	var target := _remote_cwd
+	if args.size() > 0:
+		target = _remote_path(String(args[0]))
+	var node := OSState.remote_resolve(_remote_ip, target)
+	if node.is_empty():
+		return {"out": [], "err": "tree: %s: No such file or directory" % target}
+	var out: Array = [target]
+	_remote_tree_into(out, target, 0)
+	return {"out": out, "err": ""}
+
+func _remote_tree_into(out: Array, path: String, depth: int) -> void:
+	for item in OSState.remote_children_of(_remote_ip, path):
+		var pad := "    ".repeat(depth)
+		if item["type"] == "folder":
+			out.append(pad + "+-- " + String(item["name"]))
+			_remote_tree_into(out, String(item["path"]), depth + 1)
+		else:
+			out.append(pad + "|-- " + String(item["name"]))
+
+func _remote_find(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "find: a name fragment is required."}
+	var needle := String(args[0]).to_lower()
+	var out: Array = []
+	_remote_find_into(out, _remote_cwd, needle)
+	if out.is_empty():
+		out.append("No items matching '%s' below %s." % [needle, _remote_cwd])
+	return {"out": out, "err": ""}
+
+func _remote_find_into(out: Array, path: String, needle: String) -> void:
+	for item in OSState.remote_children_of(_remote_ip, path):
+		if String(item["name"]).to_lower().contains(needle):
+			out.append(String(item["path"]))
+		if item["type"] == "folder":
+			_remote_find_into(out, String(item["path"]), needle)
+
+func _remote_findstr(args: Array, piped: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "findstr: a search text is required."}
+	var needle := String(args[0]).to_lower()
+	var lines: Array = piped
+	if args.size() > 1:
+		var path := _remote_path(String(args[1]))
+		var node := OSState.remote_resolve(_remote_ip, path)
+		if node.is_empty() or node["type"] != "file":
+			return {"out": [], "err": "findstr: cannot read '%s'." % path}
+		lines = _lines_of(String(node["content"]))
+	var out: Array = []
+	for l in lines:
+		if String(l).to_lower().contains(needle):
+			out.append(String(l))
+	return {"out": out, "err": ""}
+
+func _remote_users() -> Dictionary:
+	var out: Array = ["USER       UID    HOME                        SHELL"]
+	for line in OSState.remote_read_file(_remote_ip, "/etc/passwd").split("\n"):
+		var parts := String(line).split(":", true)
+		if parts.size() < 7:
+			continue
+		out.append("%-10s %-6s %-27s %s" % [String(parts[0]), String(parts[2]), String(parts[5]), String(parts[6])])
+	return {"out": out, "err": ""}
+
+func _remote_last() -> Dictionary:
+	var host := OSState.host_by_ip(_remote_ip)
+	var out: Array = ["Recent sensor events for " + String(host.get("hostname", _remote_ip)), ""]
+	var count := 0
+	for a in OSState.alerts:
+		if String(a["destination"]) == _remote_ip or String(a["source"]) == _remote_ip:
+			out.append("%s  %-30s %-9s %s -> %s" % [String(a["time"]), String(a["title"]), String(a["severity"]), String(a["source"]), String(a["destination"])])
+			count += 1
+			if count >= 6:
+				break
+	if count == 0:
+		out.append("No sessions recorded.")
+	return {"out": out, "err": ""}
+
+func _remote_services() -> Dictionary:
+	var host := OSState.host_by_ip(_remote_ip)
+	var out: Array = ["PORT     PROTO  STATE     SERVICE   VERSION"]
+	for p in host["ports"]:
+		out.append("%-8s %-6s %-9s %-9s %s" % [str(p["port"]), String(p["protocol"]), String(p["state"]), String(p["service"]), String(p["version"])])
+	return {"out": out, "err": ""}
+
+func _remote_ps() -> Dictionary:
+	var host := OSState.host_by_ip(_remote_ip)
+	var out: Array = ["PID    USER     COMMAND"]
+	var pid := 400
+	for p in host["ports"]:
+		if String(p["state"]) != "open":
+			continue
+		pid += 7
+		var daemon := String(p["service"])
+		if daemon == "ssh":
+			daemon = "sshd"
+		elif daemon in ["http", "https", "http-alt", "https-alt"]:
+			daemon = "nginx"
+		elif daemon == "mysql":
+			daemon = "mysqld"
+		elif daemon == "ftp":
+			daemon = "ftpd"
+		elif daemon == "smtp" or daemon == "submission":
+			daemon = "postfix"
+		out.append("%-6d %-8s %s --daemon" % [pid, _remote_user, daemon])
+	return {"out": out, "err": ""}
+
+func _remote_help_lines() -> Array:
+	return [
+		"Remote shell commands (simulated):",
+		"",
+		"  pwd                       Print the remote working directory",
+		"  cd <path>                 Change directory on the remote machine",
+		"  ls [path]                 List a remote directory",
+		"  cat <file>                Print a remote file",
+		"  tree [path]               Show a remote directory tree",
+		"  find <name>               Search below the remote directory",
+		"  findstr <text> [file]      Filter piped text or search a remote file",
+		"  whoami / hostname         Show the remote account and machine",
+		"  users                     List accounts from /etc/passwd",
+		"  last                      Show recent sensor events on this host",
+		"  services                  List exposed services and versions",
+		"  ps                        List service processes",
+		"  uname                     Show the remote operating system",
+		"  echo <text>               Print text (supports > and >>)",
+		"  exit                      Return to the local workstation",
+	]
+
 func _close_window() -> void:
 	var node := get_parent()
 	while node != null and not (node is VantaWindow):
@@ -734,6 +1016,8 @@ func _display(path: String) -> String:
 	return "C:\\Users\\" + OSState.user_name + path.replace("/", "\\")
 
 func _prompt_text() -> String:
+	if _remote_ip != "":
+		return _remote_user + "@" + String(OSState.host_by_ip(_remote_ip).get("hostname", _remote_ip)) + ":" + _remote_cwd + "$ "
 	return "PS " + _display(cwd) + ">"
 
 func _stamp() -> String:
@@ -765,8 +1049,15 @@ func _complete() -> void:
 		for row in HELP:
 			options.append(String(row[0]).split(" ")[0])
 	else:
-		var base := _to_vfs(head.strip_edges()) if head.strip_edges() != "" else cwd
-		for item in OSState.children_of(base):
+		var base := cwd
+		var items: Array = []
+		if _remote_ip != "":
+			base = _remote_path(head.strip_edges()) if head.strip_edges() != "" else _remote_cwd
+			items = OSState.remote_children_of(_remote_ip, base)
+		else:
+			base = _to_vfs(head.strip_edges()) if head.strip_edges() != "" else cwd
+			items = OSState.children_of(base)
+		for item in items:
 			options.append(String(item["name"]))
 	var matches: Array = []
 	for option in options:

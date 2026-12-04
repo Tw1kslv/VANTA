@@ -38,6 +38,7 @@ var services: Array = []
 var net_subnets: Array = []
 var hosts: Array = []
 var alerts: Array = []
+var remote_state: Dictionary = {}
 var vulnerabilities: Array = []
 var packet_capture: Array = []
 var event_log: Array = []
@@ -2014,6 +2015,170 @@ var _shift_accum := 0.0
 var _shift_warned := false
 var _last_saved := ""
 
+func remote_session(ip: String) -> Dictionary:
+	var host := host_by_ip(ip)
+	if host.is_empty():
+		return {}
+	var key := String(host["ip"])
+	if not remote_state.has(key):
+		remote_state[key] = _build_remote_host(host)
+	return remote_state[key]
+
+func remote_root(ip: String) -> Dictionary:
+	var session := remote_session(ip)
+	if session.is_empty():
+		return {}
+	return session["root"]
+
+func remote_resolve(ip: String, path: String) -> Dictionary:
+	var root := remote_root(ip)
+	if root.is_empty():
+		return {}
+	if path == "" or path == "/":
+		return root
+	var node: Dictionary = root
+	for part in path.trim_prefix("/").split("/", false):
+		if node["type"] != "folder":
+			return {}
+		var kids: Dictionary = node["children"]
+		var key := String(part).to_lower()
+		if not kids.has(key):
+			return {}
+		node = kids[key]
+	return node
+
+func remote_children_of(ip: String, path: String) -> Array:
+	var node := remote_resolve(ip, path)
+	if node.is_empty() or node["type"] != "folder":
+		return []
+	var kids: Dictionary = node["children"]
+	var out: Array = kids.values()
+	out.sort_custom(_sort_items)
+	return out
+
+func remote_read_file(ip: String, path: String) -> String:
+	var node := remote_resolve(ip, path)
+	if node.is_empty() or node["type"] != "file":
+		return ""
+	return String(node["content"])
+
+func remote_write_file(ip: String, path: String, content: String) -> bool:
+	var name := path.get_file()
+	var parent := remote_resolve(ip, parent_path(path))
+	if name == "" or parent.is_empty() or parent["type"] != "folder":
+		return false
+	var existing := _remote_child(parent, name)
+	if not existing.is_empty():
+		if existing["type"] != "file":
+			return false
+		existing["content"] = content
+		return true
+	_add_file(parent, name, content)
+	return true
+
+func _build_remote_host(host: Dictionary) -> Dictionary:
+	var root := {"name": "/", "type": "folder", "path": "/", "children": {}, "content": ""}
+	var users: Array = host["users"]
+	var owner := "user"
+	if not users.is_empty():
+		owner = String(users[0])
+	var etc := _remote_folder(root, "etc")
+	var passwd := "root:x:0:0:root:/root:/bin/bash\n"
+	for u in users:
+		passwd += "%s:x:1000:1000:%s:/home/%s:/bin/bash\n" % [String(u), String(u), String(u)]
+	_remote_file(etc, "passwd", passwd)
+	_remote_file(etc, "hostname", String(host["hostname"]) + "\n")
+	_remote_file(etc, "os-release", "NAME=\"%s\"\nPRETTY_NAME=\"%s\"\n" % [String(host["os"]), String(host["os"])])
+	var home := _remote_folder(root, "home")
+	_remote_folder(home, owner)
+	_remote_folder(root, "tmp")
+	_remote_folder(root, "srv")
+	_remote_folder(root, "opt")
+	var log := _remote_folder(_remote_folder(root, "var"), "log")
+	var lines: Array = []
+	for a in alerts:
+		if String(a["destination"]) == String(host["ip"]) or String(a["source"]) == String(host["ip"]):
+			lines.append("%s  %s  %s -> %s  [%s]" % [String(a["time"]), String(a["severity"]).to_upper(), String(a["source"]), String(a["destination"]), String(a["status"])])
+	if lines.is_empty():
+		lines.append("No sensor alerts recorded for this host in the current window.")
+	var log_text := "# SOC sensor log for " + String(host["hostname"]) + " (" + String(host["ip"]) + ")\n"
+	log_text += "\n".join(PackedStringArray(lines)) + "\n"
+	_remote_file(log, "soc-sensor.log", log_text)
+	for entry in host["files"]:
+		_remote_place(root, String(entry["path"]), String(entry["content"]))
+	if _host_serves_web(host):
+		var www := _remote_folder(_remote_folder(_remote_folder(root, "var"), "www"), "html")
+		if _remote_child(www, "index.html").is_empty():
+			_remote_file(www, "index.html", "<!doctype html>\n<title>%s</title>\n<h1>%s</h1>\n" % [String(host["hostname"]), String(host["hostname"])])
+	return {"root": root, "user": owner, "cwd": "/", "opened": Time.get_datetime_string_from_system(false, true)}
+
+func _host_serves_web(host: Dictionary) -> bool:
+	for p in host["ports"]:
+		var port := int(p["port"])
+		if port in [80, 443, 8080, 8090, 8443] and String(p["state"]) == "open":
+			return true
+	return false
+
+func _remote_child(parent: Dictionary, name: String) -> Dictionary:
+	var kids: Dictionary = parent["children"]
+	var key := name.to_lower()
+	if kids.has(key):
+		return kids[key]
+	return {}
+
+func _remote_folder(parent: Dictionary, name: String) -> Dictionary:
+	var existing := _remote_child(parent, name)
+	if not existing.is_empty():
+		if existing["type"] == "folder":
+			return existing
+		return {}
+	return _add_folder(parent, name)
+
+func _remote_file(parent: Dictionary, name: String, content: String) -> Dictionary:
+	var existing := _remote_child(parent, name)
+	if not existing.is_empty():
+		if existing["type"] == "file":
+			existing["content"] = content
+		return existing
+	return _add_file(parent, name, content)
+
+func _remote_place(root: Dictionary, raw: String, content: String) -> void:
+	var path := _remote_normalize(raw)
+	if path == "/":
+		return
+	var parts := path.trim_prefix("/").split("/", false)
+	var node: Dictionary = root
+	for i in range(parts.size()):
+		var name := String(parts[i])
+		if i == parts.size() - 1:
+			_remote_file(node, name, content)
+			return
+		var next := _remote_folder(node, name)
+		if next.is_empty():
+			return
+		node = next
+
+func _remote_normalize(raw: String) -> String:
+	var text := raw.strip_edges().replace("\\", "/")
+	if text.length() >= 2 and text.substr(1, 1) == ":":
+		text = text.substr(2)
+	if not text.begins_with("/"):
+		text = "/" + text
+	var parts: Array = []
+	for part in text.split("/", false):
+		var p := String(part)
+		if p == ".":
+			continue
+		if p == "..":
+			if parts.size() > 0:
+				parts.remove_at(parts.size() - 1)
+			continue
+		parts.append(p)
+	var out := ""
+	for p in parts:
+		out += "/" + String(p)
+	return out if out != "" else "/"
+
 func ensure_session() -> void:
 	if session_ready:
 		return
@@ -2075,6 +2240,7 @@ func _build_session_defaults() -> void:
 	_build_processes()
 	_build_filesystem()
 	_build_company()
+	_build_cyber()
 	_build_mission()
 	_build_career()
 	_build_web()
@@ -2119,6 +2285,7 @@ func _reset_session() -> void:
 	vulnerabilities = []
 	packet_capture = []
 	event_log = []
+	remote_state = {}
 	system_processes = []
 	services = []
 	apps = []
@@ -2241,6 +2408,7 @@ func _payload() -> Dictionary:
 		"tasks": tasks,
 		"web_pages": web_pages,
 		"startup": startup_disabled,
+		"remote": remote_state,
 	}
 
 func _apply_saved(data: Dictionary) -> void:
@@ -2337,6 +2505,20 @@ func _apply_saved(data: Dictionary) -> void:
 	var st = data.get("startup")
 	if typeof(st) == TYPE_DICTIONARY:
 		startup_disabled = (st as Dictionary).duplicate(true)
+	var rs = data.get("remote")
+	if typeof(rs) == TYPE_DICTIONARY:
+		remote_state = {}
+		var saved_remote: Dictionary = rs
+		for key in saved_remote.keys():
+			var entry = saved_remote[key]
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var root = (entry as Dictionary).get("root")
+			if typeof(root) != TYPE_DICTIONARY:
+				continue
+			var copy: Dictionary = (entry as Dictionary).duplicate(true)
+			_repath(copy["root"])
+			remote_state[String(key)] = copy
 	var sh = data.get("shift")
 	if typeof(sh) == TYPE_DICTIONARY:
 		var saved_shift: Dictionary = sh
