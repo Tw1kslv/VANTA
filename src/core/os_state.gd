@@ -7,6 +7,7 @@ signal evidence_changed
 signal career_changed
 signal settings_changed
 signal session_started
+signal shift_ended
 
 var user_name := "Alex Johnson"
 var user_role := "Security Analyst · Tier 1"
@@ -1745,6 +1746,10 @@ const SAVE_PATH := "user://session.save"
 const SAVE_FILE := "session.save"
 const SAVE_VERSION := 4
 const MIN_BRIGHTNESS := 15
+const SHIFT_START_MIN := 9 * 60
+const SHIFT_LENGTH_MIN := 8 * 60
+const SHIFT_SECONDS_PER_MINUTE := 3.0
+const SHIFT_WARN_MIN := 60
 const SCALES := ["100%", "125%", "150%"]
 const ROLES := {
 	"Penetration Tester": "pentest",
@@ -1755,6 +1760,10 @@ const ROLES := {
 
 var session_ready := false
 var profile_role := "Penetration Tester"
+var shift_day := 1
+var shift_minutes := 0.0
+var _shift_accum := 0.0
+var _shift_warned := false
 var _last_saved := ""
 
 func ensure_session() -> void:
@@ -1809,6 +1818,10 @@ func start_session(profile: Dictionary = {}) -> void:
 	session_started.emit()
 
 func _build_session_defaults() -> void:
+	shift_day = 1
+	shift_minutes = 0.0
+	_shift_accum = 0.0
+	_shift_warned = false
 	_build_apps()
 	_build_env()
 	_build_processes()
@@ -1938,6 +1951,11 @@ func load_game() -> bool:
 	_apply_profile(profile)
 	_build_session_defaults()
 	_apply_saved(data)
+	if shift_over():
+		shift_day += 1
+		shift_minutes = 0.0
+		_shift_accum = 0.0
+		_shift_warned = false
 	session_ready = true
 	_last_saved = text
 	user_role = career_title()
@@ -1957,6 +1975,7 @@ func _payload() -> Dictionary:
 			"notifications": notifications,
 			"display_scale": display_scale,
 		},
+		"shift": {"day": shift_day, "minutes": shift_minutes},
 		"filesystem": _root,
 		"evidence": evidence,
 		"evidence_seq": _evidence_seq,
@@ -2035,6 +2054,13 @@ func _apply_saved(data: Dictionary) -> void:
 	var st = data.get("startup")
 	if typeof(st) == TYPE_DICTIONARY:
 		startup_disabled = (st as Dictionary).duplicate(true)
+	var sh = data.get("shift")
+	if typeof(sh) == TYPE_DICTIONARY:
+		var saved_shift: Dictionary = sh
+		shift_day = maxi(1, int(saved_shift.get("day", 1)))
+		shift_minutes = clampf(float(saved_shift.get("minutes", 0.0)), 0.0, float(SHIFT_LENGTH_MIN))
+		_shift_accum = 0.0
+		_shift_warned = shift_minutes >= float(SHIFT_LENGTH_MIN - SHIFT_WARN_MIN)
 
 func set_volume(value: int) -> void:
 	volume = clampi(value, 0, 100)
@@ -2066,3 +2092,35 @@ func apply_display() -> void:
 	var w := get_window()
 	if w != null:
 		w.content_scale_factor = factor
+
+func shift_over() -> bool:
+	return shift_minutes >= float(SHIFT_LENGTH_MIN)
+
+func shift_remaining_minutes() -> int:
+	return maxi(0, SHIFT_LENGTH_MIN - int(shift_minutes))
+
+func shift_remaining_text() -> String:
+	var left := shift_remaining_minutes()
+	var hours := left / 60
+	var minutes := left % 60
+	if hours <= 0:
+		return "%dm" % minutes
+	return "%dh %02dm" % [hours, minutes]
+
+func shift_clock_text() -> String:
+	var total := SHIFT_START_MIN + int(shift_minutes)
+	return "%02d:%02d" % [total / 60, total % 60]
+
+func tick_shift(delta: float) -> void:
+	if not session_ready or shift_over():
+		return
+	_shift_accum += delta
+	while _shift_accum >= SHIFT_SECONDS_PER_MINUTE and not shift_over():
+		_shift_accum -= SHIFT_SECONDS_PER_MINUTE
+		var before := shift_minutes
+		shift_minutes = minf(shift_minutes + 1.0, float(SHIFT_LENGTH_MIN))
+		if not _shift_warned and before < float(SHIFT_LENGTH_MIN - SHIFT_WARN_MIN) and shift_minutes >= float(SHIFT_LENGTH_MIN - SHIFT_WARN_MIN):
+			_shift_warned = true
+			notify("One hour left in your shift.")
+	if shift_over():
+		shift_ended.emit()

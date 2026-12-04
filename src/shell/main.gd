@@ -1,6 +1,7 @@
 extends Control
 
 const TASKBAR_H := 56.0
+const IDLE_LOCK_SECONDS := 180.0
 
 var windows: WindowLayer
 var start_menu: Panel
@@ -8,12 +9,15 @@ var start_button: Button
 var running_box: HBoxContainer
 var clock_label: Label
 var date_label: Label
+var shift_label: Label
+var lock_layer: LockScreen = null
 var toasts: VBoxContainer
 var display_dim: ColorRect
 var display_warm: ColorRect
 var volume_icon: UiIcon
 
 var _start_open := false
+var _idle := 0.0
 
 func _ready() -> void:
 	OSState.ensure_session()
@@ -31,6 +35,7 @@ func _ready() -> void:
 	_build_toasts()
 	OSState.toast.connect(_toast)
 	OSState.settings_changed.connect(_apply_display)
+	OSState.shift_ended.connect(_on_shift_ended)
 	_start_clock()
 	_build_display_layer()
 	_apply_display()
@@ -127,6 +132,9 @@ func _build_taskbar() -> void:
 	date_label = Ui.label("", 11, Ui.TEXT_DIM)
 	date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	clock_box.add_child(date_label)
+	shift_label = Ui.label("", 10, Ui.TEXT_FAINT)
+	shift_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	clock_box.add_child(shift_label)
 
 func _start_clock() -> void:
 	_update_clock()
@@ -146,6 +154,23 @@ func _update_clock() -> void:
 	clock_label.text = "%d:%02d %s" % [h, int(now["minute"]), suffix]
 	var d := Time.get_date_dict_from_system()
 	date_label.text = "%d/%d/%d" % [int(d["month"]), int(d["day"]), int(d["year"])]
+	_refresh_shift()
+
+func _refresh_shift() -> void:
+	if shift_label == null:
+		return
+	if OSState.shift_over():
+		shift_label.text = "Shift over"
+		shift_label.add_theme_color_override("font_color", Ui.DANGER)
+		return
+	var left := OSState.shift_remaining_minutes()
+	shift_label.text = "Shift ends in " + OSState.shift_remaining_text()
+	var tint := Ui.TEXT_FAINT
+	if left <= 30:
+		tint = Ui.DANGER
+	elif left <= 60:
+		tint = Ui.WARN
+	shift_label.add_theme_color_override("font_color", tint)
 
 func _refresh_taskbar() -> void:
 	for c in running_box.get_children():
@@ -359,6 +384,13 @@ func _on_more() -> void:
 
 func _on_power() -> void:
 	_set_start(false)
+	var dialog := ConfirmDialog.ask(self, "Sign out", "Your session is saved before you leave the workstation.", "Sign out", true)
+	if dialog != null:
+		dialog.answered.connect(_on_sign_out_answered)
+
+func _on_sign_out_answered(ok: bool) -> void:
+	if not ok:
+		return
 	OSState.save_game()
 	get_tree().change_scene_to_file("res://src/shell/menu.tscn")
 
@@ -424,6 +456,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().call_group("desktop_icons", "clear_selection")
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L and (event.ctrl_pressed or event.meta_pressed):
+		if lock_layer == null:
+			lock()
+		get_viewport().set_input_as_handled()
+		return
+	_idle = 0.0
 	if not _start_open:
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -463,6 +501,42 @@ func _start_autosave() -> void:
 	t.autostart = true
 	t.timeout.connect(OSState.save_if_changed)
 	add_child(t)
+
+func lock(end_of_shift: bool = false) -> void:
+	if lock_layer != null:
+		if end_of_shift:
+			lock_layer.finish_shift()
+		return
+	_set_start(false)
+	if is_inside_tree():
+		get_viewport().gui_release_focus()
+	lock_layer = LockScreen.new()
+	lock_layer.setup(end_of_shift)
+	lock_layer.unlocked.connect(_on_unlocked)
+	add_child(lock_layer)
+	lock_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_idle = 0.0
+
+func _on_unlocked() -> void:
+	if OSState.shift_over():
+		OSState.save_game()
+		get_tree().change_scene_to_file("res://src/shell/menu.tscn")
+		return
+	if lock_layer != null:
+		lock_layer.queue_free()
+		lock_layer = null
+	_idle = 0.0
+
+func _on_shift_ended() -> void:
+	OSState.save_game()
+	lock(true)
+
+func _process(delta: float) -> void:
+	if lock_layer == null:
+		_idle += delta
+		if _idle >= IDLE_LOCK_SECONDS:
+			lock()
+	OSState.tick_shift(delta)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:

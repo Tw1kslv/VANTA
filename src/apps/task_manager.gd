@@ -304,16 +304,26 @@ func _end_task() -> void:
 	if String(p["kind"]) != "app":
 		OSState.notify("Access denied. That process is protected by the system.")
 		return
+	var pid := _selected_pid
+	var pname := String(p["name"])
+	var dialog := ConfirmDialog.ask(self, "End task", "Closing %s (PID %d) closes its windows and discards unsaved work." % [pname, pid], "End task", true)
+	if dialog != null:
+		dialog.answered.connect(_on_end_task_answered.bind(pid, pname))
+
+func _on_end_task_answered(ok: bool, pid: int, pname: String) -> void:
+	if not ok:
+		return
 	var layer = get_tree().get_first_node_in_group("window_layer")
 	if layer == null:
 		return
 	for w in layer.get_windows():
-		if w.pid == _selected_pid:
+		if w.pid == pid:
 			layer.close(w)
-			OSState.notify("%s (PID %d) was closed." % [String(p["name"]), _selected_pid])
+			OSState.notify("%s (PID %d) was closed." % [pname, pid])
 			_selected_pid = -1
 			_refresh_processes()
 			return
+	OSState.notify("%s (PID %d) had no open windows to close." % [pname, pid])
 
 func _build_performance() -> void:
 	var grid := GridContainer.new()

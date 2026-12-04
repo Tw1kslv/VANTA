@@ -1,0 +1,107 @@
+class_name LockScreen
+extends Control
+
+signal unlocked
+
+const WEEKDAYS := ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+var _end_of_shift := false
+var _clock: Label
+var _date: Label
+var _meta: Label
+var _hint: Label
+var _timer: Timer
+
+func setup(end_of_shift: bool) -> void:
+	_end_of_shift = end_of_shift
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	z_index = 512
+	var bg := TextureRect.new()
+	bg.texture = Ui.wallpaper()
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.04, 0.08, 0.72)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var margin := MarginContainer.new()
+	add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 96)
+	margin.add_theme_constant_override("margin_right", 96)
+	margin.add_theme_constant_override("margin_top", 74)
+	margin.add_theme_constant_override("margin_bottom", 60)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	margin.add_child(v)
+	_date = Ui.label("", 18, Ui.TEXT_DIM)
+	v.add_child(_date)
+	_clock = Ui.label("", 92, Ui.TEXT)
+	v.add_child(_clock)
+	_meta = Ui.label("", 13, Ui.TEXT_DIM)
+	v.add_child(_meta)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(fill)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 12)
+	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(foot)
+	foot.add_child(UiIcon.new("user", 42, Ui.ACCENT))
+	var who := VBoxContainer.new()
+	who.add_theme_constant_override("separation", -2)
+	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_child(who)
+	who.add_child(Ui.label(OSState.user_name, 14, Ui.TEXT))
+	who.add_child(Ui.label(OSState.machine_name, 11, Ui.TEXT_FAINT))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_child(spacer)
+	_hint = Ui.label("", 11, Ui.TEXT_DIM)
+	foot.add_child(_hint)
+	_timer = Timer.new()
+	_timer.wait_time = 1.0
+	_timer.autostart = true
+	_timer.timeout.connect(_tick)
+	add_child(_timer)
+	_tick()
+
+func finish_shift() -> void:
+	_end_of_shift = true
+	_tick()
+
+func _tick() -> void:
+	if _clock == null:
+		return
+	_clock.text = OSState.shift_clock_text()
+	var now := Time.get_datetime_dict_from_system()
+	var weekday: int = clampi(int(now["weekday"]), 0, 6)
+	var month: int = clampi(int(now["month"]) - 1, 0, 11)
+	_date.text = "%s, %s %d" % [String(WEEKDAYS[weekday]), String(MONTHS[month]), int(now["day"])]
+	var over := _end_of_shift or OSState.shift_over()
+	if over:
+		_meta.text = "Day %d · end of shift" % OSState.shift_day
+		_meta.add_theme_color_override("font_color", Ui.DANGER)
+		_hint.text = "Press Enter to sign off"
+	else:
+		_meta.text = "Day %d · shift ends in %s" % [OSState.shift_day, OSState.shift_remaining_text()]
+		_meta.add_theme_color_override("font_color", Ui.WARN if OSState.shift_remaining_minutes() <= 60 else Ui.TEXT_DIM)
+		_hint.text = "Press Enter to sign in"
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		_unlock()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.pressed:
+		_unlock()
+		get_viewport().set_input_as_handled()
+
+func _unlock() -> void:
+	unlocked.emit()
