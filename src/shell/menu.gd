@@ -1,0 +1,294 @@
+extends Control
+
+const PREFS := "user://prefs.cfg"
+const ROLES := ["Penetration Tester", "SOC Analyst", "Red Team Operator", "Threat Hunter"]
+
+var body: VBoxContainer
+var continue_button: Button
+
+var _name_edit: LineEdit = null
+var _role_pick: OptionButton = null
+var _fullscreen := false
+var _prefs_name := ""
+var _prefs_role := "Penetration Tester"
+
+func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	theme = Ui.theme()
+	_load_prefs()
+	_build()
+	show_page("main")
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		get_tree().quit()
+
+func _build() -> void:
+	var bg := TextureRect.new()
+	bg.texture = Ui.wallpaper()
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.04, 0.08, 0.45)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var m := MarginContainer.new()
+	add_child(m)
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m.add_theme_constant_override("margin_left", 90)
+	m.add_theme_constant_override("margin_right", 90)
+	m.add_theme_constant_override("margin_top", 70)
+	m.add_theme_constant_override("margin_bottom", 54)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 70)
+	m.add_child(row)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 10)
+	row.add_child(left)
+	left.add_child(Ui.label("VANTA", 58, Ui.TEXT))
+	left.add_child(Ui.label("An operating system that happens to be a game.", 16, Ui.TEXT_DIM))
+	left.add_child(Ui.gap(12))
+	var badges := HBoxContainer.new()
+	badges.add_theme_constant_override("separation", 8)
+	left.add_child(badges)
+	badges.add_child(Ui.pill(OSState.os_name, Ui.ACCENT))
+	badges.add_child(Ui.pill("Realistic cyber range", Ui.OK))
+	badges.add_child(Ui.pill(OSState.company, Ui.TEXT_DIM))
+	left.add_child(Ui.gap(18))
+	var blurb := Ui.dim("One workstation, one engagement, one career. Scope, evidence and reporting all run inside the simulation, and every promotion is earned with real work.", 12)
+	blurb.custom_minimum_size = Vector2(560, 0)
+	left.add_child(blurb)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(fill)
+	left.add_child(Ui.label("Alpha build · " + OSState.os_build, 10, Ui.TEXT_FAINT))
+	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(392, 0)
+	right.add_theme_constant_override("separation", 10)
+	row.add_child(right)
+	body = right
+
+func show_page(page: String) -> void:
+	_name_edit = null
+	_role_pick = null
+	continue_button = null
+	for c in body.get_children():
+		body.remove_child(c)
+		c.queue_free()
+	match page:
+		"new":
+			_page_new()
+		"options":
+			_page_options()
+		_:
+			_page_main()
+
+func _page_main() -> void:
+	body.add_child(Ui.label("Session", 18, Ui.TEXT))
+	body.add_child(Ui.gap(2))
+	var info := OSState.save_info()
+	var subtitle := "No saved session yet — start a new one."
+	if not info.is_empty():
+		subtitle = "%s · rank %d · saved %s" % [String(info.get("name", "")), int(info.get("rank", 1)), String(info.get("saved_at", ""))]
+	continue_button = _big_button("Continue", subtitle)
+	continue_button.disabled = info.is_empty()
+	continue_button.pressed.connect(_on_continue)
+	body.add_child(continue_button)
+	var new_button := _big_button("New session", "Pick an analyst and begin a fresh engagement.")
+	new_button.pressed.connect(show_page.bind("new"))
+	body.add_child(new_button)
+	var options := _big_button("Game options", "Window mode and how the client runs.")
+	options.pressed.connect(show_page.bind("options"))
+	body.add_child(options)
+	var quit := _big_button("Quit", "Close VANTA.")
+	quit.pressed.connect(_on_quit)
+	body.add_child(quit)
+
+func _page_new() -> void:
+	body.add_child(Ui.label("New session", 18, Ui.TEXT))
+	body.add_child(Ui.label("This name becomes the account the simulation runs as.", 11, Ui.TEXT_DIM))
+	body.add_child(Ui.gap(6))
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 12)
+	body.add_child(name_row)
+	var label := Ui.label("Analyst name", 11, Ui.TEXT_DIM)
+	label.custom_minimum_size = Vector2(112, 0)
+	name_row.add_child(label)
+	_name_edit = LineEdit.new()
+	_name_edit.text = _prefs_name if _prefs_name != "" else "Alex Johnson"
+	_name_edit.placeholder_text = "Full name"
+	_name_edit.custom_minimum_size = Vector2(0, 34)
+	_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_name_edit.add_theme_font_size_override("font_size", 12)
+	_name_edit.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.1)))
+	_name_edit.add_theme_stylebox_override("focus", Ui.box(Color(1, 1, 1, 0.09), 8, Ui.ACCENT))
+	_name_edit.text_submitted.connect(_on_name_submitted)
+	name_row.add_child(_name_edit)
+	var role_row := HBoxContainer.new()
+	role_row.add_theme_constant_override("separation", 12)
+	body.add_child(role_row)
+	var rlabel := Ui.label("Career track", 11, Ui.TEXT_DIM)
+	rlabel.custom_minimum_size = Vector2(112, 0)
+	role_row.add_child(rlabel)
+	_role_pick = OptionButton.new()
+	_role_pick.focus_mode = Control.FOCUS_NONE
+	_role_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_role_pick.custom_minimum_size = Vector2(0, 34)
+	_role_pick.add_theme_font_size_override("font_size", 12)
+	_role_pick.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.1)))
+	_role_pick.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 8, Color(1, 1, 1, 0.14)))
+	_role_pick.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 8, Ui.ACCENT))
+	_role_pick.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var selected := 0
+	for i in range(ROLES.size()):
+		_role_pick.add_item(ROLES[i])
+		if ROLES[i] == _prefs_role:
+			selected = i
+	_role_pick.selected = selected
+	role_row.add_child(_role_pick)
+	body.add_child(Ui.gap(6))
+	var start := _action_button("Start session")
+	start.pressed.connect(_on_start_session)
+	body.add_child(start)
+	var back := Ui.flat_button("Back", 12)
+	back.pressed.connect(show_page.bind("main"))
+	body.add_child(back)
+
+func _page_options() -> void:
+	body.add_child(Ui.label("Game options", 18, Ui.TEXT))
+	body.add_child(Ui.label("Settings for the client itself, not for the simulated workstation.", 11, Ui.TEXT_DIM))
+	body.add_child(Ui.gap(6))
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", Ui.box(Color("#101828"), 10, Ui.STROKE))
+	body.add_child(panel)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 16)
+	m.add_theme_constant_override("margin_right", 16)
+	m.add_theme_constant_override("margin_top", 14)
+	m.add_theme_constant_override("margin_bottom", 14)
+	panel.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	m.add_child(v)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 0)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(box)
+	box.add_child(Ui.label("Fullscreen", 11, Ui.TEXT))
+	box.add_child(Ui.label("Fill the display while playing", 10, Ui.TEXT_FAINT))
+	var check := CheckButton.new()
+	check.button_pressed = _fullscreen
+	check.focus_mode = Control.FOCUS_NONE
+	check.toggled.connect(_on_fullscreen)
+	row.add_child(check)
+	v.add_child(Ui.dim("Display scale, brightness, night light and notifications live in the Settings app inside the simulation.", 10))
+	body.add_child(Ui.gap(4))
+	var back := Ui.flat_button("Back", 12)
+	back.pressed.connect(show_page.bind("main"))
+	body.add_child(back)
+
+func _big_button(title: String, subtitle: String) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 62)
+	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.05), 10, Color(1, 1, 1, 0.08)))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 10, Color(1, 1, 1, 0.18)))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.14), 10, Ui.ACCENT))
+	b.add_theme_stylebox_override("disabled", Ui.box(Color(1, 1, 1, 0.025), 10, Color(1, 1, 1, 0.04)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(m)
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	m.add_theme_constant_override("margin_left", 18)
+	m.add_theme_constant_override("margin_right", 18)
+	m.add_theme_constant_override("margin_top", 10)
+	m.add_theme_constant_override("margin_bottom", 10)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(v)
+	var t := Ui.label(title, 14, Ui.TEXT)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(t)
+	var s := Ui.label(subtitle, 11, Ui.TEXT_DIM)
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(s)
+	return b
+
+func _action_button(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 40)
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.18), 8, Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.45)))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.28), 8, Ui.ACCENT))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.36), 8, Ui.ACCENT))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return b
+
+func _on_continue() -> void:
+	if not OSState.session_ready and not OSState.load_game():
+		OSState.start_session({})
+	get_tree().change_scene_to_file("res://src/main.tscn")
+
+func _on_start_session() -> void:
+	var name_text := "Alex Johnson"
+	if _name_edit != null:
+		name_text = _name_edit.text.strip_edges()
+	if name_text == "":
+		name_text = "Alex Johnson"
+	var role := "Penetration Tester"
+	if _role_pick != null and _role_pick.selected >= 0 and _role_pick.selected < ROLES.size():
+		role = ROLES[_role_pick.selected]
+	_prefs_name = name_text
+	_prefs_role = role
+	_save_prefs()
+	OSState.discard_save()
+	OSState.start_session({"name": name_text, "role": role})
+	get_tree().change_scene_to_file("res://src/main.tscn")
+
+func _on_name_submitted(_text: String) -> void:
+	_on_start_session()
+
+func _on_quit() -> void:
+	get_tree().quit()
+
+func _load_prefs() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(PREFS) != OK:
+		return
+	_fullscreen = bool(cfg.get_value("display", "fullscreen", false))
+	_prefs_name = String(cfg.get_value("profile", "name", ""))
+	_prefs_role = String(cfg.get_value("profile", "role", "Penetration Tester"))
+	_apply_fullscreen()
+
+func _save_prefs() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("display", "fullscreen", _fullscreen)
+	cfg.set_value("profile", "name", _prefs_name)
+	cfg.set_value("profile", "role", _prefs_role)
+	cfg.save(PREFS)
+
+func _apply_fullscreen() -> void:
+	var w := get_window()
+	if w == null:
+		return
+	w.mode = Window.MODE_FULLSCREEN if _fullscreen else Window.MODE_WINDOWED
+
+func _on_fullscreen(on: bool) -> void:
+	_fullscreen = on
+	_apply_fullscreen()
+	_save_prefs()

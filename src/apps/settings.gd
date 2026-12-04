@@ -177,7 +177,7 @@ func _card(title: String, rows: Array) -> Control:
 		_key_value(v, String(r[0]), String(r[1]))
 	return v.get_parent().get_parent()
 
-func _slider_row(parent: VBoxContainer, key: String, value: int) -> void:
+func _slider_row(parent: VBoxContainer, key: String, value: int, min_v: int = 0) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	parent.add_child(row)
@@ -185,7 +185,7 @@ func _slider_row(parent: VBoxContainer, key: String, value: int) -> void:
 	k.custom_minimum_size = Vector2(180, 0)
 	row.add_child(k)
 	var slider := HSlider.new()
-	slider.min_value = 0
+	slider.min_value = min_v
 	slider.max_value = 100
 	slider.step = 1
 	slider.value = value
@@ -200,11 +200,12 @@ func _slider_row(parent: VBoxContainer, key: String, value: int) -> void:
 	slider.value_changed.connect(_on_slider.bind(k.text, readout, slider))
 
 func _on_slider(_value: float, key: String, readout: Label, slider: HSlider) -> void:
-	readout.text = str(int(slider.value)) + "%"
 	if key == "Master volume":
-		OSState.volume = int(slider.value)
+		OSState.set_volume(int(slider.value))
 	elif key == "Brightness":
-		OSState.brightness = int(slider.value)
+		OSState.set_brightness(int(slider.value))
+	slider.value = clampf(slider.value, slider.min_value, slider.max_value)
+	readout.text = str(int(slider.value)) + "%"
 
 func _toggle_row(parent: VBoxContainer, key: String, hint: String, on: bool, callback: Callable) -> void:
 	var row := HBoxContainer.new()
@@ -222,6 +223,32 @@ func _toggle_row(parent: VBoxContainer, key: String, hint: String, on: bool, cal
 	check.focus_mode = Control.FOCUS_NONE
 	check.toggled.connect(callback)
 	row.add_child(check)
+
+func _choice_row(parent: VBoxContainer, key: String, options: Array, current: String, callback: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	var k := Ui.label(key, 11, Ui.TEXT_DIM)
+	k.custom_minimum_size = Vector2(180, 0)
+	row.add_child(k)
+	var pick := OptionButton.new()
+	pick.focus_mode = Control.FOCUS_NONE
+	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pick.custom_minimum_size = Vector2(0, 28)
+	pick.add_theme_font_size_override("font_size", 11)
+	pick.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.07), 6, Color(1, 1, 1, 0.1)))
+	pick.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6, Color(1, 1, 1, 0.14)))
+	pick.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 6, Ui.ACCENT))
+	pick.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var selected := 0
+	for i in range(options.size()):
+		pick.add_item(String(options[i]))
+		if String(options[i]) == current:
+			selected = i
+	pick.selected = selected
+	pick.item_selected.connect(func(index: int) -> void: callback.call(String(options[index])))
+	row.add_child(pick)
 
 func _page_system() -> void:
 	_heading("System", "Simulated device information for " + OSState.machine_name)
@@ -242,7 +269,8 @@ func _page_system() -> void:
 	])
 
 func _page_display() -> void:
-	var size := get_viewport().get_visible_rect().size
+	var win := get_window()
+	var size := win.size if win != null else Vector2i(get_viewport().get_visible_rect().size)
 	_heading("Display", "Resolution, scaling and brightness for this simulated display.")
 	_card("Display", [
 		["Resolution", "%d × %d" % [int(size.x), int(size.y)]],
@@ -250,12 +278,18 @@ func _page_display() -> void:
 		["Orientation", "Landscape"],
 		["HDR", "Not supported on this simulated panel"],
 	])
+	var s := _panel("Scale")
+	_choice_row(s, "Text and UI scale", OSState.SCALES, OSState.display_scale, _on_scale)
 	var v := _panel("Brightness & colour")
-	_slider_row(v, "Brightness", OSState.brightness)
+	_slider_row(v, "Brightness", OSState.brightness, OSState.MIN_BRIGHTNESS)
 	_toggle_row(v, "Night light", "Warm tint for low-light work", OSState.night_light, _on_night_light)
 
+func _on_scale(text: String) -> void:
+	OSState.set_display_scale(text)
+	_show.call_deferred("display")
+
 func _on_night_light(on: bool) -> void:
-	OSState.night_light = on
+	OSState.set_night_light(on)
 
 func _page_sound() -> void:
 	_heading("Sound", "Audio devices and notification settings.")
@@ -268,10 +302,10 @@ func _page_sound() -> void:
 	_toggle_row(n, "Show desktop notifications", "System toasts and app alerts", OSState.notifications, _on_notifications)
 
 func _on_mute(on: bool) -> void:
-	OSState.volume = 0 if on else 64
+	OSState.set_volume(0 if on else 64)
 
 func _on_notifications(on: bool) -> void:
-	OSState.notifications = on
+	OSState.set_notifications(on)
 
 func _page_network() -> void:
 	_heading("Network & internet", "Values are simulated for the assessment environment.")

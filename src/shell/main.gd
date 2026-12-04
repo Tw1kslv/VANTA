@@ -9,10 +9,15 @@ var running_box: HBoxContainer
 var clock_label: Label
 var date_label: Label
 var toasts: VBoxContainer
+var display_dim: ColorRect
+var display_warm: ColorRect
+var volume_icon: UiIcon
 
 var _start_open := false
 
 func _ready() -> void:
+	OSState.ensure_session()
+	get_tree().auto_accept_quit = false
 	theme = Ui.theme()
 	_build_background()
 	_build_desktop_icons()
@@ -25,7 +30,11 @@ func _ready() -> void:
 	_build_start_menu()
 	_build_toasts()
 	OSState.toast.connect(_toast)
+	OSState.settings_changed.connect(_apply_display)
 	_start_clock()
+	_build_display_layer()
+	_apply_display()
+	_start_autosave()
 
 func _build_background() -> void:
 	var bg := TextureRect.new()
@@ -105,7 +114,8 @@ func _build_taskbar() -> void:
 	row.add_child(fill)
 	row.add_child(Ui.icon("shield", 15, Ui.OK))
 	row.add_child(Ui.icon("wifi", 15, Ui.TEXT_DIM))
-	row.add_child(Ui.icon("volume", 15, Ui.TEXT_DIM))
+	volume_icon = Ui.icon("volume", 15, Ui.TEXT_DIM)
+	row.add_child(volume_icon)
 	row.add_child(Ui.icon("battery", 17, Ui.TEXT_DIM))
 	var clock_box := VBoxContainer.new()
 	clock_box.add_theme_constant_override("separation", -2)
@@ -348,7 +358,9 @@ func _on_more() -> void:
 	OSState.notify("There is nothing more to show yet.")
 
 func _on_power() -> void:
-	OSState.notify("Shut down isn't implemented yet.")
+	_set_start(false)
+	OSState.save_game()
+	get_tree().change_scene_to_file("res://src/shell/menu.tscn")
 
 func _launch_and_close(app_id: String) -> void:
 	_set_start(false)
@@ -422,3 +434,37 @@ func _input(event: InputEvent) -> void:
 		if start_menu.get_global_rect().has_point(mp) or start_button.get_global_rect().has_point(mp):
 			return
 		_set_start(false)
+
+func _build_display_layer() -> void:
+	display_dim = ColorRect.new()
+	display_dim.color = Color(0, 0, 0, 0)
+	display_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(display_dim)
+	display_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	display_warm = ColorRect.new()
+	display_warm.color = Color(1.0, 0.78, 0.5, 0)
+	display_warm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(display_warm)
+	display_warm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func _apply_display() -> void:
+	if display_dim != null:
+		var dark := float(100 - OSState.brightness) / 100.0 * 0.62
+		display_dim.color = Color(0, 0, 0, dark)
+	if display_warm != null:
+		display_warm.color = Color(1.0, 0.78, 0.5, 0.1 if OSState.night_light else 0.0)
+	if volume_icon != null and is_instance_valid(volume_icon):
+		volume_icon.tint = Ui.DANGER if OSState.volume == 0 else Ui.TEXT_DIM
+		volume_icon.queue_redraw()
+
+func _start_autosave() -> void:
+	var t := Timer.new()
+	t.wait_time = 6.0
+	t.autostart = true
+	t.timeout.connect(OSState.save_if_changed)
+	add_child(t)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		OSState.save_game()
+		get_tree().quit()

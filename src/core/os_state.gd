@@ -5,6 +5,8 @@ signal chat_changed(channel: String)
 signal toast(message: String)
 signal evidence_changed
 signal career_changed
+signal settings_changed
+signal session_started
 
 var user_name := "Alex Johnson"
 var user_role := "Security Analyst · Tier 1"
@@ -45,7 +47,8 @@ var placeholder_apps: Array = []
 var _root: Dictionary = {}
 
 func notify(message: String) -> void:
-	toast.emit(message)
+	if notifications:
+		toast.emit(message)
 
 func _ready() -> void:
 	_build_apps()
@@ -1735,3 +1738,331 @@ func web_resolve(query: String) -> String:
 		if String(web_pages[key]["title"]).to_lower() == text:
 			return String(key)
 	return ""
+
+# --- Session, persistence and display -----------------------------------
+
+const SAVE_PATH := "user://session.save"
+const SAVE_FILE := "session.save"
+const SAVE_VERSION := 4
+const MIN_BRIGHTNESS := 15
+const SCALES := ["100%", "125%", "150%"]
+const ROLES := {
+	"Penetration Tester": "pentest",
+	"SOC Analyst": "blue",
+	"Red Team Operator": "redteam",
+	"Threat Hunter": "threat",
+}
+
+var session_ready := false
+var profile_role := "Penetration Tester"
+var _last_saved := ""
+
+func ensure_session() -> void:
+	if session_ready:
+		return
+	if not load_game():
+		start_session({})
+	apply_display()
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+func save_info() -> Dictionary:
+	if not has_save():
+		return {}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed = str_to_var(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	var data: Dictionary = parsed
+	if int(data.get("version", 0)) != SAVE_VERSION:
+		return {}
+	var profile: Dictionary = data["profile"] if typeof(data.get("profile")) == TYPE_DICTIONARY else {}
+	var saved_career: Dictionary = data["career"] if typeof(data.get("career")) == TYPE_DICTIONARY else {}
+	return {
+		"name": String(profile.get("name", "Alex Johnson")),
+		"role": String(profile.get("role", "Penetration Tester")),
+		"rank": int(saved_career.get("rank", 1)),
+		"saved_at": String(data.get("saved_at", "")),
+	}
+
+func discard_save() -> void:
+	if not has_save():
+		return
+	var dir := DirAccess.open("user://")
+	if dir != null:
+		dir.remove(SAVE_FILE)
+
+func start_session(profile: Dictionary = {}) -> void:
+	_reset_session()
+	_apply_profile(profile)
+	_build_session_defaults()
+	career["path"] = String(ROLES.get(profile_role, "pentest"))
+	user_role = career_title()
+	session_ready = true
+	_last_saved = ""
+	_after_session()
+	settings_changed.emit()
+	session_started.emit()
+
+func _build_session_defaults() -> void:
+	_build_apps()
+	_build_env()
+	_build_processes()
+	_build_filesystem()
+	_build_company()
+	_build_mission()
+	_build_career()
+	_build_web()
+
+func _after_session() -> void:
+	apply_display()
+	files_changed.emit("/")
+	evidence_changed.emit()
+	career_changed.emit()
+	for channel in chat_channels.keys():
+		chat_changed.emit(String(channel))
+
+func _reset_session() -> void:
+	_company_ready = false
+	_mission_ready = false
+	_career_ready = false
+	_web_ready = false
+	employees = []
+	announcements = []
+	mail = []
+	tasks = []
+	chat_channels = {}
+	project = {}
+	performance = {}
+	evidence = []
+	mission = {}
+	objectives = {}
+	reviewed_vulns = {}
+	_report_submitted = false
+	_evidence_seq = 0
+	career = {}
+	career_paths = []
+	certifications = []
+	study_topics = {}
+	career_reviews = []
+	web_sites = []
+	web_pages = {}
+	chat_sent = 0
+	net_subnets = []
+	hosts = []
+	alerts = []
+	vulnerabilities = []
+	packet_capture = []
+	event_log = []
+	system_processes = []
+	services = []
+	apps = []
+	placeholder_apps = []
+	startup_disabled = {}
+	env_vars = {}
+	_root = {}
+	volume = 64
+	brightness = 80
+	night_light = false
+	notifications = true
+	display_scale = "100%"
+	product = "SOC Sentinel"
+	company = "VANTA Security"
+	os_name = "VANTA OS 4.7.2"
+	os_build = "Build 26200.4471"
+	local_ip = "10.20.4.17"
+	subnet_mask = "255.255.255.0"
+	gateway = "10.20.4.1"
+	dns_servers = "10.20.0.10, 10.20.0.11"
+	domain = "vanta.local"
+
+func _apply_profile(profile: Dictionary) -> void:
+	var name_text := String(profile.get("name", "Alex Johnson")).strip_edges()
+	if name_text == "":
+		name_text = "Alex Johnson"
+	user_name = name_text
+	var role := String(profile.get("role", "Penetration Tester"))
+	if not ROLES.has(role):
+		role = "Penetration Tester"
+	profile_role = role
+	var parts := user_name.to_lower().split(" ", false)
+	if parts.size() >= 2:
+		username = String(parts[0])[0] + "." + String(parts[parts.size() - 1])
+	elif parts.size() == 1:
+		username = String(parts[0])
+	else:
+		username = "analyst"
+	email = username + "@vanta.security"
+	machine_name = "WKS-" + username.to_upper().replace(".", "-")
+	user_role = role
+
+func save_game() -> bool:
+	if not session_ready:
+		return false
+	var text := var_to_str(_payload())
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(text)
+	f.close()
+	_last_saved = text
+	return true
+
+func save_if_changed() -> bool:
+	if not session_ready:
+		return false
+	if var_to_str(_payload()) == _last_saved:
+		return false
+	return save_game()
+
+func load_game() -> bool:
+	if not has_save():
+		return false
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return false
+	var text := f.get_as_text()
+	f.close()
+	var parsed = str_to_var(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return false
+	var data: Dictionary = parsed
+	if int(data.get("version", 0)) != SAVE_VERSION:
+		return false
+	_reset_session()
+	var profile: Dictionary = data["profile"] if typeof(data.get("profile")) == TYPE_DICTIONARY else {}
+	_apply_profile(profile)
+	_build_session_defaults()
+	_apply_saved(data)
+	session_ready = true
+	_last_saved = text
+	user_role = career_title()
+	_after_session()
+	settings_changed.emit()
+	return true
+
+func _payload() -> Dictionary:
+	return {
+		"version": SAVE_VERSION,
+		"saved_at": Time.get_datetime_string_from_system(false, true),
+		"profile": {"name": user_name, "role": profile_role},
+		"settings": {
+			"volume": volume,
+			"brightness": brightness,
+			"night_light": night_light,
+			"notifications": notifications,
+			"display_scale": display_scale,
+		},
+		"filesystem": _root,
+		"evidence": evidence,
+		"evidence_seq": _evidence_seq,
+		"objectives": objectives,
+		"reviewed": reviewed_vulns,
+		"report_submitted": _report_submitted,
+		"career": career,
+		"study": study_topics,
+		"certs": certifications,
+		"reviews": career_reviews,
+		"announcements": announcements,
+		"chat": chat_channels,
+		"chat_sent": chat_sent,
+		"mail": mail,
+		"tasks": tasks,
+		"web_pages": web_pages,
+		"startup": startup_disabled,
+	}
+
+func _apply_saved(data: Dictionary) -> void:
+	var settings: Dictionary = data["settings"] if typeof(data.get("settings")) == TYPE_DICTIONARY else {}
+	if settings.has("volume"):
+		volume = clampi(int(settings["volume"]), 0, 100)
+	if settings.has("brightness"):
+		brightness = clampi(int(settings["brightness"]), MIN_BRIGHTNESS, 100)
+	if settings.has("night_light"):
+		night_light = bool(settings["night_light"])
+	if settings.has("notifications"):
+		notifications = bool(settings["notifications"])
+	if settings.has("display_scale"):
+		var scale_text := String(settings["display_scale"])
+		display_scale = scale_text if SCALES.has(scale_text) else "100%"
+	var fs = data.get("filesystem")
+	if typeof(fs) == TYPE_DICTIONARY and not (fs as Dictionary).is_empty():
+		_root = (fs as Dictionary).duplicate(true)
+		_repath(_root)
+	var ev = data.get("evidence")
+	if typeof(ev) == TYPE_ARRAY:
+		evidence = (ev as Array).duplicate(true)
+	_evidence_seq = int(data.get("evidence_seq", evidence.size()))
+	var ob = data.get("objectives")
+	if typeof(ob) == TYPE_DICTIONARY:
+		objectives = (ob as Dictionary).duplicate(true)
+	var rv = data.get("reviewed")
+	if typeof(rv) == TYPE_DICTIONARY:
+		reviewed_vulns = (rv as Dictionary).duplicate(true)
+	_report_submitted = bool(data.get("report_submitted", false))
+	var cr = data.get("career")
+	if typeof(cr) == TYPE_DICTIONARY and not (cr as Dictionary).is_empty():
+		career = (cr as Dictionary).duplicate(true)
+	var study = data.get("study")
+	if typeof(study) == TYPE_DICTIONARY:
+		study_topics = (study as Dictionary).duplicate(true)
+	var certs = data.get("certs")
+	if typeof(certs) == TYPE_ARRAY:
+		certifications = (certs as Array).duplicate(true)
+	var reviews = data.get("reviews")
+	if typeof(reviews) == TYPE_ARRAY:
+		career_reviews = (reviews as Array).duplicate(true)
+	var news = data.get("announcements")
+	if typeof(news) == TYPE_ARRAY:
+		announcements = (news as Array).duplicate(true)
+	var ch = data.get("chat")
+	if typeof(ch) == TYPE_DICTIONARY:
+		chat_channels = (ch as Dictionary).duplicate(true)
+	chat_sent = int(data.get("chat_sent", 0))
+	var ml = data.get("mail")
+	if typeof(ml) == TYPE_ARRAY:
+		mail = (ml as Array).duplicate(true)
+	var tk = data.get("tasks")
+	if typeof(tk) == TYPE_ARRAY:
+		tasks = (tk as Array).duplicate(true)
+	var wp = data.get("web_pages")
+	if typeof(wp) == TYPE_DICTIONARY and not (wp as Dictionary).is_empty():
+		web_pages = (wp as Dictionary).duplicate(true)
+	var st = data.get("startup")
+	if typeof(st) == TYPE_DICTIONARY:
+		startup_disabled = (st as Dictionary).duplicate(true)
+
+func set_volume(value: int) -> void:
+	volume = clampi(value, 0, 100)
+	settings_changed.emit()
+
+func set_brightness(value: int) -> void:
+	brightness = clampi(value, MIN_BRIGHTNESS, 100)
+	settings_changed.emit()
+
+func set_night_light(on: bool) -> void:
+	night_light = on
+	settings_changed.emit()
+
+func set_notifications(on: bool) -> void:
+	notifications = on
+	settings_changed.emit()
+
+func set_display_scale(text: String) -> void:
+	display_scale = text if SCALES.has(text) else "100%"
+	apply_display()
+	settings_changed.emit()
+
+func apply_display() -> void:
+	var factor := 1.0
+	if display_scale == "125%":
+		factor = 1.25
+	elif display_scale == "150%":
+		factor = 1.5
+	var w := get_window()
+	if w != null:
+		w.content_scale_factor = factor
