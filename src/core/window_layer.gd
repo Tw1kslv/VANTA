@@ -87,6 +87,16 @@ func _make_content(app_id: String, args: Dictionary):
 			return load("res://src/apps/task_board.gd").new()
 		"chat":
 			return load("res://src/apps/team_chat.gd").new()
+		"netscan":
+			return load("res://src/apps/network_scanner.gd").new()
+		"packets":
+			return load("res://src/apps/packet_analyzer.gd").new()
+		"vulnscan":
+			return load("res://src/apps/vuln_scanner.gd").new()
+		"logs":
+			return load("res://src/apps/log_analyzer.gd").new()
+		"hashes":
+			return load("res://src/apps/hash_calculator.gd").new()
 		"viewer":
 			var v = load("res://src/apps/text_viewer.gd").new()
 			v.file_path = String(args.get("path", ""))

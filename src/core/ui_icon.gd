@@ -89,6 +89,27 @@ func _draw() -> void:
 			draw_arc(c, s * 0.42, -2.1, -1.05, 24, tint, lw, true)
 			draw_arc(c, s * 0.42, 1.05, 2.1, 24, tint, lw, true)
 			draw_line(Vector2(c.x, c.y - s * 0.42), Vector2(c.x, c.y + s * 0.42), tint, lw)
+		"activity":
+			draw_polyline(PackedVector2Array([
+				o + Vector2(s * 0.04, s * 0.56),
+				o + Vector2(s * 0.26, s * 0.56),
+				o + Vector2(s * 0.38, s * 0.26),
+				o + Vector2(s * 0.54, s * 0.74),
+				o + Vector2(s * 0.66, s * 0.45),
+				o + Vector2(s * 0.96, s * 0.45),
+			]), tint, lw * 1.2, true)
+		"bug":
+			draw_circle(c + Vector2(0, s * 0.06), s * 0.22, tint)
+			draw_line(Vector2(c.x, c.y - s * 0.16), Vector2(c.x, c.y - s * 0.38), tint, lw * 1.3)
+			for i in range(3):
+				var y := c.y + s * (-0.12 + 0.16 * float(i))
+				draw_line(Vector2(c.x - s * 0.19, y), Vector2(c.x - s * 0.4, y - s * 0.08), tint, lw)
+				draw_line(Vector2(c.x + s * 0.19, y), Vector2(c.x + s * 0.4, y - s * 0.08), tint, lw)
+		"hash":
+			draw_line(Vector2(o.x + s * 0.34, o.y + s * 0.08), Vector2(o.x + s * 0.24, o.y + s * 0.92), tint, lw * 1.3)
+			draw_line(Vector2(o.x + s * 0.68, o.y + s * 0.08), Vector2(o.x + s * 0.58, o.y + s * 0.92), tint, lw * 1.3)
+			draw_line(Vector2(o.x + s * 0.1, o.y + s * 0.38), Vector2(o.x + s * 0.9, o.y + s * 0.38), tint, lw * 1.3)
+			draw_line(Vector2(o.x + s * 0.1, o.y + s * 0.64), Vector2(o.x + s * 0.9, o.y + s * 0.64), tint, lw * 1.3)
 		"dot":
 			draw_circle(c, s * 0.28, tint)
 		"grid":

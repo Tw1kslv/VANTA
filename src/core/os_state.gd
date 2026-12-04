@@ -33,6 +33,9 @@ var services: Array = []
 var net_subnets: Array = []
 var hosts: Array = []
 var alerts: Array = []
+var vulnerabilities: Array = []
+var packet_capture: Array = []
+var event_log: Array = []
 
 var apps: Array = []
 var placeholder_apps: Array = []
@@ -46,6 +49,7 @@ func _ready() -> void:
 	_build_apps()
 	_build_env()
 	_build_network()
+	_build_cyber()
 	_build_processes()
 	_build_filesystem()
 
@@ -265,6 +269,180 @@ func blocked_threats() -> int:
 func recent_alerts(limit: int = 5) -> Array:
 	return alerts.slice(0, mini(limit, alerts.size()))
 
+func _build_cyber() -> void:
+	_build_network()
+	_build_company()
+	if not vulnerabilities.is_empty():
+		return
+	vulnerabilities = [
+		_vuln("VANTA-001", "10.20.4.31", "Critical", "9.8", 8080, "Default Tomcat manager credentials",
+			"The Tomcat manager listens on 8080 and accepts the default admin:changeme login. Anyone on the corporate LAN can deploy a WAR file and run code as the service account.",
+			"admin:changeme in /opt/tomcat/conf/tomcat-users.xml (manager-gui role)",
+			"Replace the default credentials, remove manager-gui from service accounts, and restrict /manager to the administrative network.",
+			"Open"),
+		_vuln("VANTA-002", "10.20.4.31", "High", "8.1", 22, "Service account password reused across SSH and MySQL",
+			"The svc_backup account uses the same password for SSH on acme-app-01 and MySQL on acme-db-01, so one exposure unlocks both tiers.",
+			"svc_backup / Winter-Sunrise-42 appears in the SSH and database configuration",
+			"Rotate the service password, scope the account to a single service, and store the secret in a managed vault.",
+			"Open"),
+		_vuln("VANTA-003", "10.20.4.33", "Medium", "6.5", 3306, "MySQL exposed to the entire corporate LAN",
+			"The database accepts connections from 10.20.4.0/24 rather than only the application tier, widening the reachable surface of the ACME data.",
+			"10.20.4.33:3306 answers a connection from the analyst workstation",
+			"Restrict the listener to the application host and require TLS for database connections.",
+			"Open"),
+		_vuln("VANTA-004", "10.20.4.44", "Medium", "5.3", 443, "Default certificate on the ACME certificate host",
+			"acme-cert-01 serves the snakeoil default certificate, and the deployment note says the real certificate expires in 12 days.",
+			"nginx default_server uses /etc/ssl/certs/ssl-cert-snakeoil.pem",
+			"Install the ACME certificate, remove the default vhost, and add expiry monitoring.",
+			"Open"),
+		_vuln("VANTA-005", "10.20.4.12", "Low", "3.1", 445, "SMB signing is not required on the file server",
+			"The file server accepts SMB sessions without requiring signing, which leaves relay attacks possible on the internal network.",
+			"fs-01 SMB configuration reports signing as optional",
+			"Require SMB signing through policy and monitor for unsigned sessions.",
+			"Open"),
+	]
+	packet_capture = [
+		_packet(1, "0.000000", "10.20.4.17", "10.20.0.10", "DNS", 74, "Standard query 0x1a2b A acme.example", 51234, 53, "0x0100"),
+		_packet(2, "0.014521", "10.20.0.10", "10.20.4.17", "DNS", 90, "Standard query response 0x1a2b A acme.example A 10.20.8.10", 53, 51234, "0x8180"),
+		_packet(3, "0.118402", "10.20.4.17", "10.20.4.31", "TCP", 74, "50234 > 8080 [SYN] Seq=0 Win=64240 Len=0", 50234, 8080, "0x0002"),
+		_packet(4, "0.132008", "10.20.4.31", "10.20.4.17", "TCP", 74, "8080 > 50234 [SYN, ACK] Seq=0 Ack=1 Win=65160 Len=0", 8080, 50234, "0x0012"),
+		_packet(5, "0.134017", "10.20.4.17", "10.20.4.31", "HTTP", 412, "GET /manager/html HTTP/1.1  Host: acme-app-01:8080", 50234, 8080, "0x0018"),
+		_packet(6, "0.148920", "10.20.4.31", "10.20.4.17", "HTTP", 528, "HTTP/1.1 401 Unauthorized  (WWW-Authenticate: Basic realm=Tomcat Manager)", 8080, 50234, "0x0018"),
+		_packet(7, "0.213445", "10.20.4.17", "10.20.4.31", "HTTP", 486, "GET /manager/html HTTP/1.1  Authorization: Basic YWRtaW46Y2hhbmdlbWU=", 50234, 8080, "0x0018"),
+		_packet(8, "0.402115", "10.20.4.17", "10.20.4.44", "TLS", 517, "Client Hello (SNI: acme-cert-01.vanta.local)", 50988, 443, "0x0018"),
+		_packet(9, "0.431882", "10.20.4.44", "10.20.4.17", "TLS", 1042, "Server Hello, Certificate (CN=acme-cert-01, default snakeoil)", 443, 50988, "0x0018"),
+		_packet(10, "0.615209", "10.20.4.17", "10.20.4.12", "SMB2", 318, "Negotiate Protocol Request", 50322, 445, "0x0018"),
+		_packet(11, "0.702844", "10.20.4.17", "10.20.4.10", "Kerberos", 289, "AS-REQ (a.johnson@VANTA.LOCAL)", 50110, 88, "0x0018"),
+		_packet(12, "0.804512", "10.20.4.17", "10.20.4.33", "TCP", 74, "50344 > 3306 [SYN]", 50344, 3306, "0x0002"),
+		_packet(13, "1.023665", "10.20.4.17", "10.20.8.20", "SMTP", 221, "EHLO WKS-ANALYST-07", 50222, 25, "0x0018"),
+		_packet(14, "1.215004", "10.20.4.17", "10.20.4.21", "ICMP", 98, "Echo (ping) request  id=0x0012, seq=1/256, ttl=64", 0, 0, ""),
+		_packet(15, "1.480332", "10.20.4.17", "185.220.101.45", "TLS", 583, "Client Hello (SNI: update-checker.example)", 50777, 443, "0x0018"),
+		_packet(16, "1.602771", "10.20.4.17", "broadcast", "ARP", 42, "Who has 10.20.4.1? Tell 10.20.4.17", 0, 0, ""),
+	]
+	event_log = [
+		_event("10:32:45", "Security", 4625, "Warning", "dc-01", "An account failed to log on. Subject: a.johnson, Source: 10.20.4.31, Logon type: 3."),
+		_event("10:31:12", "EDR", 1116, "Warning", machine_name, "VANTA Endpoint Sensor detected a malicious file and moved it to quarantine."),
+		_event("10:30:05", "Security", 4624, "Information", machine_name, "An account was successfully logged on. Logon type: 2."),
+		_event("10:28:33", "Firewall", 5157, "Warning", "dmz-fw-01", "The Windows Filtering Platform has blocked a connection from 198.51.100.23 to 10.20.8.10:443."),
+		_event("10:24:10", "EDR", 4104, "Critical", machine_name, "Outbound connection to a known command-and-control address 185.220.101.45 was blocked."),
+		_event("10:18:02", "Firewall", 5156, "Information", "dmz-fw-01", "The Windows Filtering Platform has permitted a connection from 192.0.2.88 to 10.20.8.10:80."),
+		_event("10:05:41", "Security", 4776, "Warning", "dc-01", "The computer attempted to validate the credentials for an account. Authentication package: NTLM."),
+		_event("09:52:18", "Application", 1134, "Information", "acme-cert-01", "Certificate expiry monitor: the default certificate on port 443 expires in 12 days."),
+		_event("09:44:03", "Firewall", 5157, "Warning", "dmz-fw-01", "Inbound port scan from 203.0.113.45 was blocked at the DMZ firewall."),
+		_event("09:31:27", "Security", 4688, "Information", machine_name, "A new process has been created: powershell.exe -nop -w hidden -enc <base64>."),
+		_event("09:12:55", "Security", 4720, "Information", "dc-01", "A user account was created: svc_temp_admin, created by a.johnson."),
+		_event("08:58:34", "Security", 4624, "Information", "vpn-gw-01", "An account was successfully logged on from 203.0.113.78 (VPN)."),
+		_event("08:41:19", "Application", 404, "Information", "acme-web-01", "Repeated request to /admin/login returned 404 (18 attempts in 5 minutes)."),
+		_event("Yesterday 22:17:44", "EDR", 4104, "Critical", machine_name, "Blocked outbound connection to 185.220.101.45:443 (Luminous Mantle indicator)."),
+		_event("Yesterday 21:36:08", "Security", 4624, "Information", machine_name, "Sign-in from a new device: Chrome on Windows, 203.0.113.78."),
+		_event("Yesterday 19:02:51", "Security", 4672, "Warning", "dc-01", "Special privileges assigned to a new logon: SeDebugPrivilege, SeTcbPrivilege."),
+		_event("Yesterday 16:48:02", "Firewall", 5156, "Information", "dmz-fw-01", "Permitted an outbound transfer of 412 MB from 10.20.4.12 to 203.0.113.200:443."),
+		_event("Yesterday 14:12:37", "EDR", 1116, "Critical", machine_name, "Malware quarantined: invoice_88213.pdf.exe."),
+		_event("Yesterday 11:27:09", "Firewall", 5157, "Warning", "dmz-fw-01", "Reconnaissance scan from 192.0.2.88 blocked at the DMZ firewall."),
+		_event("07:05:00", "System", 7045, "Information", machine_name, "A service was installed: VANTA Endpoint Sensor 4.2."),
+		_event("07:01:12", "Security", 1102, "Warning", machine_name, "The audit log was cleared. Subject: WKS-ANALYST-07\\a.johnson."),
+	]
+
+func _vuln(id: String, host: String, severity: String, cvss: String, port: int, title: String, description: String, evidence: String, remediation: String, status: String) -> Dictionary:
+	var h := host_by_ip(host)
+	return {
+		"id": id,
+		"host": host,
+		"hostname": String(h.get("hostname", host)),
+		"severity": severity,
+		"cvss": cvss,
+		"port": port,
+		"title": title,
+		"description": description,
+		"evidence": evidence,
+		"remediation": remediation,
+		"status": status,
+	}
+
+func _packet(no: int, time: String, src: String, dst: String, protocol: String, length: int, info: String, src_port: int, dst_port: int, flags: String) -> Dictionary:
+	return {
+		"no": no,
+		"time": time,
+		"src": src,
+		"dst": dst,
+		"protocol": protocol,
+		"length": length,
+		"info": info,
+		"src_port": src_port,
+		"dst_port": dst_port,
+		"flags": flags,
+		"src_mac": _mac(src),
+		"dst_mac": _mac(dst),
+		"ttl": 64,
+	}
+
+func _mac(ip: String) -> String:
+	if ip == "broadcast":
+		return "ff:ff:ff:ff:ff:ff"
+	var parts := ip.split(".")
+	if parts.size() != 4:
+		return "ff:ff:ff:ff:ff:ff"
+	return "02:00:%02x:%02x:%02x:%02x" % [int(parts[0]), int(parts[1]), int(parts[2]), int(parts[3])]
+
+func _event(time: String, source: String, event_id: int, level: String, computer: String, message: String) -> Dictionary:
+	return {"time": time, "source": source, "event_id": event_id, "level": level, "computer": computer, "message": message}
+
+func vuln_counts() -> Dictionary:
+	var out := {"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0}
+	for v in vulnerabilities:
+		out["total"] = int(out["total"]) + 1
+		var key := String(v["severity"]).to_lower()
+		if out.has(key):
+			out[key] = int(out[key]) + 1
+	return out
+
+func packets_matching(filter: String) -> Array:
+	var needle := filter.strip_edges().to_lower()
+	if needle == "":
+		return packet_capture
+	var out: Array = []
+	for p in packet_capture:
+		var hay := ("%s %s %s %s %s %s" % [p["src"], p["dst"], p["protocol"], p["info"], p["src_port"], p["dst_port"]]).to_lower()
+		if _query_matches(hay, needle):
+			out.append(p)
+	return out
+
+func event_counts() -> Dictionary:
+	var out := {"total": 0, "warning": 0, "error": 0, "critical": 0}
+	for e in event_log:
+		out["total"] = int(out["total"]) + 1
+		var level := String(e["level"])
+		if level == "Warning":
+			out["warning"] = int(out["warning"]) + 1
+		elif level == "Error":
+			out["error"] = int(out["error"]) + 1
+		elif level == "Critical":
+			out["critical"] = int(out["critical"]) + 1
+	return out
+
+func filtered_events(source: String, search: String) -> Array:
+	var needle := search.strip_edges().to_lower()
+	var out: Array = []
+	for e in event_log:
+		if source != "All" and String(e["source"]) != source:
+			continue
+		var hay := ("%s %s %s %s %s" % [e["message"], e["computer"], e["event_id"], e["level"], e["source"]]).to_lower()
+		if needle != "" and not _query_matches(hay, needle):
+			continue
+		out.append(e)
+	return out
+
+func _query_matches(hay: String, query: String) -> bool:
+	var any := false
+	for token in query.split(" ", false):
+		var t := String(token)
+		if t == "==" or t == "&&" or t == "and" or t == "||":
+			continue
+		any = true
+		if not hay.contains(t):
+			return false
+	return any
+
 func _build_apps() -> void:
 	apps = [
 		{"id": "explorer", "name": "File Explorer", "icon": "folder", "tint": Color("#ffc65c"), "size": Vector2i(1040, 660)},
@@ -274,6 +452,11 @@ func _build_apps() -> void:
 		{"id": "portal", "name": "Company Portal", "icon": "shield", "tint": Color("#b197fc"), "size": Vector2i(1140, 700)},
 		{"id": "taskboard", "name": "Task Board", "icon": "notes", "tint": Color("#5ec8ff"), "size": Vector2i(1100, 680)},
 		{"id": "chat", "name": "Team Chat", "icon": "notes", "tint": Color("#ff9ad5"), "size": Vector2i(1000, 640)},
+		{"id": "netscan", "name": "Network Scanner", "icon": "wifi", "tint": Color("#5ec8ff"), "size": Vector2i(1180, 720)},
+		{"id": "packets", "name": "Packet Analyzer", "icon": "activity", "tint": Color("#7fd4a8"), "size": Vector2i(1200, 740)},
+		{"id": "vulnscan", "name": "Vulnerability Scanner", "icon": "bug", "tint": Color("#ff9f6e"), "size": Vector2i(1180, 720)},
+		{"id": "logs", "name": "Log Analyzer", "icon": "notes", "tint": Color("#c3cee6"), "size": Vector2i(1180, 720)},
+		{"id": "hashes", "name": "Hash Calculator", "icon": "hash", "tint": Color("#b197fc"), "size": Vector2i(920, 640)},
 		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#5ec8ff"), "size": Vector2i(1260, 780)},
 		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#a7b4d2"), "size": Vector2i(940, 640)},
 	]

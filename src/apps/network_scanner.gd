@@ -1,0 +1,267 @@
+class_name NetworkScannerApp
+extends Control
+
+const BG := Color("#0a1120")
+const SIDE := Color("#070d19")
+const LINE := Color("#1d2a41")
+const DIM := Color("#8494b0")
+
+var _subnet := "10.20.4.0/24"
+var _selected_ip := ""
+var _last_scan := "not run yet"
+
+func _ready() -> void:
+	OSState._build_cyber()
+	_build()
+
+func _build() -> void:
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	var hosts := _subnet_hosts()
+	var keep := ""
+	for h in hosts:
+		if String(h["ip"]) == _selected_ip:
+			keep = _selected_ip
+	_selected_ip = keep
+	if _selected_ip == "" and not hosts.is_empty():
+		_selected_ip = String(hosts[0]["ip"])
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var root := VBoxContainer.new()
+	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 0)
+	root.add_child(CyberUi.header("Network Scanner", "VANTA NetScope 4.2 · service discovery", "wifi", Ui.ACCENT))
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 0)
+	root.add_child(body)
+	body.add_child(_sidebar())
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_left", 14)
+	pad.add_theme_constant_override("margin_right", 14)
+	pad.add_theme_constant_override("margin_top", 12)
+	pad.add_theme_constant_override("margin_bottom", 12)
+	body.add_child(pad)
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 10)
+	pad.add_child(v)
+	v.add_child(_target_bar())
+	var columns := HBoxContainer.new()
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	columns.add_theme_constant_override("separation", 10)
+	v.add_child(columns)
+	columns.add_child(_host_card())
+	columns.add_child(_detail_card())
+
+func _subnet_hosts() -> Array:
+	return OSState.hosts_on(_subnet)
+
+func _sidebar() -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.box(SIDE, 0, LINE))
+	p.custom_minimum_size = Vector2(232, 0)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 14)
+	m.add_theme_constant_override("margin_bottom", 12)
+	p.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	m.add_child(v)
+	v.add_child(Ui.label("SUBNETS", 9, DIM))
+	for subnet in OSState.net_subnets:
+		v.add_child(_subnet_row(subnet))
+	v.add_child(Ui.gap(8))
+	v.add_child(Ui.label("PROFILE", 9, DIM))
+	for profile in [["Service discovery", "22 · 80 · 443"], ["Full TCP", "all ports"], ["Ping sweep", "hosts only"]]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 7)
+		v.add_child(row)
+		row.add_child(UiIcon.new("dot", 7, DIM))
+		var label := Ui.label(String(profile[0]), 10, DIM)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		row.add_child(Ui.label(String(profile[1]), 8, DIM))
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(fill)
+	var note := Ui.label("Scanning stays inside the simulated network.", 9, DIM)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(note)
+	return p
+
+func _subnet_row(subnet: Dictionary) -> Button:
+	var cidr := String(subnet["cidr"])
+	var active := cidr == _subnet
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 44)
+	var bg := Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.14) if active else Color(0, 0, 0, 0)
+	b.add_theme_stylebox_override("normal", Ui.box(bg, 6))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.07), 6))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 6))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var row := CyberUi.row_content(b)
+	row.add_child(UiIcon.new("wifi", 13, Ui.ACCENT if active else DIM))
+	var text := VBoxContainer.new()
+	text.add_theme_constant_override("separation", -2)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(text)
+	var name_label := Ui.label(String(subnet["name"]), 10, Ui.TEXT if active else DIM)
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.add_child(name_label)
+	var cidr_label := CyberUi.mono_label(cidr, 9, DIM)
+	cidr_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.add_child(cidr_label)
+	var count := Ui.label(str(OSState.hosts_on(cidr).size()), 9, DIM)
+	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(count)
+	b.pressed.connect(_pick_subnet.bind(cidr))
+	return b
+
+func _pick_subnet(cidr: String) -> void:
+	_subnet = cidr
+	_selected_ip = ""
+	_build()
+
+func _target_bar() -> Control:
+	var p := CyberUi.card(LINE)
+	var v := CyberUi.inner(p, 14)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	var cap := VBoxContainer.new()
+	cap.add_theme_constant_override("separation", -2)
+	row.add_child(cap)
+	cap.add_child(Ui.label("TARGET", 8, DIM))
+	cap.add_child(CyberUi.mono_label(_subnet, 14, Ui.TEXT))
+	var fill := Control.new()
+	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(fill)
+	row.add_child(Ui.label("Last scan: " + _last_scan, 10, DIM))
+	var scan := CyberUi.action_button("  Scan  ", Ui.ACCENT)
+	scan.custom_minimum_size = Vector2(92, 30)
+	scan.pressed.connect(_scan)
+	row.add_child(scan)
+	return p
+
+func _scan() -> void:
+	var hosts := _subnet_hosts()
+	var services := 0
+	for host in hosts:
+		services += OSState.open_ports(String(host["ip"])).size()
+	_last_scan = "just now"
+	OSState.notify("Scan complete · %d hosts and %d open services on %s" % [hosts.size(), services, _subnet])
+	_build()
+
+func _host_card() -> Control:
+	var p := CyberUi.card(LINE)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := CyberUi.inner(p, 14)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var title := Ui.label("Discovered hosts", 12, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(Ui.pill(str(_subnet_hosts().size()) + " hosts", Ui.ACCENT))
+	v.add_child(_host_header())
+	for host in _subnet_hosts():
+		v.add_child(_host_row(host))
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(fill)
+	return p
+
+func _host_header() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.add_child(CyberUi.table_label("IP", 120, 9, DIM))
+	row.add_child(CyberUi.table_label("HOSTNAME", 150, 9, DIM))
+	row.add_child(CyberUi.table_label("ROLE", 0, 9, DIM))
+	row.add_child(CyberUi.table_label("LATENCY", 64, 9, DIM))
+	return row
+
+func _host_row(host: Dictionary) -> Button:
+	var ip := String(host["ip"])
+	var b := CyberUi.selected_row_button(30) if ip == _selected_ip else CyberUi.row_button(30)
+	var row := CyberUi.row_content(b)
+	row.add_child(CyberUi.mono_label(ip, 10, Ui.ACCENT if ip == _selected_ip else Ui.TEXT))
+	row.add_child(CyberUi.table_label(String(host["hostname"]), 150, 10, Ui.TEXT))
+	row.add_child(CyberUi.table_label(String(host["role"]), 0, 10, DIM))
+	var latency := Ui.label(str(int(host["latency"])) + " ms", 10, Ui.OK)
+	latency.custom_minimum_size = Vector2(64, 0)
+	row.add_child(latency)
+	b.pressed.connect(_pick_host.bind(ip))
+	return b
+
+func _pick_host(ip: String) -> void:
+	_selected_ip = ip
+	_build()
+
+func _detail_card() -> Control:
+	var p := CyberUi.card(LINE)
+	p.custom_minimum_size = Vector2(432, 0)
+	var v := CyberUi.inner(p, 14)
+	var host := OSState.host_by_ip(_selected_ip)
+	if host.is_empty():
+		v.add_child(Ui.label("Select a host to inspect its services.", 11, DIM))
+		return p
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	head.add_child(UiIcon.new("monitor", 18, Ui.ACCENT))
+	var who := VBoxContainer.new()
+	who.add_theme_constant_override("separation", -2)
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(who)
+	who.add_child(Ui.label(String(host["hostname"]), 13, Ui.TEXT))
+	who.add_child(Ui.label(String(host["role"]) + " · " + String(host["os"]), 10, DIM))
+	head.add_child(Ui.pill(String(host["ip"]), DIM))
+	v.add_child(Ui.gap(2))
+	v.add_child(Ui.label("SERVICES", 9, DIM))
+	v.add_child(_service_header())
+	for port in host["ports"]:
+		v.add_child(_service_row(port))
+	v.add_child(Ui.gap(2))
+	var notes := Ui.label(String(host["notes"]), 10, DIM)
+	notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(notes)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(fill)
+	return p
+
+func _service_header() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.add_child(CyberUi.table_label("PORT", 46, 9, DIM))
+	row.add_child(CyberUi.table_label("PROTO", 52, 9, DIM))
+	row.add_child(CyberUi.table_label("SERVICE", 84, 9, DIM))
+	row.add_child(CyberUi.table_label("VERSION", 0, 9, DIM))
+	return row
+
+func _service_row(port: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var open := String(port["state"]) == "open"
+	var color := Ui.TEXT if open else DIM
+	row.add_child(CyberUi.table_label(str(int(port["port"])), 46, 10, color))
+	row.add_child(CyberUi.table_label(String(port["protocol"]), 52, 10, DIM))
+	row.add_child(CyberUi.table_label(String(port["service"]), 84, 10, color))
+	row.add_child(CyberUi.table_label(String(port["version"]), 0, 10, Ui.TEXT if open else DIM))
+	return row
