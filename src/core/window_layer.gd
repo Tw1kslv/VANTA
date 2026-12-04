@@ -1,0 +1,164 @@
+class_name WindowLayer
+extends Control
+
+signal windows_changed
+
+const TASKBAR := 56.0
+
+var _windows: Array = []
+var _active = null
+var _z := 20
+var _cascade := 0
+
+var _drag = null
+var _drag_offset := Vector2.ZERO
+var _resize = null
+var _resize_origin := Vector2.ZERO
+var _resize_base := Vector2.ZERO
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_to_group("window_layer")
+
+func get_windows() -> Array:
+	return _windows.duplicate()
+
+func available_rect() -> Rect2:
+	return Rect2(Vector2.ZERO, size - Vector2(0, TASKBAR))
+
+func open(app_id: String, args: Dictionary = {}):
+	var app := _describe(app_id)
+	if app.is_empty():
+		OSState.notify("That application isn't available yet.")
+		return null
+	var content = _make_content(app_id, args)
+	if content == null:
+		OSState.notify("That application isn't available yet.")
+		return null
+	var win := VantaWindow.new()
+	win.layer = self
+	win.focus_requested.connect(bring_to_front)
+	win.minimize_requested.connect(_on_minimize)
+	win.closed.connect(_on_close)
+	win.configure(app, content)
+	add_child(win)
+	var target: Vector2 = app["size"]
+	target.x = minf(target.x, maxf(640.0, size.x - 120.0))
+	target.y = minf(target.y, maxf(420.0, size.y - TASKBAR - 100.0))
+	win.size = target
+	var step := 24.0 * float(_cascade)
+	_cascade = (_cascade + 1) % 7
+	var area := available_rect().size
+	var spot := (area - target) * 0.5 + Vector2(step, step * 0.6)
+	win.position = spot.clamp(Vector2(16, 16), (area - target).max(Vector2(16, 16)))
+	_windows.append(win)
+	bring_to_front(win)
+	windows_changed.emit()
+	return win
+
+func _describe(app_id: String) -> Dictionary:
+	for a in OSState.apps:
+		if String(a["id"]) == app_id:
+			return a
+	return {}
+
+func _make_content(app_id: String, args: Dictionary):
+	match app_id:
+		"explorer":
+			var e = load("res://src/apps/file_explorer.gd").new()
+			e.initial_path = String(args.get("path", "/"))
+			return e
+		"soc":
+			return load("res://src/apps/soc_sentinel.gd").new()
+		"settings":
+			return load("res://src/apps/settings.gd").new()
+		"viewer":
+			var v = load("res://src/apps/text_viewer.gd").new()
+			v.file_path = String(args.get("path", ""))
+			return v
+	return null
+
+func bring_to_front(win) -> void:
+	if win == null or not is_instance_valid(win):
+		return
+	_z += 1
+	win.z_index = _z
+	if _active != null and _active != win and is_instance_valid(_active):
+		_active.set_active(false)
+	_active = win
+	win.set_active(true)
+
+func restore(win) -> void:
+	if win == null or not is_instance_valid(win):
+		return
+	win.visible = true
+	bring_to_front(win)
+	windows_changed.emit()
+
+func minimize(win) -> void:
+	_on_minimize(win)
+
+func toggle_from_taskbar(win) -> void:
+	if win == null or not is_instance_valid(win):
+		return
+	if not win.visible or _active != win:
+		restore(win)
+	else:
+		_on_minimize(win)
+
+func start_drag(win, offset: Vector2) -> void:
+	if win == null or win.maximized:
+		return
+	_drag = win
+	_drag_offset = offset
+
+func start_resize(win, origin: Vector2, base: Vector2) -> void:
+	if win == null:
+		return
+	if win.maximized:
+		win.toggle_maximize()
+	_resize = win
+	_resize_origin = origin
+	_resize_base = base
+
+func _input(event: InputEvent) -> void:
+	if _drag != null:
+		if event is InputEventMouseMotion:
+			var target: Vector2 = get_global_mouse_position() - _drag_offset
+			target.x = clampf(target.x, -_drag.size.x + 180.0, size.x - 180.0)
+			target.y = clampf(target.y, 0.0, size.y - TASKBAR - 44.0)
+			_drag.position = target
+	if _resize != null and event is InputEventMouseMotion:
+		_resize.resize_to(_resize_base + (get_global_mouse_position() - _resize_origin))
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		_drag = null
+		_resize = null
+
+func _on_minimize(win) -> void:
+	if win == null or not is_instance_valid(win):
+		return
+	win.visible = false
+	if _active == win:
+		_pick_active()
+	windows_changed.emit()
+
+func _on_close(win) -> void:
+	if win == null or not is_instance_valid(win):
+		return
+	_windows.erase(win)
+	if _active == win:
+		_active = null
+	win.queue_free()
+	_pick_active()
+	windows_changed.emit()
+
+func _pick_active() -> void:
+	_active = null
+	for i in range(_windows.size() - 1, -1, -1):
+		var w = _windows[i]
+		if is_instance_valid(w) and w.visible:
+			_active = w
+			break
+	for w in _windows:
+		if is_instance_valid(w):
+			w.set_active(w == _active)

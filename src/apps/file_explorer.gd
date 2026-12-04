@@ -1,0 +1,283 @@
+class_name FileExplorer
+extends Control
+
+const SIDE_W := 200.0
+
+var initial_path := "/"
+
+var _path := "/"
+var _history: Array = []
+var _index := -1
+
+var _grid: GridContainer
+var _crumbs: HBoxContainer
+var _back: Button
+var _fwd: Button
+var _up: Button
+var _count: Label
+var _search: LineEdit
+
+func _ready() -> void:
+	_build()
+	_navigate(initial_path if initial_path != "" else "/", true)
+
+func _build() -> void:
+	var root := VBoxContainer.new()
+	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 0)
+	var bar := PanelContainer.new()
+	bar.add_theme_stylebox_override("panel", Ui.box(Color(0.06, 0.09, 0.15), 0, Color(1, 1, 1, 0.05)))
+	root.add_child(bar)
+	var bm := MarginContainer.new()
+	bm.add_theme_constant_override("margin_left", 10)
+	bm.add_theme_constant_override("margin_right", 10)
+	bm.add_theme_constant_override("margin_top", 8)
+	bm.add_theme_constant_override("margin_bottom", 8)
+	bar.add_child(bm)
+	var brow := HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 6)
+	bm.add_child(brow)
+	_back = _nav("chev_left", "Back")
+	_back.pressed.connect(_go.bind(-1))
+	brow.add_child(_back)
+	_fwd = _nav("chev_right", "Forward")
+	_fwd.pressed.connect(_go.bind(1))
+	brow.add_child(_fwd)
+	_up = _nav("chev_up", "Up")
+	_up.pressed.connect(_go_up)
+	brow.add_child(_up)
+	var addr := PanelContainer.new()
+	addr.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.05), 8))
+	addr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brow.add_child(addr)
+	var am := MarginContainer.new()
+	am.add_theme_constant_override("margin_left", 10)
+	am.add_theme_constant_override("margin_right", 10)
+	am.add_theme_constant_override("margin_top", 2)
+	am.add_theme_constant_override("margin_bottom", 2)
+	addr.add_child(am)
+	_crumbs = HBoxContainer.new()
+	_crumbs.add_theme_constant_override("separation", 4)
+	am.add_child(_crumbs)
+	_search = LineEdit.new()
+	_search.placeholder_text = "Search"
+	_search.custom_minimum_size = Vector2(220, 30)
+	_search.add_theme_font_size_override("font_size", 12)
+	_search.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.06), 8, Color(1, 1, 1, 0.09)))
+	_search.add_theme_stylebox_override("focus", Ui.box(Color(1, 1, 1, 0.08), 8, Ui.ACCENT))
+	_search.text_changed.connect(_on_search)
+	brow.add_child(_search)
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 0)
+	root.add_child(body)
+	var side := PanelContainer.new()
+	side.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.125), 0))
+	side.custom_minimum_size = Vector2(SIDE_W, 0)
+	body.add_child(side)
+	var sm := MarginContainer.new()
+	sm.add_theme_constant_override("margin_left", 12)
+	sm.add_theme_constant_override("margin_right", 8)
+	sm.add_theme_constant_override("margin_top", 12)
+	side.add_child(sm)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 2)
+	sm.add_child(sv)
+	sv.add_child(Ui.label("Quick Access", 11, Ui.TEXT_FAINT))
+	sv.add_child(Ui.gap(4))
+	sv.add_child(_side_row("Desktop", "monitor", "/Desktop"))
+	sv.add_child(_side_row("Documents", "notes", "/Documents"))
+	sv.add_child(_side_row("Downloads", "folder", "/Downloads"))
+	sv.add_child(_side_row("Pictures", "image", "/Pictures"))
+	sv.add_child(_side_row("Music", "volume", "/Music"))
+	sv.add_child(_side_row("Videos", "file", "/Videos"))
+	sv.add_child(Ui.gap(10))
+	sv.add_child(Ui.label("This PC", 11, Ui.TEXT_FAINT))
+	sv.add_child(Ui.gap(4))
+	sv.add_child(_side_row("Local Disk (C:)", "monitor", "/"))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(scroll)
+	var cm := MarginContainer.new()
+	cm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cm.add_theme_constant_override("margin_left", 14)
+	cm.add_theme_constant_override("margin_right", 14)
+	cm.add_theme_constant_override("margin_top", 12)
+	cm.add_theme_constant_override("margin_bottom", 12)
+	scroll.add_child(cm)
+	_grid = GridContainer.new()
+	_grid.columns = 7
+	_grid.add_theme_constant_override("h_separation", 2)
+	_grid.add_theme_constant_override("v_separation", 2)
+	cm.add_child(_grid)
+	var status := PanelContainer.new()
+	status.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.125), 0, Color(1, 1, 1, 0.05)))
+	root.add_child(status)
+	var stm := MarginContainer.new()
+	stm.add_theme_constant_override("margin_left", 12)
+	stm.add_theme_constant_override("margin_right", 12)
+	stm.add_theme_constant_override("margin_top", 4)
+	stm.add_theme_constant_override("margin_bottom", 4)
+	status.add_child(stm)
+	_count = Ui.label("", 11, Ui.TEXT_DIM)
+	stm.add_child(_count)
+
+func _nav(kind: String, tip: String) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = tip
+	b.custom_minimum_size = Vector2(32, 30)
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.16), 6))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var ic := UiIcon.new(kind, 14, Ui.TEXT_DIM)
+	ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.add_child(ic)
+	return b
+
+func _side_row(text: String, kind: String, path: String) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 30)
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.07), 6))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 6))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var row := HBoxContainer.new()
+	b.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 8
+	row.offset_right = -8
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(UiIcon.new(kind, 14, Ui.TEXT_DIM))
+	var l := Ui.label(text, 12, Ui.TEXT_DIM)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(l)
+	b.pressed.connect(_navigate.bind(path, true))
+	return b
+
+func _navigate(path: String, record: bool) -> void:
+	var node := OSState.resolve(path)
+	if node.is_empty() or node["type"] != "folder":
+		OSState.notify("That location can't be opened.")
+		return
+	_path = path
+	if record:
+		_history = _history.slice(0, _index + 1)
+		_history.append(path)
+		_index = _history.size() - 1
+	if _search != null:
+		_search.text = ""
+	_refresh()
+
+func _go(dir: int) -> void:
+	var next_index := _index + dir
+	if next_index < 0 or next_index >= _history.size():
+		return
+	_index = next_index
+	_path = String(_history[_index])
+	_refresh()
+
+func _go_up() -> void:
+	if _path == "/":
+		return
+	_navigate(OSState.parent_path(_path), true)
+
+func _on_search(_text: String) -> void:
+	_refresh()
+
+func _refresh() -> void:
+	_back.disabled = _index <= 0
+	_fwd.disabled = _index >= _history.size() - 1
+	_up.disabled = _path == "/"
+	_build_crumbs()
+	for c in _grid.get_children():
+		_grid.remove_child(c)
+		c.queue_free()
+	var query := ""
+	if _search != null:
+		query = _search.text.strip_edges().to_lower()
+	var shown := 0
+	for item in OSState.children_of(_path):
+		if query != "" and not String(item["name"]).to_lower().contains(query):
+			continue
+		_grid.add_child(_item_button(item))
+		shown += 1
+	_count.text = "%d item%s" % [shown, "" if shown == 1 else "s"]
+
+func _build_crumbs() -> void:
+	for c in _crumbs.get_children():
+		_crumbs.remove_child(c)
+		c.queue_free()
+	_crumbs.add_child(_crumb("This PC", "/"))
+	var acc := ""
+	for part in _path.trim_prefix("/").split("/", false):
+		acc += "/" + part
+		_crumbs.add_child(Ui.label("›", 12, Ui.TEXT_FAINT))
+		_crumbs.add_child(_crumb(part, acc))
+
+func _crumb(text: String, path: String) -> Button:
+	var b := Ui.flat_button(text, 12)
+	b.custom_minimum_size = Vector2(0, 26)
+	b.pressed.connect(_navigate.bind(path, true))
+	return b
+
+func _item_button(node: Dictionary) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(104, 94)
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.08), 8))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.14), 8))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var v := VBoxContainer.new()
+	b.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var is_folder: bool = node["type"] == "folder"
+	var icon := _file_icon(String(node["name"]) if not is_folder else "")
+	var ic := UiIcon.new(icon[0], 30, icon[1])
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ic)
+	var l := Ui.label(String(node["name"]), 10, Ui.TEXT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(l)
+	b.pressed.connect(_activate.bind(node))
+	return b
+
+func _file_icon(name: String) -> Array:
+	if name == "":
+		return ["folder", Color("#ffc65c")]
+	var ext := name.get_extension().to_lower()
+	match ext:
+		"csv":
+			return ["calc", Color("#5cd79a")]
+		"txt", "log":
+			return ["notes", Color("#a7b4d2")]
+		"md":
+			return ["notes", Color("#5ec8ff")]
+		"json":
+			return ["code", Color("#ffc25c")]
+		"png", "jpg":
+			return ["image", Color("#ff9ad5")]
+	return ["file", Color("#a7b4d2")]
+
+func _activate(node: Dictionary) -> void:
+	if node["type"] == "folder":
+		_navigate(String(node["path"]), true)
+		return
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer != null:
+		layer.open("viewer", {"path": String(node["path"])})

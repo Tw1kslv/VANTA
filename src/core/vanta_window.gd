@@ -1,0 +1,161 @@
+class_name VantaWindow
+extends Control
+
+signal closed(window)
+signal focus_requested(window)
+signal minimize_requested(window)
+
+const BAR_H := 40.0
+
+var layer = null
+var app_id := ""
+var app_name := "Window"
+var maximized := false
+
+var _frame: Panel
+var _restore_pos := Vector2.ZERO
+var _restore_size := Vector2.ZERO
+
+func configure(app: Dictionary, content: Control) -> void:
+	app_id = String(app["id"])
+	app_name = String(app["name"])
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	custom_minimum_size = Vector2(540, 340)
+	clip_contents = true
+	_frame = Panel.new()
+	_frame.add_theme_stylebox_override("panel", Ui.box(Color("#0c1422"), 10, Color("#2a3752"), 1, 26))
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_frame)
+	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bar := Control.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	bar.anchor_right = 1.0
+	bar.offset_bottom = BAR_H
+	bar.gui_input.connect(_on_bar_input)
+	_frame.add_child(bar)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_right", 6)
+	margin.add_theme_constant_override("margin_top", 4)
+	margin.add_theme_constant_override("margin_bottom", 4)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(margin)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(row)
+	var ic := UiIcon.new(String(app["icon"]), 15, app["tint"])
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(ic)
+	var title := Ui.label(app_name, 12, Ui.TEXT_DIM)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(title)
+	var caps := HBoxContainer.new()
+	caps.add_theme_constant_override("separation", 2)
+	caps.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(caps)
+	caps.add_child(_cap("min"))
+	caps.add_child(_cap("max"))
+	caps.add_child(_cap("close"))
+	var host := Control.new()
+	host.anchor_right = 1.0
+	host.anchor_bottom = 1.0
+	host.offset_top = BAR_H
+	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.add_child(host)
+	if content != null:
+		host.add_child(content)
+		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var grip := Control.new()
+	grip.anchor_left = 1.0
+	grip.anchor_top = 1.0
+	grip.offset_left = -20
+	grip.offset_top = -20
+	grip.mouse_default_cursor_shape = Control.CURSOR_FDIAGSIZE
+	grip.gui_input.connect(_on_grip_input)
+	_frame.add_child(grip)
+	var gic := UiIcon.new("grip", 12, Color(1, 1, 1, 0.35))
+	gic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	grip.add_child(gic)
+	set_active(true)
+
+func _cap(kind: String) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(38, 28)
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.12), 6))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.2), 6))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var ic := UiIcon.new(kind, 12, Ui.TEXT_DIM)
+	ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.add_child(ic)
+	b.pressed.connect(_on_cap.bind(kind))
+	return b
+
+func _on_cap(kind: String) -> void:
+	match kind:
+		"min":
+			minimize_requested.emit(self)
+		"max":
+			toggle_maximize()
+		"close":
+			closed.emit(self)
+
+func _on_bar_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if mb.button_index != MOUSE_BUTTON_LEFT or not mb.pressed:
+		return
+	focus_requested.emit(self)
+	if mb.double_click:
+		toggle_maximize()
+	elif layer != null:
+		layer.start_drag(self, get_global_mouse_position() - position)
+
+func _on_grip_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and layer != null:
+		focus_requested.emit(self)
+		layer.start_resize(self, get_global_mouse_position(), size)
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		focus_requested.emit(self)
+
+func toggle_maximize() -> void:
+	if layer == null:
+		return
+	if maximized:
+		position = _restore_pos
+		size = _restore_size
+		maximized = false
+	else:
+		_restore_pos = position
+		_restore_size = size
+		var r: Rect2 = layer.available_rect()
+		position = r.position
+		size = r.size
+		maximized = true
+
+func resize_to(new_size: Vector2) -> void:
+	var limit := Vector2(2000, 1400)
+	if layer != null:
+		limit = layer.available_rect().size
+	size = new_size.clamp(custom_minimum_size, limit)
+
+func set_active(on: bool) -> void:
+	if _frame == null:
+		return
+	if on:
+		_frame.add_theme_stylebox_override("panel", Ui.box(Color("#0d1524"), 10, Color("#3d6ea8"), 1, 28))
+	else:
+		_frame.add_theme_stylebox_override("panel", Ui.box(Color("#0c1422"), 10, Color("#2a3752"), 1, 18))

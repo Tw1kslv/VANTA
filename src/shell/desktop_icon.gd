@@ -1,0 +1,55 @@
+class_name DesktopIcon
+extends Control
+
+signal activated
+
+var label_text := ""
+var icon_kind := "folder"
+var icon_tint := Color("#ffc65c")
+
+var _hovered := false
+var _selected := false
+
+func setup(text: String, kind: String, tint: Color) -> void:
+	label_text = text
+	icon_kind = kind
+	icon_tint = tint
+	custom_minimum_size = Vector2(96, 90)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var v := VBoxContainer.new()
+	add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 6
+	v.offset_right = -6
+	v.offset_top = 8
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := UiIcon.new(kind, 34, tint)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ic)
+	var l := Ui.label(text, 11, Ui.TEXT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(l)
+	mouse_entered.connect(_on_hover.bind(true))
+	mouse_exited.connect(_on_hover.bind(false))
+
+func _on_hover(on: bool) -> void:
+	_hovered = on
+	queue_redraw()
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_selected = true
+		queue_redraw()
+		if event.double_click:
+			activated.emit()
+
+func _draw() -> void:
+	if not (_hovered or _selected):
+		return
+	var sb := Ui.box(Color(1, 1, 1, 0.12 if _hovered else 0.16), 6)
+	sb.draw(get_canvas_item(), Rect2(Vector2.ZERO, size))
