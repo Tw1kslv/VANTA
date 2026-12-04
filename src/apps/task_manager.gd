@@ -1,0 +1,472 @@
+class_name TaskManagerApp
+extends Control
+
+const BG := Color("#0a1120")
+const CARD := Color("#0f1828")
+const LINE := Color("#1d2a41")
+const DIM := Color("#8494b0")
+
+var _tab := "processes"
+var _body: VBoxContainer
+var _tabs: Dictionary = {}
+var _summary: Array = []
+var _proc_rows: VBoxContainer
+var _selected_pid := -1
+var _end_button: Button
+var _selected_label: Label
+var _timer: Timer
+var _perf: Dictionary = {}
+var _hist: Dictionary = {}
+
+func _ready() -> void:
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var root := VBoxContainer.new()
+	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 0)
+	root.add_child(_top())
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+	var m := MarginContainer.new()
+	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m.add_theme_constant_override("margin_left", 14)
+	m.add_theme_constant_override("margin_right", 14)
+	m.add_theme_constant_override("margin_top", 12)
+	m.add_theme_constant_override("margin_bottom", 12)
+	scroll.add_child(m)
+	_body = VBoxContainer.new()
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body.add_theme_constant_override("separation", 10)
+	m.add_child(_body)
+	for key in ["cpu", "ram", "disk", "net"]:
+		_hist[key] = _series(60)
+	_timer = Timer.new()
+	_timer.wait_time = 1.2
+	_timer.autostart = true
+	_timer.timeout.connect(_tick)
+	add_child(_timer)
+	show_tab("processes")
+
+func _series(count: int) -> Array:
+	var out: Array = []
+	var value := 40.0
+	for i in range(count):
+		value = clampf(value + randf_range(-9.0, 9.0), 8.0, 92.0)
+		out.append(value)
+	return out
+
+func _top() -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.box(Color("#0b1322"), 0, LINE))
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 14)
+	m.add_theme_constant_override("margin_right", 14)
+	m.add_theme_constant_override("margin_top", 9)
+	m.add_theme_constant_override("margin_bottom", 9)
+	p.add_child(m)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	m.add_child(row)
+	row.add_child(Ui.label("Task Manager", 14, Ui.TEXT))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 2)
+	row.add_child(tabs)
+	for def in [["Processes", "processes"], ["Performance", "performance"], ["Startup", "startup"], ["Services", "services"]]:
+		var b := _tab_button(String(def[0]))
+		b.pressed.connect(show_tab.bind(String(def[1])))
+		tabs.add_child(b)
+		_tabs[String(def[1])] = b
+	var fill := Control.new()
+	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(fill)
+	row.add_child(Ui.pill(OSState.machine_name, DIM))
+	return p
+
+func _tab_button(text: String) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.text = text
+	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.07), 6))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 6))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return b
+
+func _restyle_tabs() -> void:
+	for key in _tabs.keys():
+		var b: Button = _tabs[key]
+		var on: bool = String(key) == _tab
+		b.add_theme_color_override("font_color", Ui.ACCENT if on else DIM)
+		b.add_theme_color_override("font_hover_color", Ui.TEXT)
+		b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.14) if on else Color(0, 0, 0, 0), 6))
+
+func show_tab(name: String) -> void:
+	_tab = name
+	_restyle_tabs()
+	for c in _body.get_children():
+		_body.remove_child(c)
+		c.queue_free()
+	_proc_rows = null
+	_summary.clear()
+	_perf.clear()
+	match name:
+		"processes":
+			_build_processes()
+		"performance":
+			_build_performance()
+		"startup":
+			_build_startup()
+		"services":
+			_build_services()
+
+func _panel(title: String) -> VBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.box(CARD, 10, LINE))
+	_body.add_child(p)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 10)
+	m.add_theme_constant_override("margin_bottom", 10)
+	p.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	m.add_child(v)
+	if title != "":
+		v.add_child(Ui.label(title, 12, Ui.TEXT))
+	return v
+
+func _cell(text: String, width: int, expand: bool, align: int, color: Color, size: int = 10) -> Label:
+	var l := Ui.label(text, size, color)
+	if expand:
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	else:
+		l.custom_minimum_size = Vector2(width, 0)
+	l.horizontal_alignment = align
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+func _stat_card(title: String) -> Dictionary:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.box(CARD, 10, LINE))
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 10)
+	m.add_theme_constant_override("margin_bottom", 10)
+	p.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	m.add_child(v)
+	v.add_child(Ui.label(title, 9, DIM))
+	var value := Ui.label("—", 19, Ui.TEXT)
+	v.add_child(value)
+	var sub := Ui.label("", 9, DIM)
+	v.add_child(sub)
+	return {"panel": p, "value": value, "sub": sub}
+
+func _build_processes() -> void:
+	var stats := HBoxContainer.new()
+	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats.add_theme_constant_override("separation", 8)
+	_body.add_child(stats)
+	for title in ["CPU", "MEMORY", "DISK", "NETWORK"]:
+		var card := _stat_card(String(title))
+		stats.add_child(card["panel"])
+		_summary.append(card)
+	var v := _panel("")
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	head.add_child(_cell("", 12, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Name", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Status", 78, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("CPU", 62, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	head.add_child(_cell("Memory", 88, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	head.add_child(_cell("PID", 56, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	_proc_rows = VBoxContainer.new()
+	_proc_rows.add_theme_constant_override("separation", 1)
+	v.add_child(_proc_rows)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 10)
+	v.add_child(foot)
+	_selected_label = Ui.label("Select a process to see its details.", 10, DIM)
+	_selected_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_selected_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(_selected_label)
+	_end_button = Button.new()
+	_end_button.text = "End task"
+	_end_button.focus_mode = Control.FOCUS_NONE
+	_end_button.custom_minimum_size = Vector2(96, 28)
+	_end_button.add_theme_font_size_override("font_size", 11)
+	_end_button.add_theme_stylebox_override("normal", Ui.box(Color(Ui.DANGER.r, Ui.DANGER.g, Ui.DANGER.b, 0.18), 6, Color(Ui.DANGER.r, Ui.DANGER.g, Ui.DANGER.b, 0.4)))
+	_end_button.add_theme_stylebox_override("hover", Ui.box(Color(Ui.DANGER.r, Ui.DANGER.g, Ui.DANGER.b, 0.3), 6))
+	_end_button.add_theme_stylebox_override("pressed", Ui.box(Color(Ui.DANGER.r, Ui.DANGER.g, Ui.DANGER.b, 0.42), 6))
+	_end_button.add_theme_stylebox_override("disabled", Ui.box(Color(1, 1, 1, 0.04), 6))
+	_end_button.pressed.connect(_end_task)
+	foot.add_child(_end_button)
+	_refresh_processes()
+
+func _refresh_processes() -> void:
+	if _proc_rows == null or not is_instance_valid(_proc_rows):
+		return
+	for c in _proc_rows.get_children():
+		_proc_rows.remove_child(c)
+		c.queue_free()
+	var procs := OSState.sample_processes()
+	var cpu := 0.0
+	var ram := 0.0
+	for p in procs:
+		cpu += float(p["cpu"])
+		ram += float(p["ram"])
+		_proc_rows.add_child(_process_row(p))
+	if _summary.size() == 4:
+		_summary[0]["value"].text = "%d%%" % int(clampf(cpu + 5.0, 0.0, 100.0))
+		_summary[0]["sub"].text = "16 logical processors"
+		_summary[1]["value"].text = "%.1f GB" % (ram / 1024.0)
+		_summary[1]["sub"].text = "of 32.0 GB"
+		_summary[2]["value"].text = "%d%%" % int(randf_range(2.0, 9.0))
+		_summary[2]["sub"].text = "NVMe SSD"
+		_summary[3]["value"].text = "%.1f Mbps" % randf_range(0.4, 3.6)
+		_summary[3]["sub"].text = "Ethernet"
+	_update_selection()
+
+func _process_row(p: Dictionary) -> Control:
+	var pid := int(p["pid"])
+	var selected := pid == _selected_pid
+	var is_app := String(p["kind"]) == "app"
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 27)
+	var bg := Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.16) if selected else Color(0, 0, 0, 0)
+	b.add_theme_stylebox_override("normal", Ui.box(bg, 4))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.07), 4))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 4))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(_select.bind(pid))
+	var row := HBoxContainer.new()
+	b.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 8
+	row.offset_right = -8
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(UiIcon.new("monitor" if is_app else "gear", 12, Ui.ACCENT if is_app else DIM))
+	row.add_child(_cell(String(p["name"]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10))
+	row.add_child(_cell(String(p["status"]), 78, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.OK if String(p["status"]) == "Running" else DIM, 10))
+	row.add_child(_cell("%.1f%%" % float(p["cpu"]), 62, false, HORIZONTAL_ALIGNMENT_RIGHT, Ui.TEXT, 10))
+	row.add_child(_cell("%.0f MB" % float(p["ram"]), 88, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 10))
+	row.add_child(_cell(str(pid), 56, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 10))
+	return b
+
+func _select(pid: int) -> void:
+	_selected_pid = pid
+	_refresh_processes()
+
+func _find_process(pid: int) -> Dictionary:
+	for p in OSState.sample_processes():
+		if int(p["pid"]) == pid:
+			return p
+	return {}
+
+func _update_selection() -> void:
+	if _end_button == null or not is_instance_valid(_end_button):
+		return
+	if _selected_pid <= 0:
+		_selected_label.text = "Select a process to see its details."
+		_end_button.disabled = true
+		return
+	var p := _find_process(_selected_pid)
+	if p.is_empty():
+		_selected_pid = -1
+		_selected_label.text = "That process is no longer running."
+		_end_button.disabled = true
+		return
+	_selected_label.text = "PID %d · %s · %s · %s" % [_selected_pid, String(p["name"]), String(p["user"]), String(p["path"])]
+	_end_button.disabled = String(p["kind"]) != "app"
+
+func _end_task() -> void:
+	var p := _find_process(_selected_pid)
+	if p.is_empty():
+		return
+	if String(p["kind"]) != "app":
+		OSState.notify("Access denied. That process is protected by the system.")
+		return
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer == null:
+		return
+	for w in layer.get_windows():
+		if w.pid == _selected_pid:
+			layer.close(w)
+			OSState.notify("%s (PID %d) was closed." % [String(p["name"]), _selected_pid])
+			_selected_pid = -1
+			_refresh_processes()
+			return
+
+func _build_performance() -> void:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	_body.add_child(grid)
+	var defs := [
+		["CPU", "cpu", Color("#5ec8ff"), "16 logical processors · Intel Core i7-13700H"],
+		["Memory", "ram", Color("#b197fc"), "32.0 GB installed"],
+		["Disk 0 (C:)", "disk", Color("#5cd79a"), "NVMe SSD · 1.0 TB"],
+		["Network", "net", Color("#ffc25c"), "Ethernet · Intel I219-V"],
+	]
+	for d in defs:
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", Ui.box(CARD, 10, LINE))
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(p)
+		var m := MarginContainer.new()
+		m.add_theme_constant_override("margin_left", 12)
+		m.add_theme_constant_override("margin_right", 12)
+		m.add_theme_constant_override("margin_top", 10)
+		m.add_theme_constant_override("margin_bottom", 10)
+		p.add_child(m)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		m.add_child(v)
+		v.add_child(Ui.label(String(d[0]), 12, Ui.TEXT))
+		var value := Ui.label("—", 24, Ui.TEXT)
+		v.add_child(value)
+		var sub := Ui.label(String(d[3]), 9, DIM)
+		v.add_child(sub)
+		var spark := Sparkline.new(_hist[String(d[1])], d[2])
+		spark.custom_minimum_size = Vector2(0, 86)
+		v.add_child(spark)
+		_perf[String(d[1])] = {"value": value, "spark": spark, "color": d[2]}
+	_refresh_perf()
+
+func _push_perf() -> void:
+	for key in _hist.keys():
+		var arr: Array = _hist[key]
+		arr.append(clampf(randf_range(8.0, 92.0), 0.0, 100.0))
+		if arr.size() > 60:
+			arr.remove_at(0)
+		if _perf.has(key):
+			var spark: Sparkline = _perf[key]["spark"]
+			spark.values = PackedFloat32Array(arr)
+			spark.queue_redraw()
+
+func _refresh_perf() -> void:
+	if _perf.is_empty():
+		return
+	var procs := OSState.sample_processes()
+	var cpu := 0.0
+	var ram := 0.0
+	for p in procs:
+		cpu += float(p["cpu"])
+		ram += float(p["ram"])
+	var values := {
+		"cpu": "%d%%" % int(clampf(cpu + 5.0, 0.0, 100.0)),
+		"ram": "%.1f GB" % (ram / 1024.0),
+		"disk": "%d%%" % int(randf_range(2.0, 9.0)),
+		"net": "%.1f Mbps" % randf_range(0.4, 3.6),
+	}
+	for key in values.keys():
+		if _perf.has(key):
+			_perf[key]["value"].text = String(values[key])
+			if key == "cpu":
+				_perf[key]["value"].add_theme_color_override("font_color", Ui.ACCENT)
+
+func _build_startup() -> void:
+	var v := _panel("Startup applications")
+	v.add_child(Ui.label("Applications the system launches when " + OSState.user_name + " signs in.", 10, DIM))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	head.add_child(_cell("Name", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Publisher", 150, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Impact", 80, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Status", 90, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("", 74, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	var items := []
+	for app in OSState.apps:
+		items.append([String(app["id"]), String(app["name"]), String(app["icon"]), app["tint"], "VANTA Corporation", "Medium"])
+	items.append(["edr", "VANTA Endpoint Sensor", "shield", Ui.OK, "VANTA Security", "High"])
+	items.append(["update", "VANTA Update Agent", "gear", DIM, "VANTA Security", "Low"])
+	for item in items:
+		var id := String(item[0])
+		var enabled: bool = OSState.startup_enabled(id)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		var name_row := HBoxContainer.new()
+		name_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_row.add_theme_constant_override("separation", 7)
+		row.add_child(name_row)
+		name_row.add_child(UiIcon.new(String(item[2]), 13, item[3]))
+		var l := Ui.label(String(item[1]), 10, Ui.TEXT)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		name_row.add_child(l)
+		row.add_child(_cell(String(item[4]), 150, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(item[5]), 80, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell("Enabled" if enabled else "Disabled", 90, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.OK if enabled else DIM, 10))
+		var toggle := Ui.flat_button("Disable" if enabled else "Enable", 10)
+		toggle.custom_minimum_size = Vector2(74, 24)
+		toggle.pressed.connect(_toggle_startup.bind(id, enabled))
+		row.add_child(toggle)
+
+func _toggle_startup(id: String, enabled: bool) -> void:
+	OSState.set_startup(id, not enabled)
+	OSState.notify("%s will %s at sign-in." % [id.capitalize(), "start" if not enabled else "no longer start"])
+	show_tab("startup")
+
+func _build_services() -> void:
+	var v := _panel("Services")
+	v.add_child(Ui.label("Background services running inside the simulated operating system.", 10, DIM))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	head.add_child(_cell("Service", 150, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Description", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Startup", 96, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Status", 86, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("", 74, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	for s in OSState.services:
+		var running: bool = String(s["status"]) == "Running"
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		row.add_child(_cell(String(s["name"]), 150, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10))
+		row.add_child(_cell(String(s["description"]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(s["start"]), 96, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		var status := HBoxContainer.new()
+		status.custom_minimum_size = Vector2(86, 0)
+		status.add_theme_constant_override("separation", 6)
+		row.add_child(status)
+		status.add_child(UiIcon.new("dot", 8, Ui.OK if running else DIM))
+		status.add_child(Ui.label(String(s["status"]), 10, Ui.OK if running else DIM))
+		var toggle := Ui.flat_button("Stop" if running else "Start", 10)
+		toggle.custom_minimum_size = Vector2(74, 24)
+		toggle.pressed.connect(_toggle_service.bind(s, running))
+		row.add_child(toggle)
+
+func _toggle_service(service: Dictionary, running: bool) -> void:
+	service["status"] = "Stopped" if running else "Running"
+	OSState.notify("%s service %s." % [String(service["description"]), "stopped" if running else "started"])
+	show_tab("services")
+
+func _tick() -> void:
+	match _tab:
+		"processes":
+			_refresh_processes()
+		"performance":
+			_push_perf()
+			_refresh_perf()

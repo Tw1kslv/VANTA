@@ -355,7 +355,7 @@ func launch(app_id: String) -> void:
 			windows.open("explorer", {"path": "/"})
 		"bin":
 			windows.open("explorer", {"path": "/Recycle Bin"})
-		"explorer", "soc", "settings", "terminal":
+		"explorer", "soc", "settings", "terminal", "taskmgr":
 			windows.open(app_id)
 		_:
 			var name := app_id.capitalize()

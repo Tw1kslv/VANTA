@@ -20,6 +20,16 @@ var domain := "vanta.local"
 
 var env_vars: Dictionary = {}
 
+var volume := 64
+var brightness := 80
+var night_light := false
+var notifications := true
+var display_scale := "100%"
+
+var startup_disabled: Dictionary = {}
+var system_processes: Array = []
+var services: Array = []
+
 var apps: Array = []
 var placeholder_apps: Array = []
 
@@ -31,6 +41,7 @@ func notify(message: String) -> void:
 func _ready() -> void:
 	_build_apps()
 	_build_env()
+	_build_processes()
 	_build_filesystem()
 
 func _build_env() -> void:
@@ -51,6 +62,7 @@ func _build_apps() -> void:
 	apps = [
 		{"id": "explorer", "name": "File Explorer", "icon": "folder", "tint": Color("#ffc65c"), "size": Vector2i(1040, 660)},
 		{"id": "terminal", "name": "Terminal", "icon": "terminal", "tint": Color("#c3cee6"), "size": Vector2i(920, 560)},
+		{"id": "taskmgr", "name": "Task Manager", "icon": "monitor", "tint": Color("#7fd4a8"), "size": Vector2i(960, 640)},
 		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#5ec8ff"), "size": Vector2i(1260, 780)},
 		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#a7b4d2"), "size": Vector2i(940, 640)},
 	]
@@ -60,7 +72,6 @@ func _build_apps() -> void:
 		{"id": "browser", "name": "Browser", "icon": "browser", "tint": Color("#5ec8ff")},
 		{"id": "calc", "name": "Calculator", "icon": "calc", "tint": Color("#9fb2d6")},
 		{"id": "photos", "name": "Photos", "icon": "image", "tint": Color("#ff9ad5")},
-		{"id": "taskmgr", "name": "Task Manager", "icon": "monitor", "tint": Color("#7fd4a8")},
 		{"id": "archive", "name": "Archive Manager", "icon": "bin", "tint": Color("#c8b48a")},
 	]
 
@@ -314,3 +325,97 @@ func _add_file(parent: Dictionary, name: String, content: String) -> Dictionary:
 func _child_path(parent: Dictionary, name: String) -> String:
 	var base: String = parent["path"]
 	return (base if base == "/" else base + "/") + name
+
+func _build_processes() -> void:
+	system_processes = [
+		{"pid": 4, "name": "System", "status": "Running", "cpu": 0.2, "ram": 24.0, "user": "SYSTEM", "kind": "system", "path": "C:\\Windows\\System32\\ntoskrnl.exe"},
+		{"pid": 108, "name": "Registry", "status": "Running", "cpu": 0.1, "ram": 12.0, "user": "SYSTEM", "kind": "system", "path": "C:\\Windows\\System32\\ntoskrnl.exe"},
+		{"pid": 412, "name": "smss.exe", "status": "Running", "cpu": 0.0, "ram": 2.0, "user": "SYSTEM", "kind": "system", "path": "C:\\Windows\\System32\\smss.exe"},
+		{"pid": 720, "name": "svchost.exe (NetworkService)", "status": "Running", "cpu": 0.4, "ram": 78.0, "user": "NETWORK SERVICE", "kind": "system", "path": "C:\\Windows\\System32\\svchost.exe"},
+		{"pid": 816, "name": "explorer.exe", "status": "Running", "cpu": 1.1, "ram": 182.0, "user": username, "kind": "shell", "path": "C:\\Windows\\explorer.exe"},
+		{"pid": 1120, "name": "dwm.exe", "status": "Running", "cpu": 0.7, "ram": 96.0, "user": username, "kind": "system", "path": "C:\\Windows\\System32\\dwm.exe"},
+		{"pid": 1440, "name": "MsMpEng.exe", "status": "Running", "cpu": 1.6, "ram": 240.0, "user": "SYSTEM", "kind": "service", "path": "C:\\ProgramData\\Microsoft\\Windows Defender\\MsMpEng.exe"},
+		{"pid": 2088, "name": "VANTA-Agent.exe", "status": "Running", "cpu": 2.2, "ram": 214.0, "user": "SYSTEM", "kind": "service", "path": "C:\\Program Files\\VANTA\\Agent\\VANTA-Agent.exe"},
+		{"pid": 3320, "name": "SearchIndexer.exe", "status": "Running", "cpu": 0.3, "ram": 68.0, "user": "SYSTEM", "kind": "service", "path": "C:\\Windows\\System32\\SearchIndexer.exe"},
+	]
+	services = [
+		{"name": "Audiosrv", "description": "Windows Audio", "start": "Automatic", "status": "Running"},
+		{"name": "BFE", "description": "Base Filtering Engine", "start": "Automatic", "status": "Running"},
+		{"name": "Dhcp", "description": "DHCP Client", "start": "Automatic", "status": "Running"},
+		{"name": "Dnscache", "description": "DNS Client", "start": "Automatic", "status": "Running"},
+		{"name": "MpsSvc", "description": "Windows Defender Firewall", "start": "Automatic", "status": "Running"},
+		{"name": "VantaEDR", "description": "VANTA Endpoint Sensor", "start": "Automatic", "status": "Running"},
+		{"name": "SamSs", "description": "Security Accounts Manager", "start": "Automatic", "status": "Running"},
+		{"name": "Spooler", "description": "Print Spooler", "start": "Automatic", "status": "Stopped"},
+		{"name": "wuauserv", "description": "Windows Update", "start": "Manual", "status": "Stopped"},
+	]
+
+func sample_processes() -> Array:
+	var out: Array = []
+	for p in system_processes:
+		var q: Dictionary = p.duplicate()
+		q["cpu"] = maxf(0.0, float(q["cpu"]) + randf_range(-0.1, 0.1))
+		out.append(q)
+	var layer = null
+	if is_inside_tree():
+		layer = get_tree().get_first_node_in_group("window_layer")
+	if layer != null:
+		for w in layer.get_windows():
+			if not is_instance_valid(w):
+				continue
+			var app := _app_by_id(String(w.app_id))
+			var tint := Color("#5ec8ff")
+			var icon := "monitor"
+			if not app.is_empty():
+				tint = app["tint"]
+				icon = String(app["icon"])
+			out.append({
+				"pid": w.pid,
+				"name": String(w.app_name) + ".exe",
+				"status": "Running",
+				"cpu": randf_range(0.4, 4.2),
+				"ram": randf_range(64.0, 268.0),
+				"user": username,
+				"kind": "app",
+				"path": "C:\\Program Files\\VANTA\\" + String(w.app_name) + ".exe",
+				"icon": icon,
+				"tint": tint,
+			})
+	return out
+
+func _app_by_id(app_id: String) -> Dictionary:
+	for a in apps:
+		if String(a["id"]) == app_id:
+			return a
+	return {}
+
+func startup_enabled(id: String) -> bool:
+	return not startup_disabled.has(id)
+
+func set_startup(id: String, enabled: bool) -> void:
+	if enabled:
+		startup_disabled.erase(id)
+	else:
+		startup_disabled[id] = true
+
+func disk_usage_bytes(path: String = "/") -> int:
+	var node := resolve(path)
+	if node.is_empty():
+		return 0
+	if node["type"] == "file":
+		return String(node["content"]).length()
+	var total := 0
+	for child in node["children"].values():
+		total += disk_usage_bytes(String(child["path"]))
+	return total
+
+func file_count(path: String = "/") -> int:
+	var node := resolve(path)
+	if node.is_empty():
+		return 0
+	if node["type"] == "file":
+		return 1
+	var total := 0
+	for child in node["children"].values():
+		total += file_count(String(child["path"]))
+	return total

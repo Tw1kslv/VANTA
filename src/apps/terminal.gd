@@ -40,6 +40,8 @@ const HELP := [
 	["set <name>=<value>", "Set an environment variable"],
 	["history", "Show the command history"],
 	["ping <host>", "Probe a simulated host"],
+	["tasklist", "List running processes"],
+	["taskkill /PID <pid>", "End an application process"],
 	["exit", "Close this terminal"],
 ]
 
@@ -283,6 +285,10 @@ func _run(stage: String, piped: Array) -> Dictionary:
 			return _history_lines()
 		"ping", "test-connection":
 			return _ping(args)
+		"tasklist", "ps", "get-process":
+			return {"out": _tasklist(), "err": ""}
+		"taskkill", "stop-process":
+			return _taskkill(args)
 		"exit":
 			_close_window()
 			return {"out": [], "err": ""}
@@ -569,6 +575,33 @@ func _ping(args: Array) -> Dictionary:
 	out.append("    Packets: Sent = 4, Received = %d, Lost = %d (0%% loss)" % [4 if known.has(host) else 0, 0 if known.has(host) else 4])
 	out.append("")
 	return {"out": out, "err": ""}
+
+func _tasklist() -> Array:
+	var out: Array = ["", "Image Name                      PID   Status      CPU     Mem (MB)", "=============================== ===== =========== ====== =========="]
+	for p in OSState.sample_processes():
+		out.append("%-31s %5d %-11s %5.1f%% %9.0f" % [String(p["name"]), int(p["pid"]), String(p["status"]), float(p["cpu"]), float(p["ram"])])
+	out.append("")
+	return out
+
+func _taskkill(args: Array) -> Dictionary:
+	var pid := -1
+	for i in range(args.size()):
+		var a := String(args[i]).to_upper()
+		if a == "/PID" and i + 1 < args.size():
+			pid = int(args[i + 1])
+		elif a == "/F":
+			continue
+		elif pid < 0 and a.is_valid_int():
+			pid = int(a)
+	if pid < 0:
+		return {"out": [], "err": "taskkill: usage: taskkill /PID <pid>"}
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer != null:
+		for w in layer.get_windows():
+			if int(w.pid) == pid:
+				layer.close(w)
+				return {"out": ["SUCCESS: Sent termination signal to the process with PID %d." % pid], "err": ""}
+	return {"out": [], "err": "ERROR: The process with PID %d could not be terminated. It is a protected system process or no longer running." % pid}
 
 func _close_window() -> void:
 	var node := get_parent()

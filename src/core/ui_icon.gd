@@ -110,6 +110,10 @@ func _draw() -> void:
 		"power":
 			draw_arc(c, s * 0.32, -PI * 0.4, PI * 1.4, 28, tint, lw, true)
 			draw_line(Vector2(c.x, c.y - s * 0.44), Vector2(c.x, c.y - s * 0.06), tint, lw)
+		"clock":
+			draw_arc(c, s * 0.42, 0.0, TAU, 32, tint, lw, true)
+			draw_line(c, c + Vector2(0, -s * 0.24), tint, lw)
+			draw_line(c, c + Vector2(s * 0.16, s * 0.08), tint, lw)
 		"wifi":
 			for i in range(3):
 				draw_arc(c + Vector2(0, s * 0.3), s * (0.16 + 0.13 * float(i)), PI * 1.15, PI * 1.85, 20, tint, lw, true)

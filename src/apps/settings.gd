@@ -3,7 +3,22 @@ extends Control
 
 const SIDE := Color("#0a111e")
 
+const PAGES := [
+	["System", "monitor", "system"],
+	["Display", "image", "display"],
+	["Sound", "volume", "sound"],
+	["Network & internet", "wifi", "network"],
+	["Accounts", "user", "accounts"],
+	["Privacy & security", "shield", "privacy"],
+	["Storage", "folder", "storage"],
+	["Date & time", "clock", "datetime"],
+	["Environment", "terminal", "environment"],
+	["Installed apps", "grid", "apps"],
+	["VANTA Update", "gear", ""],
+]
+
 var _content: VBoxContainer
+var _side_buttons: Dictionary = {}
 
 func _ready() -> void:
 	var root := HBoxContainer.new()
@@ -12,24 +27,25 @@ func _ready() -> void:
 	root.add_theme_constant_override("separation", 0)
 	var side := PanelContainer.new()
 	side.add_theme_stylebox_override("panel", Ui.box(SIDE, 0))
-	side.custom_minimum_size = Vector2(200, 0)
+	side.custom_minimum_size = Vector2(214, 0)
 	root.add_child(side)
 	var sm := MarginContainer.new()
 	sm.add_theme_constant_override("margin_left", 14)
 	sm.add_theme_constant_override("margin_right", 10)
 	sm.add_theme_constant_override("margin_top", 14)
+	sm.add_theme_constant_override("margin_bottom", 12)
 	side.add_child(sm)
 	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 4)
+	sv.add_theme_constant_override("separation", 2)
 	sm.add_child(sv)
 	sv.add_child(Ui.label(OSState.user_name, 13, Ui.TEXT))
 	sv.add_child(Ui.label(OSState.machine_name, 10, Ui.TEXT_FAINT))
 	sv.add_child(Ui.gap(8))
-	sv.add_child(_side_button("System", "monitor", "system"))
-	sv.add_child(_side_button("Network & internet", "wifi", "network"))
-	sv.add_child(_side_button("Accounts", "user", "accounts"))
-	sv.add_child(_side_button("Privacy & security", "shield", ""))
-	sv.add_child(_side_button("VANTA Update", "gear", ""))
+	for page in PAGES:
+		var b := _side_button(String(page[0]), String(page[1]), String(page[2]))
+		sv.add_child(b)
+		if String(page[2]) != "":
+			_side_buttons[String(page[2])] = b
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(body)
@@ -45,6 +61,7 @@ func _ready() -> void:
 	m.add_theme_constant_override("margin_bottom", 20)
 	scroll.add_child(m)
 	_content = VBoxContainer.new()
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_theme_constant_override("separation", 10)
 	m.add_child(_content)
 	_show("system")
@@ -65,10 +82,13 @@ func _side_button(text: String, kind: String, page: String) -> Button:
 	row.offset_right = -8
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(UiIcon.new(kind, 14, Ui.TEXT_DIM))
+	var ic := UiIcon.new(kind, 14, Ui.TEXT_DIM)
+	ic.name = "Icon"
+	row.add_child(ic)
 	var l := Ui.label(text, 12, Ui.TEXT_DIM)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.name = "Text"
 	row.add_child(l)
 	b.pressed.connect(_on_side.bind(text, page))
 	return b
@@ -79,63 +99,53 @@ func _on_side(text: String, page: String) -> void:
 		return
 	_show(page)
 
+func _restyle_side(page: String) -> void:
+	for key in _side_buttons.keys():
+		var b: Button = _side_buttons[key]
+		var on: bool = String(key) == page
+		var row := b.get_child(0)
+		var l: Label = row.get_node("Text")
+		l.add_theme_color_override("font_color", Ui.TEXT if on else Ui.TEXT_DIM)
+		var ic: Control = row.get_node("Icon")
+		ic.queue_redraw()
+		b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.14), 6) if on else StyleBoxEmpty.new())
+
 func _show(page: String) -> void:
+	_restyle_side(page)
 	for c in _content.get_children():
 		_content.remove_child(c)
 		c.queue_free()
 	match page:
 		"system":
-			_content.add_child(Ui.label("System", 20, Ui.TEXT))
-			_content.add_child(Ui.dim("Simulated device information for " + OSState.machine_name, 11))
-			_content.add_child(Ui.gap(6))
-			_content.add_child(_card("Device specifications", [
-				["Device name", OSState.machine_name],
-				["Operating system", OSState.os_name],
-				["Build", OSState.os_build],
-				["Processor", "Intel Core i7-13700H"],
-				["Installed RAM", "32.0 GB"],
-				["Storage", "1.0 TB SSD"],
-				["System type", "64-bit operating system"],
-			]))
-			_content.add_child(_card("Environment", [
-				["User", OSState.user_name],
-				["Role", OSState.user_role],
-				["Email", OSState.email],
-				["Employer", OSState.company],
-			]))
+			_page_system()
+		"display":
+			_page_display()
+		"sound":
+			_page_sound()
 		"network":
-			_content.add_child(Ui.label("Network & internet", 20, Ui.TEXT))
-			_content.add_child(Ui.dim("Values are simulated for the assessment environment.", 11))
-			_content.add_child(Ui.gap(6))
-			_content.add_child(_card("Ethernet", [
-				["Adapter", "Intel I219-V"],
-				["IPv4 address", OSState.local_ip],
-				["Subnet mask", OSState.subnet_mask],
-				["Default gateway", OSState.gateway],
-				["DNS servers", OSState.dns_servers],
-			]))
-			_content.add_child(_card("Firewall", [
-				["Domain profile", "Enabled"],
-				["Inbound rules", "112"],
-				["Outbound rules", "96"],
-			]))
+			_page_network()
 		"accounts":
-			_content.add_child(Ui.label("Accounts", 20, Ui.TEXT))
-			_content.add_child(Ui.dim("This account exists only inside the simulation.", 11))
-			_content.add_child(Ui.gap(6))
-			_content.add_child(_card("Profile", [
-				["Display name", OSState.user_name],
-				["Job title", OSState.user_role],
-				["Email", OSState.email],
-				["Company", OSState.company],
-				["Access tier", "Analyst — standard"],
-			]))
-	_content.add_child(Ui.gap(8))
-	_content.add_child(Ui.dim("VANTA OS is a simulated environment. Only the System, Network and Accounts pages are wired up so far.", 10))
+			_page_accounts()
+		"privacy":
+			_page_privacy()
+		"storage":
+			_page_storage()
+		"datetime":
+			_page_datetime()
+		"environment":
+			_page_environment()
+		"apps":
+			_page_apps()
 
-func _card(title: String, rows: Array) -> Control:
+func _heading(title: String, subtitle: String) -> void:
+	_content.add_child(Ui.label(title, 20, Ui.TEXT))
+	_content.add_child(Ui.dim(subtitle, 11))
+	_content.add_child(Ui.gap(4))
+
+func _panel(title: String) -> VBoxContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Ui.box(Color("#101828"), 10, Ui.STROKE))
+	_content.add_child(p)
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 16)
 	m.add_theme_constant_override("margin_right", 16)
@@ -145,16 +155,233 @@ func _card(title: String, rows: Array) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	m.add_child(v)
-	v.add_child(Ui.label(title, 13, Ui.TEXT))
+	if title != "":
+		v.add_child(Ui.label(title, 13, Ui.TEXT))
+	return v
+
+func _key_value(parent: VBoxContainer, key: String, value: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	var k := Ui.label(key, 11, Ui.TEXT_DIM)
+	k.custom_minimum_size = Vector2(180, 0)
+	row.add_child(k)
+	var v := Ui.label(value, 11, Ui.TEXT)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(v)
+
+func _card(title: String, rows: Array) -> Control:
+	var v := _panel(title)
 	for r in rows:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		v.add_child(row)
-		var k := Ui.label(String(r[0]), 11, Ui.TEXT_DIM)
-		k.custom_minimum_size = Vector2(160, 0)
-		row.add_child(k)
-		var val := Ui.label(String(r[1]), 11, Ui.TEXT)
-		val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		val.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		row.add_child(val)
-	return p
+		_key_value(v, String(r[0]), String(r[1]))
+	return v.get_parent().get_parent()
+
+func _slider_row(parent: VBoxContainer, key: String, value: int) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	var k := Ui.label(key, 11, Ui.TEXT_DIM)
+	k.custom_minimum_size = Vector2(180, 0)
+	row.add_child(k)
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 1
+	slider.value = value
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.custom_minimum_size = Vector2(0, 24)
+	row.add_child(slider)
+	var readout := Ui.label(str(value) + "%", 11, Ui.TEXT)
+	readout.custom_minimum_size = Vector2(48, 0)
+	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(readout)
+	slider.value_changed.connect(_on_slider.bind(k.text, readout, slider))
+
+func _on_slider(_value: float, key: String, readout: Label, slider: HSlider) -> void:
+	readout.text = str(int(slider.value)) + "%"
+	if key == "Master volume":
+		OSState.volume = int(slider.value)
+	elif key == "Brightness":
+		OSState.brightness = int(slider.value)
+
+func _toggle_row(parent: VBoxContainer, key: String, hint: String, on: bool, callback: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 0)
+	row.add_child(box)
+	box.add_child(Ui.label(key, 11, Ui.TEXT))
+	if hint != "":
+		box.add_child(Ui.label(hint, 10, Ui.TEXT_FAINT))
+	var check := CheckButton.new()
+	check.button_pressed = on
+	check.focus_mode = Control.FOCUS_NONE
+	check.toggled.connect(callback)
+	row.add_child(check)
+
+func _page_system() -> void:
+	_heading("System", "Simulated device information for " + OSState.machine_name)
+	_card("Device specifications", [
+		["Device name", OSState.machine_name],
+		["Operating system", OSState.os_name],
+		["Build", OSState.os_build],
+		["Processor", "Intel Core i7-13700H"],
+		["Installed RAM", "32.0 GB"],
+		["Storage", "1.0 TB SSD"],
+		["System type", "64-bit operating system"],
+	])
+	_card("Environment", [
+		["User", OSState.user_name],
+		["Role", OSState.user_role],
+		["Email", OSState.email],
+		["Employer", OSState.company],
+	])
+
+func _page_display() -> void:
+	var size := get_viewport().get_visible_rect().size
+	_heading("Display", "Resolution, scaling and brightness for this simulated display.")
+	_card("Display", [
+		["Resolution", "%d × %d" % [int(size.x), int(size.y)]],
+		["Scale", OSState.display_scale],
+		["Orientation", "Landscape"],
+		["HDR", "Not supported on this simulated panel"],
+	])
+	var v := _panel("Brightness & colour")
+	_slider_row(v, "Brightness", OSState.brightness)
+	_toggle_row(v, "Night light", "Warm tint for low-light work", OSState.night_light, _on_night_light)
+
+func _on_night_light(on: bool) -> void:
+	OSState.night_light = on
+
+func _page_sound() -> void:
+	_heading("Sound", "Audio devices and notification settings.")
+	var v := _panel("Output")
+	_key_value(v, "Device", "Speakers (Realtek(R) Audio)")
+	_key_value(v, "Format", "24 bit, 48000 Hz (Studio Quality)")
+	_slider_row(v, "Master volume", OSState.volume)
+	_toggle_row(v, "Mute", "Applies to all simulated output", OSState.volume == 0, _on_mute)
+	var n := _panel("Notifications")
+	_toggle_row(n, "Show desktop notifications", "System toasts and app alerts", OSState.notifications, _on_notifications)
+
+func _on_mute(on: bool) -> void:
+	OSState.volume = 0 if on else 64
+
+func _on_notifications(on: bool) -> void:
+	OSState.notifications = on
+
+func _page_network() -> void:
+	_heading("Network & internet", "Values are simulated for the assessment environment.")
+	_card("Ethernet", [
+		["Adapter", "Intel I219-V"],
+		["IPv4 address", OSState.local_ip],
+		["Subnet mask", OSState.subnet_mask],
+		["Default gateway", OSState.gateway],
+		["DNS servers", OSState.dns_servers],
+		["DNS suffix", OSState.domain],
+	])
+	_card("Firewall", [
+		["Domain profile", "Enabled"],
+		["Inbound rules", "112"],
+		["Outbound rules", "96"],
+	])
+
+func _page_accounts() -> void:
+	_heading("Accounts", "This account exists only inside the simulation.")
+	_card("Profile", [
+		["Display name", OSState.user_name],
+		["User name", OSState.username],
+		["Job title", OSState.user_role],
+		["Email", OSState.email],
+		["Company", OSState.company],
+		["Access tier", "Analyst — standard"],
+	])
+
+func _page_privacy() -> void:
+	_heading("Privacy & security", "Protection status for this simulated workstation.")
+	_card("Security", [
+		["Virus & threat protection", "VANTA Endpoint Sensor — up to date"],
+		["Firewall", "Domain, private and public profiles on"],
+		["Last scan", "Today, 08:12 (quick scan)"],
+		["Reputation-based protection", "On"],
+	])
+	var v := _panel("App permissions")
+	_toggle_row(v, "Location", "Off by default for this workstation", false, _on_noop)
+	_toggle_row(v, "Camera", "Used by meeting software", true, _on_noop)
+	_toggle_row(v, "Diagnostic data", "Send required diagnostic data only", true, _on_noop)
+
+func _on_noop(_on: bool) -> void:
+	OSState.notify("This simulated setting is read-only for now.")
+
+func _page_storage() -> void:
+	var used := OSState.disk_usage_bytes()
+	_heading("Storage", "Disk layout and the space used by the simulated file system.")
+	_card("Storage", [
+		["Local Disk (C:)", "412 GB used of 1.0 TB"],
+		["Assessment files", _bytes_text(used) + " in " + str(OSState.file_count()) + " files"],
+		["Downloads", _bytes_text(OSState.disk_usage_bytes("/Downloads"))],
+		["Documents", _bytes_text(OSState.disk_usage_bytes("/Documents"))],
+		["Desktop", _bytes_text(OSState.disk_usage_bytes("/Desktop"))],
+	])
+	var v := _panel("Storage sense")
+	_key_value(v, "Temporary files", "12.4 GB")
+	_key_value(v, "Recycle Bin", _bytes_text(OSState.disk_usage_bytes("/Recycle Bin")))
+	_toggle_row(v, "Remove temporary files automatically", "Runs when disk space is low", true, _on_noop)
+
+func _page_datetime() -> void:
+	var d := Time.get_datetime_dict_from_system()
+	var tz := Time.get_time_zone_from_system()
+	var zone := String(tz.get("name", "Local time"))
+	if zone == "":
+		zone = "Local time"
+	var bias := int(tz.get("bias", 0))
+	var sign_txt := "+" if bias >= 0 else "-"
+	var offset := int(abs(bias)) / 60
+	_heading("Date & time", "The clock follows the host system.")
+	_card("Date & time", [
+		["Date", "%02d/%02d/%04d" % [int(d["month"]), int(d["day"]), int(d["year"])]],
+		["Time", "%02d:%02d:%02d" % [int(d["hour"]), int(d["minute"]), int(d["second"])]],
+		["Time zone", "%s (UTC%s%d)" % [zone, sign_txt, offset]],
+		["24-hour clock", "On"],
+	])
+	var v := _panel("Time synchronisation")
+	_toggle_row(v, "Set time automatically", "Synchronise with time.vanta.local", true, _on_noop)
+
+func _page_environment() -> void:
+	_heading("Environment", "Variables available to the terminal and installed applications.")
+	var v := _panel("User and system variables")
+	var keys: Array = OSState.env_vars.keys()
+	keys.sort()
+	for k in keys:
+		_key_value(v, String(k), String(OSState.env_vars[k]))
+	_content.add_child(Ui.dim("The terminal reads these values with 'env', and 'set NAME=value' adds new ones.", 10))
+
+func _page_apps() -> void:
+	_heading("Installed apps", "Applications available inside this simulated operating system.")
+	var v := _panel("Installed")
+	for app in OSState.apps:
+		_app_row(v, String(app["name"]), String(app["icon"]), app["tint"], "Installed", Ui.OK)
+	var a := _panel("Available in the store")
+	for app in OSState.placeholder_apps:
+		_app_row(a, String(app["name"]), String(app["icon"]), app["tint"], "Not installed", Ui.TEXT_FAINT)
+
+func _app_row(parent: VBoxContainer, name: String, kind: String, tint: Color, status: String, color: Color) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+	row.add_child(UiIcon.new(kind, 16, tint))
+	var l := Ui.label(name, 11, Ui.TEXT)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(l)
+	row.add_child(Ui.pill(status, color))
+
+func _bytes_text(bytes: int) -> String:
+	if bytes < 1024:
+		return "%d B" % bytes
+	if bytes < 1024 * 1024:
+		return "%.1f KB" % (float(bytes) / 1024.0)
+	return "%.1f MB" % (float(bytes) / (1024.0 * 1024.0))

@@ -9,6 +9,7 @@ var _windows: Array = []
 var _active = null
 var _z := 20
 var _cascade := 0
+var _next_pid := 2000
 
 var _drag = null
 var _drag_offset := Vector2.ZERO
@@ -37,6 +38,8 @@ func open(app_id: String, args: Dictionary = {}):
 		return null
 	var win := VantaWindow.new()
 	win.layer = self
+	win.pid = _next_pid
+	_next_pid += 1
 	win.focus_requested.connect(bring_to_front)
 	win.minimize_requested.connect(_on_minimize)
 	win.closed.connect(_on_close)
@@ -74,6 +77,8 @@ func _make_content(app_id: String, args: Dictionary):
 			return load("res://src/apps/settings.gd").new()
 		"terminal":
 			return load("res://src/apps/terminal.gd").new()
+		"taskmgr":
+			return load("res://src/apps/task_manager.gd").new()
 		"viewer":
 			var v = load("res://src/apps/text_viewer.gd").new()
 			v.file_path = String(args.get("path", ""))
@@ -99,6 +104,9 @@ func restore(win) -> void:
 
 func minimize(win) -> void:
 	_on_minimize(win)
+
+func close(win) -> void:
+	_on_close(win)
 
 func toggle_from_taskbar(win) -> void:
 	if win == null or not is_instance_valid(win):

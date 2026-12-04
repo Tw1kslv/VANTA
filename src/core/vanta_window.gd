@@ -11,6 +11,7 @@ var layer = null
 var app_id := ""
 var app_name := "Window"
 var maximized := false
+var pid := 0
 var content: Control = null
 
 var _frame: Panel
