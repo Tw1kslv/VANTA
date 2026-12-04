@@ -112,6 +112,8 @@ func _toolbar() -> Control:
 func _pick_source(source: String) -> void:
 	_source = source
 	_selected = 0
+	if source != "All":
+		OSState.collect_evidence("t6", 1, "log", "Log source filtered: " + source, "Events narrowed to the " + source + " source.", "Log Analyzer")
 	_build()
 
 func _apply_from(field: LineEdit) -> void:
@@ -120,6 +122,8 @@ func _apply_from(field: LineEdit) -> void:
 func _apply_search(text: String) -> void:
 	_search = text.strip_edges()
 	_selected = 0
+	if _search != "":
+		OSState.collect_evidence("t6", 1, "log", "Log filter applied", "Events filtered for \"" + _search + "\".", "Log Analyzer")
 	_build()
 
 func _table_card(events: Array) -> Control:

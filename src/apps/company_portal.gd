@@ -9,7 +9,7 @@ const DIM := Color("#8494b0")
 var _content: VBoxContainer
 
 func _ready() -> void:
-	OSState._build_company()
+	OSState._build_mission()
 	var bg := ColorRect.new()
 	bg.color = BG
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -134,16 +134,21 @@ func _assignment_card(parent: Container) -> void:
 	v.add_child(track)
 	var bar := ColorRect.new()
 	bar.color = Ui.OK
-	bar.anchor_right = OSState.task_progress()
+	bar.anchor_right = OSState.mission_progress()
 	bar.anchor_bottom = 1.0
 	track.add_child(bar)
-	var counts := OSState.task_counts()
-	v.add_child(Ui.label("%d%% complete · %d of %d tasks done" % [int(OSState.task_progress() * 100.0), int(counts.get("Completed", 0)), OSState.tasks.size()], 10, DIM))
+	var counts := OSState.mission_counts()
+	v.add_child(Ui.label("%d%% of objectives complete · %d of %d backed by evidence" % [int(OSState.mission_progress() * 100.0), int(counts["done"]), int(counts["total"])], 10, DIM))
+	var evidence := HBoxContainer.new()
+	evidence.add_theme_constant_override("separation", 6)
+	v.add_child(evidence)
+	evidence.add_child(Ui.pill(str(int(counts["evidence"])) + " evidence items", DIM))
+	evidence.add_child(Ui.pill("%d of %d findings reviewed" % [OSState.reviewed_count(), OSState.vulnerabilities.size()], DIM))
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
 	v.add_child(actions)
 	actions.add_child(_button("Open task board", _open.bind("taskboard")))
-	actions.add_child(_button("Open mail", _open.bind("mail")))
+	actions.add_child(_button("Open report", _open.bind("report")))
 
 func _button(text: String, callback: Callable) -> Button:
 	var b := Button.new()

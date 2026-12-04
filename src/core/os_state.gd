@@ -3,6 +3,7 @@ extends Node
 signal files_changed(path: String)
 signal chat_changed(channel: String)
 signal toast(message: String)
+signal evidence_changed
 
 var user_name := "Alex Johnson"
 var user_role := "Security Analyst · Tier 1"
@@ -457,6 +458,7 @@ func _build_apps() -> void:
 		{"id": "vulnscan", "name": "Vulnerability Scanner", "icon": "bug", "tint": Color("#ff9f6e"), "size": Vector2i(1180, 720)},
 		{"id": "logs", "name": "Log Analyzer", "icon": "notes", "tint": Color("#c3cee6"), "size": Vector2i(1180, 720)},
 		{"id": "hashes", "name": "Hash Calculator", "icon": "hash", "tint": Color("#b197fc"), "size": Vector2i(920, 640)},
+		{"id": "report", "name": "Assessment Report", "icon": "notes", "tint": Color("#5cd79a"), "size": Vector2i(1180, 720)},
 		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#5ec8ff"), "size": Vector2i(1260, 780)},
 		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#a7b4d2"), "size": Vector2i(940, 640)},
 	]
@@ -812,6 +814,17 @@ var performance: Dictionary = {}
 
 var _company_ready := false
 
+var evidence: Array = []
+var mission: Dictionary = {}
+var objectives: Dictionary = {}
+var reviewed_vulns: Dictionary = {}
+
+const REPORT_EVIDENCE_TARGET := 10
+
+var _mission_ready := false
+var _evidence_seq := 0
+var _report_submitted := false
+
 func _build_company() -> void:
 	if _company_ready:
 		return
@@ -843,8 +856,8 @@ func _build_company() -> void:
 		{"id": "t2", "title": "Gather publicly available information", "status": "Completed", "priority": "Medium", "due": "Dec 8", "detail": "Collect domains, certificates and anything else that is publicly reachable before active testing.", "objectives": ["Enumerate ACME domains", "Record public infrastructure", "Save findings to the client folder"]},
 		{"id": "t3", "title": "Perform network discovery", "status": "In progress", "priority": "High", "due": "Dec 9", "detail": "Map the external address space and record which services answer. Keep the scan rate conservative.", "objectives": ["Scan 10.20.4.0/24", "Record open ports", "Store the scan output as evidence"]},
 		{"id": "t4", "title": "Analyze discovered services", "status": "Pending", "priority": "High", "due": "Dec 9", "detail": "Fingerprint the services found during discovery and flag anything that looks out of date or exposed.", "objectives": ["Identify versions", "Flag exposed admin interfaces", "Note default certificates"]},
-		{"id": "t5", "title": "Investigate vulnerabilities", "status": "Pending", "priority": "Critical", "due": "Dec 10", "detail": "Validate suspected weaknesses in the lab before writing them up. Never test outside the agreed scope.", "objectives": ["Review default credentials", "Confirm impact", "Capture request/response evidence"]},
-		{"id": "t6", "title": "Collect evidence", "status": "Pending", "priority": "Medium", "due": "Dec 10", "detail": "Every finding needs reproducible evidence stored with the engagement.", "objectives": ["Save screenshots", "Store command output", "Reference evidence ids in the report"]},
+		{"id": "t5", "title": "Investigate vulnerabilities", "status": "Pending", "priority": "Critical", "due": "Dec 10", "detail": "Validate suspected weaknesses in the lab before writing them up. Never test outside the agreed scope.", "objectives": ["Review default credentials", "Confirm impact", "Capture the filtered packet stream"]},
+		{"id": "t6", "title": "Collect evidence", "status": "Pending", "priority": "Medium", "due": "Dec 10", "detail": "Every finding needs reproducible evidence stored with the engagement.", "objectives": ["Hash a collected artifact", "Filter the captured logs", "Export the evidence summary"]},
 		{"id": "t7", "title": "Submit final report", "status": "Pending", "priority": "High", "due": "Dec 11", "detail": "Write the assessment report with an executive summary, findings and remediation guidance, then submit it to the lead.", "objectives": ["Write executive summary", "Document each finding", "Submit to Priya Nair"]},
 	]
 	mail = [
@@ -879,6 +892,263 @@ func _build_company() -> void:
 
 func _ready_company() -> void:
 	_build_company()
+
+func _build_mission() -> void:
+	if _mission_ready:
+		return
+	_mission_ready = true
+	_build_company()
+	mission = {
+		"id": String(project["id"]),
+		"client": String(project["client"]),
+		"title": String(project["title"]),
+		"lead": String(project["lead"]),
+		"deadline": String(project["deadline"]),
+		"brief": "Deliver the ACME external assessment end to end. Every objective is backed by evidence collected with the workstation tools, then assembled into the final report.",
+	}
+	objectives = {}
+	for t in tasks:
+		var tid := String(t["id"])
+		var list: Array = t["objectives"]
+		for i in range(list.size()):
+			objectives["%s:%d" % [tid, i]] = {
+				"task": tid,
+				"index": i,
+				"text": String(list[i]),
+				"done": false,
+				"when": "",
+				"source": "",
+			}
+	_seed_mission()
+
+func _seed_mission() -> void:
+	_record("t1", 0, "file", "scope_of_work.txt", "Signed scope and testing window read from the client folder.", "File Explorer", "Dec 8 09:31")
+	_record("t1", 1, "log", "Testing window", "Window 2026-12-08 09:00 to 2026-12-11 18:00 noted before active testing.", "Assessment notes", "Dec 8 09:34")
+	_record("t1", 2, "notes", "Out-of-scope systems", "Third-party hosting, denial of service and social engineering confirmed out of scope.", "Assessment notes", "Dec 8 09:36")
+	_record("t2", 0, "notes", "ACME domains", "acme.example, acme-app-01, acme-cert-01 and acme-db-01 enumerated.", "OSINT", "Dec 8 10:12")
+	_record("t2", 1, "log", "Public infrastructure", "External address ranges recorded from public records.", "OSINT", "Dec 8 10:40")
+	_record("t2", 2, "file", "observations.md", "First findings written to /Documents/Clients/ACME/observations.md.", "File Explorer", "Dec 8 11:02")
+	_record("t3", 0, "file", "network_scan.txt", "Subnet 10.20.4.0/24 discovered in the previous pass.", "Client folder", "Dec 9 14:22")
+	_record("t3", 1, "log", "Open services", "Open ports recorded for the ACME delivery hosts.", "Client folder", "Dec 9 14:24")
+
+func task_by_id(id: String) -> Dictionary:
+	_build_company()
+	for t in tasks:
+		if String(t["id"]) == id:
+			return t
+	return {}
+
+func _objective_order(a: Dictionary, b: Dictionary) -> bool:
+	return int(a["index"]) < int(b["index"])
+
+func objectives_for(task_id: String) -> Array:
+	_build_mission()
+	var out: Array = []
+	for key in objectives.keys():
+		var o: Dictionary = objectives[key]
+		if String(o["task"]) == task_id:
+			out.append(o)
+	out.sort_custom(_objective_order)
+	return out
+
+func objective_done(task_id: String, index: int) -> bool:
+	_build_mission()
+	var key := "%s:%d" % [task_id, index]
+	if not objectives.has(key):
+		return false
+	return bool(objectives[key]["done"])
+
+func objective_progress(task_id: String) -> Dictionary:
+	_build_mission()
+	var total := 0
+	var done := 0
+	for o in objectives_for(task_id):
+		total += 1
+		if bool(o["done"]):
+			done += 1
+	return {"done": done, "total": total}
+
+func missing_objectives(task_id: String) -> int:
+	var p := objective_progress(task_id)
+	return int(p["total"]) - int(p["done"])
+
+func can_complete(task_id: String) -> bool:
+	var p := objective_progress(task_id)
+	return int(p["total"]) > 0 and int(p["done"]) == int(p["total"])
+
+func mission_counts() -> Dictionary:
+	_build_mission()
+	var total := objectives.size()
+	var done := 0
+	for key in objectives.keys():
+		if bool(objectives[key]["done"]):
+			done += 1
+	return {"total": total, "done": done, "evidence": evidence.size()}
+
+func mission_progress() -> float:
+	var counts := mission_counts()
+	if int(counts["total"]) == 0:
+		return 0.0
+	return float(int(counts["done"])) / float(int(counts["total"]))
+
+func mission_complete() -> bool:
+	_build_mission()
+	for t in tasks:
+		if String(t["status"]) != "Completed":
+			return false
+	return true
+
+func evidence_for(task_id: String) -> Array:
+	_build_mission()
+	var out: Array = []
+	for e in evidence:
+		if String(e["task"]) == task_id:
+			out.append(e)
+	return out
+
+func evidence_counts() -> Dictionary:
+	_build_mission()
+	var out := {"total": 0, "file": 0, "log": 0, "hash": 0, "finding": 0, "packet": 0, "notes": 0, "report": 0}
+	for e in evidence:
+		out["total"] = int(out["total"]) + 1
+		var kind := String(e["kind"])
+		if out.has(kind):
+			out[kind] = int(out[kind]) + 1
+	return out
+
+func review_vuln(id: String) -> void:
+	_build_mission()
+	if reviewed_vulns.has(id):
+		return
+	reviewed_vulns[id] = true
+	evidence_changed.emit()
+
+func reviewed_count() -> int:
+	_build_mission()
+	return reviewed_vulns.size()
+
+func _record(task_id: String, index: int, kind: String, title: String, detail: String, source: String, when: String) -> Dictionary:
+	_evidence_seq += 1
+	var key := kind + "|" + title + "|" + detail
+	var duplicate := false
+	for e in evidence:
+		if String(e["key"]) == key:
+			duplicate = true
+			break
+	var added := false
+	if not duplicate:
+		evidence.append({"id": "EV-%03d" % _evidence_seq, "key": key, "task": task_id, "index": index, "kind": kind, "title": title, "detail": detail, "source": source, "when": when})
+		added = true
+	var objective := false
+	if index >= 0:
+		var okey := "%s:%d" % [task_id, index]
+		if objectives.has(okey):
+			var o: Dictionary = objectives[okey]
+			if not bool(o["done"]):
+				o["done"] = true
+				o["when"] = when
+				o["source"] = source
+				objective = true
+			_sync_task(task_id)
+	return {"added": added, "objective": objective, "duplicate": duplicate}
+
+func _sync_task(task_id: String) -> void:
+	var p := objective_progress(task_id)
+	if int(p["total"]) == 0:
+		return
+	var t := task_by_id(task_id)
+	if t.is_empty():
+		return
+	if int(p["done"]) == int(p["total"]):
+		t["status"] = "Completed"
+	elif int(p["done"]) > 0 and String(t["status"]) == "Pending":
+		t["status"] = "In progress"
+
+func collect_evidence(task_id: String, index: int, kind: String, title: String, detail: String, source: String) -> Dictionary:
+	_build_mission()
+	var out := _record(task_id, index, kind, title, detail, source, "just now")
+	if bool(out["added"]):
+		var counts := mission_counts()
+		notify("Evidence logged · " + title + " · " + str(int(counts["evidence"])) + " collected")
+		evidence_changed.emit()
+	return out
+
+func report_requirements() -> Dictionary:
+	_build_mission()
+	return {
+		"evidence": evidence.size(),
+		"evidence_needed": REPORT_EVIDENCE_TARGET,
+		"reviewed": reviewed_vulns.size(),
+		"findings": vulnerabilities.size(),
+		"summary": objective_done("t7", 0),
+		"findings_done": objective_done("t7", 1),
+		"submitted": _report_submitted,
+	}
+
+func report_export() -> bool:
+	_build_mission()
+	if evidence.size() < 6:
+		notify("Collect at least 6 pieces of evidence before exporting the appendix (" + str(evidence.size()) + " so far).")
+		return false
+	if objective_done("t6", 2):
+		notify("The evidence appendix has already been exported.")
+		return true
+	var counts := evidence_counts()
+	var kinds := 0
+	for key in counts.keys():
+		if key != "total" and int(counts[key]) > 0:
+			kinds += 1
+	_record("t6", 2, "report", "Evidence appendix", "Exported " + str(evidence.size()) + " items across " + str(kinds) + " categories.", "Report", "just now")
+	notify("Evidence appendix exported.")
+	evidence_changed.emit()
+	return true
+
+func report_write_summary() -> bool:
+	_build_mission()
+	if evidence.size() < REPORT_EVIDENCE_TARGET:
+		notify("The executive summary needs at least " + str(REPORT_EVIDENCE_TARGET) + " pieces of evidence (" + str(evidence.size()) + " so far).")
+		return false
+	if objective_done("t7", 0):
+		notify("The executive summary is already written.")
+		return true
+	_record("t7", 0, "report", "Executive summary", "Scope, approach and headline findings written for " + String(mission["client"]) + ".", "Report", "just now")
+	notify("Executive summary written.")
+	evidence_changed.emit()
+	return true
+
+func report_document_findings() -> bool:
+	_build_mission()
+	if reviewed_vulns.size() < vulnerabilities.size():
+		notify("Review every finding in VulnScope first (" + str(reviewed_vulns.size()) + " of " + str(vulnerabilities.size()) + ").")
+		return false
+	if objective_done("t7", 1):
+		notify("The findings are already documented.")
+		return true
+	_record("t7", 1, "report", "Finding write-up", "Documented " + str(vulnerabilities.size()) + " findings with impact and remediation.", "Report", "just now")
+	notify("Findings documented.")
+	evidence_changed.emit()
+	return true
+
+func report_submit() -> bool:
+	_build_mission()
+	if _report_submitted:
+		notify("The report was already submitted.")
+		return true
+	if not objective_done("t7", 0) or not objective_done("t7", 1):
+		notify("Write the executive summary and document the findings first.")
+		return false
+	for t in tasks:
+		if String(t["id"]) != "t7" and String(t["status"]) != "Completed":
+			notify("Still open: " + String(t["title"]) + ".")
+			return false
+	_record("t7", 2, "report", "Final report submitted", "Delivered the ACME assessment report to " + String(mission["lead"]) + ".", "Report", "just now")
+	_report_submitted = true
+	mail.append({"id": "m7", "from": String(mission["lead"]), "address": "priya.nair@vanta.security", "subject": "ACME assessment delivered — thank you", "when": "now", "unread": true, "body": "Alex,\n\nThe ACME report landed and the client lead has it. Clean write-up, and the evidence trail is exactly what we needed.\n\nTake the rest of the day, then I will line up the next engagement.\n\nPriya", "attachments": []})
+	announcements.insert(0, {"title": "ACME assessment delivered", "author": String(mission["lead"]), "when": "just now", "body": "The ACME external network assessment has been submitted with " + str(evidence.size()) + " pieces of evidence. Nice work."})
+	performance["completed"] = int(performance["completed"]) + 1
+	notify("Report submitted to " + String(mission["lead"]) + ". Assignment complete.")
+	evidence_changed.emit()
+	return true
 
 func unread_mail() -> int:
 	_build_company()

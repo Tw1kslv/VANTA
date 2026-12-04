@@ -38,7 +38,7 @@ func _build_background() -> void:
 
 func _build_desktop_icons() -> void:
 	var grid := GridContainer.new()
-	grid.columns = 1
+	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 0)
 	grid.add_theme_constant_override("v_separation", 6)
 	add_child(grid)
@@ -52,6 +52,7 @@ func _build_desktop_icons() -> void:
 		["Network Scanner", "wifi", Color("#5ec8ff"), "netscan"],
 		["Vulnerability Scanner", "bug", Color("#ff9f6e"), "vulnscan"],
 		["Settings", "gear", Color("#a7b4d2"), "settings"],
+		["Report", "notes", Color("#5cd79a"), "report"],
 	]
 	for d in defs:
 		var ic := DesktopIcon.new()
@@ -357,7 +358,7 @@ func launch(app_id: String) -> void:
 			windows.open("explorer", {"path": "/"})
 		"bin":
 			windows.open("explorer", {"path": "/Recycle Bin"})
-		"explorer", "soc", "settings", "terminal", "taskmgr", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes":
+		"explorer", "soc", "settings", "terminal", "taskmgr", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes", "report":
 			windows.open(app_id)
 		_:
 			var name := app_id.capitalize()

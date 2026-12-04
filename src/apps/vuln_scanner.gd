@@ -91,6 +91,8 @@ func _scan() -> void:
 	_last_scan = "just now"
 	var counts := OSState.vuln_counts()
 	OSState.notify("Scan complete · %d findings across the ACME hosts (%d critical)" % [int(counts["total"]), int(counts["critical"])])
+	OSState.collect_evidence("t4", 0, "finding", "Service versions fingerprinted", "%d findings checked for version disclosure on the ACME hosts." % int(counts["total"]), "Vulnerability Scanner")
+	OSState.collect_evidence("t5", 1, "finding", "Impact confirmed across the findings", "Reviewed the validated findings and their exposure.", "Vulnerability Scanner")
 	_build()
 
 func _list_card() -> Control:
@@ -140,6 +142,11 @@ func _finding_row(index: int) -> Button:
 
 func _pick(index: int) -> void:
 	_selected = index
+	if index >= 0 and index < OSState.vulnerabilities.size():
+		var finding: Dictionary = OSState.vulnerabilities[index]
+		OSState.review_vuln(String(finding["id"]))
+		if String(finding["id"]) == "VANTA-001":
+			OSState.collect_evidence("t5", 0, "finding", "Default credentials on " + String(finding["host"]), "admin:changeme accepted by the Tomcat manager.", "Vulnerability Scanner")
 	_build()
 
 func _detail_card() -> Control:

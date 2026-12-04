@@ -149,6 +149,7 @@ func _update(source: String, label: String) -> void:
 	md5.text = _hash(source, HashingContext.HASH_MD5)
 	sha1.text = _hash(source, HashingContext.HASH_SHA1)
 	sha256.text = _hash(source, HashingContext.HASH_SHA256)
+	OSState.collect_evidence("t6", 0, "hash", "Artifact hashed: " + label, "MD5, SHA-1 and SHA-256 computed for " + label + ".", "Hash Calculator")
 	OSState.notify("Computed MD5, SHA-1 and SHA-256 for " + label + ".")
 
 func _hash(source: String, algo: HashingContext.HashType) -> String:

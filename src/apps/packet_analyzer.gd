@@ -96,6 +96,8 @@ func _reset_filter() -> void:
 
 func _apply_filter(text: String) -> void:
 	_filter = text.strip_edges()
+	if _filter != "":
+		OSState.collect_evidence("t5", 2, "packet", "Filtered capture: " + _filter, "Packet stream narrowed to \"" + _filter + "\".", "Packet Analyzer")
 	_build()
 
 func _table_card(packets: Array) -> Control:

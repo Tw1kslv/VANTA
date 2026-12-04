@@ -165,6 +165,7 @@ func _scan() -> void:
 		services += OSState.open_ports(String(host["ip"])).size()
 	_last_scan = "just now"
 	OSState.notify("Scan complete · %d hosts and %d open services on %s" % [hosts.size(), services, _subnet])
+	OSState.collect_evidence("t3", 2, "log", "Scope scan of " + _subnet, "%d hosts and %d open services recorded" % [hosts.size(), services], "Network Scanner")
 	_build()
 
 func _host_card() -> Control:
@@ -210,6 +211,10 @@ func _host_row(host: Dictionary) -> Button:
 
 func _pick_host(ip: String) -> void:
 	_selected_ip = ip
+	if ip == "10.20.4.31":
+		OSState.collect_evidence("t4", 1, "finding", "Admin console on 10.20.4.31:8080", "Tomcat manager reachable from the assessment desk.", "Network Scanner")
+	elif ip == "10.20.4.44":
+		OSState.collect_evidence("t4", 2, "finding", "Default certificate on 10.20.4.44", "TLS handshake offers the snakeoil default certificate.", "Network Scanner")
 	_build()
 
 func _detail_card() -> Control:

@@ -13,7 +13,8 @@ var _progress_label: Label
 var _progress_bar: ColorRect
 
 func _ready() -> void:
-	OSState._build_company()
+	OSState._build_mission()
+	OSState.evidence_changed.connect(_on_evidence_changed)
 	var bg := ColorRect.new()
 	bg.color = BG
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -145,10 +146,11 @@ func _project_card() -> Control:
 
 func _refresh() -> void:
 	var counts := OSState.task_counts()
+	var mission := OSState.mission_counts()
 	if _progress_label != null:
-		_progress_label.text = "%d%% complete · %d pending · %d in progress · %d done" % [int(OSState.task_progress() * 100.0), int(counts.get("Pending", 0)), int(counts.get("In progress", 0)), int(counts.get("Completed", 0))]
+		_progress_label.text = "%d%% of objectives complete · %d of %d backed by evidence · %d evidence items" % [int(OSState.mission_progress() * 100.0), int(mission["done"]), int(mission["total"]), int(mission["evidence"])]
 	if _progress_bar != null:
-		_progress_bar.anchor_right = OSState.task_progress()
+		_progress_bar.anchor_right = OSState.mission_progress()
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
@@ -222,29 +224,58 @@ func _refresh_detail() -> void:
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail.add_child(detail)
+	var progress := OSState.objective_progress(_selected)
 	_detail.add_child(Ui.gap(2))
-	_detail.add_child(Ui.label("OBJECTIVES", 9, DIM))
-	var objectives: Array = task["objectives"]
-	for o in objectives:
+	_detail.add_child(Ui.label("OBJECTIVES · %d OF %d" % [int(progress["done"]), int(progress["total"])], 9, DIM))
+	for o in OSState.objectives_for(_selected):
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 7)
 		_detail.add_child(row)
-		row.add_child(UiIcon.new("chev_right" if String(task["status"]) != "Completed" else "dot", 10, _status_color(String(task["status"]))))
-		var l := Ui.label(String(o), 11, Ui.TEXT_DIM)
+		var finished := bool(o["done"])
+		var icon := UiIcon.new("dot" if finished else "chev_right", 10, Ui.OK if finished else DIM)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(icon)
+		var l := Ui.label(String(o["text"]), 11, Ui.TEXT if finished else Ui.TEXT_DIM)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
+		if finished and String(o["source"]) != "":
+			var tag := Ui.label(String(o["source"]) + " · " + String(o["when"]), 9, DIM)
+			tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(tag)
+	_detail.add_child(Ui.gap(2))
+	var collected := OSState.evidence_for(_selected)
+	_detail.add_child(Ui.label("EVIDENCE · %d COLLECTED" % collected.size(), 9, DIM))
+	if collected.is_empty():
+		_detail.add_child(Ui.label("No evidence yet. Use the tools that produce it.", 10, DIM))
+	for e in collected:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 7)
+		_detail.add_child(row)
+		var icon := UiIcon.new(_evidence_icon(String(e["kind"])), 12, Ui.ACCENT)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(icon)
+		var l := Ui.label(String(e["title"]), 10, Ui.TEXT)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var when := Ui.label(String(e["when"]), 9, DIM)
+		when.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(when)
 	_detail.add_child(Ui.gap(4))
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
 	_detail.add_child(actions)
-	if String(task["status"]) == "Pending":
-		actions.add_child(_action("Start work", "In progress"))
-	if String(task["status"]) != "Completed":
-		actions.add_child(_action("Mark complete", "Completed"))
+	if String(task["id"]) == "t7":
+		actions.add_child(_plain("Open report", _open_report))
 	else:
-		actions.add_child(_action("Reopen", "Pending"))
-	_detail.add_child(Ui.dim("Progress is shared with the company portal.", 10))
+		if String(task["status"]) == "Pending":
+			actions.add_child(_action("Start work", "In progress"))
+		if String(task["status"]) != "Completed":
+			actions.add_child(_action("Mark complete", "Completed"))
+		else:
+			actions.add_child(_action("Reopen", "Pending"))
+	_detail.add_child(Ui.dim("Status follows the evidence collected with the tools.", 10))
 
 func _action(text: String, status: String) -> Button:
 	var b := Button.new()
@@ -260,7 +291,47 @@ func _action(text: String, status: String) -> Button:
 	b.pressed.connect(_set_status.bind(status))
 	return b
 
+func _on_evidence_changed() -> void:
+	_refresh.call_deferred()
+
+func _evidence_icon(kind: String) -> String:
+	match kind:
+		"file":
+			return "file"
+		"hash":
+			return "hash"
+		"finding":
+			return "bug"
+		"packet":
+			return "activity"
+	return "notes"
+
+func _plain(text: String, callback: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 30)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 11)
+	b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.OK.r, Ui.OK.g, Ui.OK.b, 0.18), 6, Color(Ui.OK.r, Ui.OK.g, Ui.OK.b, 0.38)))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(Ui.OK.r, Ui.OK.g, Ui.OK.b, 0.3), 6))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(Ui.OK.r, Ui.OK.g, Ui.OK.b, 0.42), 6))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(callback)
+	return b
+
+func _open_report() -> void:
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer != null:
+		layer.open("report")
+
 func _set_status(status: String) -> void:
+	if status == "Completed":
+		var missing := OSState.missing_objectives(_selected)
+		if missing > 0:
+			OSState.notify("Still needs " + str(missing) + " more objective" + ("" if missing == 1 else "s") + " — collect the evidence in the tools first.")
+			_refresh()
+			return
 	for t in OSState.tasks:
 		if String(t["id"]) == _selected:
 			t["status"] = status
