@@ -79,6 +79,14 @@ func _make_content(app_id: String, args: Dictionary):
 			return load("res://src/apps/terminal.gd").new()
 		"taskmgr":
 			return load("res://src/apps/task_manager.gd").new()
+		"mail":
+			return load("res://src/apps/mail.gd").new()
+		"portal":
+			return load("res://src/apps/company_portal.gd").new()
+		"taskboard":
+			return load("res://src/apps/task_board.gd").new()
+		"chat":
+			return load("res://src/apps/team_chat.gd").new()
 		"viewer":
 			var v = load("res://src/apps/text_viewer.gd").new()
 			v.file_path = String(args.get("path", ""))

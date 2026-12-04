@@ -178,7 +178,7 @@ func _build_start_menu() -> void:
 	start_menu.anchor_bottom = 1.0
 	start_menu.offset_left = -330
 	start_menu.offset_right = 330
-	start_menu.offset_top = -(TASKBAR_H + 610.0)
+	start_menu.offset_top = -(TASKBAR_H + 660.0)
 	start_menu.offset_bottom = -(TASKBAR_H + 10.0)
 	start_menu.visible = false
 	var margin := MarginContainer.new()
@@ -355,7 +355,7 @@ func launch(app_id: String) -> void:
 			windows.open("explorer", {"path": "/"})
 		"bin":
 			windows.open("explorer", {"path": "/Recycle Bin"})
-		"explorer", "soc", "settings", "terminal", "taskmgr":
+		"explorer", "soc", "settings", "terminal", "taskmgr", "mail", "portal", "taskboard", "chat":
 			windows.open(app_id)
 		_:
 			var name := app_id.capitalize()

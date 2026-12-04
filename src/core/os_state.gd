@@ -1,6 +1,7 @@
 extends Node
 
 signal files_changed(path: String)
+signal chat_changed(channel: String)
 signal toast(message: String)
 
 var user_name := "Alex Johnson"
@@ -63,12 +64,15 @@ func _build_apps() -> void:
 		{"id": "explorer", "name": "File Explorer", "icon": "folder", "tint": Color("#ffc65c"), "size": Vector2i(1040, 660)},
 		{"id": "terminal", "name": "Terminal", "icon": "terminal", "tint": Color("#c3cee6"), "size": Vector2i(920, 560)},
 		{"id": "taskmgr", "name": "Task Manager", "icon": "monitor", "tint": Color("#7fd4a8"), "size": Vector2i(960, 640)},
+		{"id": "mail", "name": "Mail", "icon": "mail", "tint": Color("#8ab4ff"), "size": Vector2i(1020, 640)},
+		{"id": "portal", "name": "Company Portal", "icon": "shield", "tint": Color("#b197fc"), "size": Vector2i(1140, 700)},
+		{"id": "taskboard", "name": "Task Board", "icon": "notes", "tint": Color("#5ec8ff"), "size": Vector2i(1100, 680)},
+		{"id": "chat", "name": "Team Chat", "icon": "notes", "tint": Color("#ff9ad5"), "size": Vector2i(1000, 640)},
 		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#5ec8ff"), "size": Vector2i(1260, 780)},
 		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#a7b4d2"), "size": Vector2i(940, 640)},
 	]
 	placeholder_apps = [
 		{"id": "notes", "name": "Notes", "icon": "notes", "tint": Color("#ffd98a")},
-		{"id": "mail", "name": "Mail", "icon": "mail", "tint": Color("#8ab4ff")},
 		{"id": "browser", "name": "Browser", "icon": "browser", "tint": Color("#5ec8ff")},
 		{"id": "calc", "name": "Calculator", "icon": "calc", "tint": Color("#9fb2d6")},
 		{"id": "photos", "name": "Photos", "icon": "image", "tint": Color("#ff9ad5")},
@@ -408,6 +412,121 @@ func disk_usage_bytes(path: String = "/") -> int:
 	for child in node["children"].values():
 		total += disk_usage_bytes(String(child["path"]))
 	return total
+
+var employees: Array = []
+var announcements: Array = []
+var mail: Array = []
+var tasks: Array = []
+var chat_channels: Dictionary = {}
+var project: Dictionary = {}
+var performance: Dictionary = {}
+
+var _company_ready := false
+
+func _build_company() -> void:
+	if _company_ready:
+		return
+	_company_ready = true
+	employees = [
+		{"name": "Priya Nair", "role": "Engagement Lead", "team": "Offensive Security", "email": "priya.nair@vanta.security", "status": "Online"},
+		{"name": "Marcus Bell", "role": "Senior Penetration Tester", "team": "Offensive Security", "email": "marcus.bell@vanta.security", "status": "In a meeting"},
+		{"name": "Dana Okafor", "role": "SOC Analyst", "team": "Security Operations", "email": "dana.okafor@vanta.security", "status": "Online"},
+		{"name": "Yuki Tanaka", "role": "Threat Intelligence Analyst", "team": "Threat Intel", "email": "yuki.tanaka@vanta.security", "status": "Away"},
+		{"name": "Owen Grant", "role": "Red Team Operator", "team": "Red Team", "email": "owen.grant@vanta.security", "status": "Offline"},
+		{"name": "Lena Fischer", "role": "GRC Consultant", "team": "Governance", "email": "lena.fischer@vanta.security", "status": "Online"},
+	]
+	announcements = [
+		{"title": "Q4 assessment backlog published", "author": "Priya Nair", "when": "Today 09:12", "body": "The Q4 client backlog is now visible in the portal. Confirm your assignments by Friday so resourcing can finalise the schedule."},
+		{"title": "New EDR agent rollout complete", "author": "IT Operations", "when": "Yesterday 17:40", "body": "All analyst workstations now run VANTA Endpoint Sensor 4.2. Report false positives through the SOC channel rather than disabling the agent."},
+		{"title": "Reminder: evidence handling policy", "author": "Compliance", "when": "Monday 11:05", "body": "Screenshots and logs collected during an engagement belong in the client folder under /Documents/Clients. Do not store client data on removable media."},
+	]
+	project = {
+		"id": "VANTA-2026-0417",
+		"client": "ACME Corporation",
+		"title": "External Network Security Assessment",
+		"difficulty": "Intermediate",
+		"deadline": "2026-12-11 18:00",
+		"scope": "Public-facing web applications and the external address ranges listed in appendix_a.txt.",
+		"lead": "Priya Nair",
+	}
+	tasks = [
+		{"id": "t1", "title": "Review target scope", "status": "Completed", "priority": "High", "due": "Dec 8", "detail": "Confirm what is authorised before touching anything. The signed scope of work is in the client folder.", "objectives": ["Read scope_of_work.txt", "Note the authorised testing window", "Confirm out-of-scope systems"]},
+		{"id": "t2", "title": "Gather publicly available information", "status": "Completed", "priority": "Medium", "due": "Dec 8", "detail": "Collect domains, certificates and anything else that is publicly reachable before active testing.", "objectives": ["Enumerate ACME domains", "Record public infrastructure", "Save findings to the client folder"]},
+		{"id": "t3", "title": "Perform network discovery", "status": "In progress", "priority": "High", "due": "Dec 9", "detail": "Map the external address space and record which services answer. Keep the scan rate conservative.", "objectives": ["Scan 10.20.4.0/24", "Record open ports", "Store the scan output as evidence"]},
+		{"id": "t4", "title": "Analyze discovered services", "status": "Pending", "priority": "High", "due": "Dec 9", "detail": "Fingerprint the services found during discovery and flag anything that looks out of date or exposed.", "objectives": ["Identify versions", "Flag exposed admin interfaces", "Note default certificates"]},
+		{"id": "t5", "title": "Investigate vulnerabilities", "status": "Pending", "priority": "Critical", "due": "Dec 10", "detail": "Validate suspected weaknesses in the lab before writing them up. Never test outside the agreed scope.", "objectives": ["Review default credentials", "Confirm impact", "Capture request/response evidence"]},
+		{"id": "t6", "title": "Collect evidence", "status": "Pending", "priority": "Medium", "due": "Dec 10", "detail": "Every finding needs reproducible evidence stored with the engagement.", "objectives": ["Save screenshots", "Store command output", "Reference evidence ids in the report"]},
+		{"id": "t7", "title": "Submit final report", "status": "Pending", "priority": "High", "due": "Dec 11", "detail": "Write the assessment report with an executive summary, findings and remediation guidance, then submit it to the lead.", "objectives": ["Write executive summary", "Document each finding", "Submit to Priya Nair"]},
+	]
+	mail = [
+		{"id": "m1", "from": "Priya Nair", "address": "priya.nair@vanta.security", "subject": "ACME kickoff — scope and contacts", "when": "09:24", "unread": true, "body": "Hi Alex,\n\nThe ACME assessment is now assigned to you. The signed scope is attached and the client lead is copied.\n\nPlease confirm the testing window before you start any active scanning, and remember that 10.20.4.31 was flagged in the previous engagement — check it first, but only if it falls inside the agreed ranges.\n\nPriya", "attachments": [{"name": "scope_of_work.txt", "path": "/Documents/Clients/ACME/scope_of_work.txt"}]},
+		{"id": "m2", "from": "Marcus Bell", "address": "marcus.bell@vanta.security", "subject": "Re: 10.20.4.31 admin panel", "when": "08:51", "unread": true, "body": "Saw your note about the Tomcat manager page. Last time we looked it still accepted the default password, which is exactly the kind of thing the client wants confirmed.\n\nDo not change anything, just document what you see and pull the request/response pair.\n\nMarcus", "attachments": []},
+		{"id": "m3", "from": "Dana Okafor", "address": "dana.okafor@vanta.security", "subject": "Alert triage handover — night shift", "when": "07:05", "unread": false, "body": "Handing over four open alerts. Two are brute force attempts from 203.0.113.45 and one is a malware detection on WKS-ANALYST-07.\n\nThe fourth looks like a phishing URL in a finance mailbox. I have not clicked it and neither should you — analyse it in the sandbox instead.\n\nDana", "attachments": [{"name": "suspicious_activity.log", "path": "/Downloads/suspicious_activity.log"}]},
+		{"id": "m4", "from": "IT Operations", "address": "it@vanta.security", "subject": "Your password expires in 7 days", "when": "Yesterday", "unread": false, "body": "Your VANTA account password expires in 7 days. Update it from the account settings page to avoid losing access to client engagements.", "attachments": []},
+		{"id": "m5", "from": "Accounts Receivable", "address": "billing@acme-invoices.example", "subject": "Invoice #88213 overdue — immediate action required", "when": "Yesterday", "unread": true, "body": "Dear customer,\n\nOur records show invoice #88213 remains unpaid. To avoid service suspension, confirm your payment details at the portal below within 24 hours.\n\nhttp://acme-invoices.example/secure/pay\n\nAccounts Receivable", "attachments": []},
+		{"id": "m6", "from": "Yuki Tanaka", "address": "yuki.tanaka@vanta.security", "subject": "Threat intel: Luminous Mantle IOCs", "when": "Monday", "unread": false, "body": "New indicators for the Luminous Mantle campaign: 185.220.101.45 and the domain update-checker.example. The campaign targets finance teams with invoice-themed lures, so the mail in your inbox is probably a sample of it.\n\nYuki", "attachments": []},
+	]
+	chat_channels = {
+		"acme-assessment": [
+			{"from": "Priya Nair", "when": "09:26", "text": "Alex, the ACME scope is signed and in your inbox. Shout here if anything looks out of scope."},
+			{"from": "Marcus Bell", "when": "09:31", "text": "If you hit the Tomcat manager, grab the response headers too. The client asked about version disclosure."},
+			{"from": "You", "when": "09:33", "text": "Will do. Starting with the discovery output already in the client folder."},
+		],
+		"soc-general": [
+			{"from": "Dana Okafor", "when": "07:12", "text": "Four alerts open from the night shift. Two brute force, one malware, one phishing URL."},
+			{"from": "Yuki Tanaka", "when": "07:40", "text": "The phishing URL matches the Luminous Mantle lure pattern. Do not browse it from an enrolled host."},
+		],
+		"random": [
+			{"from": "Owen Grant", "when": "Monday", "text": "Whoever keeps booking the lab for 6am, I owe you a coffee and an apology for the angry ticket."},
+		],
+	}
+	performance = {
+		"rating": "4.6 / 5.0",
+		"completed": 12,
+		"on_time": 96,
+		"reviews": "Q3 review: exceeds expectations",
+		"streak": "5 assessments delivered without a scope violation",
+	}
+
+func _ready_company() -> void:
+	_build_company()
+
+func unread_mail() -> int:
+	_build_company()
+	var count := 0
+	for m in mail:
+		if bool(m["unread"]):
+			count += 1
+	return count
+
+func task_counts() -> Dictionary:
+	_build_company()
+	var out := {"Pending": 0, "In progress": 0, "Completed": 0}
+	for t in tasks:
+		var status := String(t["status"])
+		out[status] = int(out.get(status, 0)) + 1
+	return out
+
+func task_progress() -> float:
+	_build_company()
+	if tasks.is_empty():
+		return 0.0
+	var done := 0
+	for t in tasks:
+		if String(t["status"]) == "Completed":
+			done += 1
+	return float(done) / float(tasks.size())
+
+func chat_lines(channel: String) -> Array:
+	_build_company()
+	return chat_channels.get(channel, [])
+
+func send_chat(channel: String, text: String, sender: String = "You") -> void:
+	_build_company()
+	var lines: Array = chat_channels.get(channel, [])
+	lines.append({"from": sender, "when": "now", "text": text})
+	chat_channels[channel] = lines
+	chat_changed.emit(channel)
 
 func file_count(path: String = "/") -> int:
 	var node := resolve(path)
