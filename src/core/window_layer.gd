@@ -72,6 +72,8 @@ func _make_content(app_id: String, args: Dictionary):
 			return load("res://src/apps/soc_sentinel.gd").new()
 		"settings":
 			return load("res://src/apps/settings.gd").new()
+		"terminal":
+			return load("res://src/apps/terminal.gd").new()
 		"viewer":
 			var v = load("res://src/apps/text_viewer.gd").new()
 			v.file_path = String(args.get("path", ""))

@@ -15,6 +15,7 @@ func setup(text: String, kind: String, tint: Color) -> void:
 	icon_kind = kind
 	icon_tint = tint
 	custom_minimum_size = Vector2(96, 90)
+	add_to_group("desktop_icons")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var v := VBoxContainer.new()
@@ -43,10 +44,17 @@ func _on_hover(on: bool) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		get_tree().call_group("desktop_icons", "clear_selection")
 		_selected = true
 		queue_redraw()
 		if event.double_click:
 			activated.emit()
+			clear_selection()
+
+func clear_selection() -> void:
+	if _selected:
+		_selected = false
+		queue_redraw()
 
 func _draw() -> void:
 	if not (_hovered or _selected):

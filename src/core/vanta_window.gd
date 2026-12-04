@@ -11,12 +11,13 @@ var layer = null
 var app_id := ""
 var app_name := "Window"
 var maximized := false
+var content: Control = null
 
 var _frame: Panel
 var _restore_pos := Vector2.ZERO
 var _restore_size := Vector2.ZERO
 
-func configure(app: Dictionary, content: Control) -> void:
+func configure(app: Dictionary, body: Control) -> void:
 	app_id = String(app["id"])
 	app_name = String(app["name"])
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -67,9 +68,10 @@ func configure(app: Dictionary, content: Control) -> void:
 	host.offset_top = BAR_H
 	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame.add_child(host)
-	if content != null:
-		host.add_child(content)
-		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if body != null:
+		content = body
+		host.add_child(body)
+		body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var grip := Control.new()
 	grip.anchor_left = 1.0
 	grip.anchor_top = 1.0

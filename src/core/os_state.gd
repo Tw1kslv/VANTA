@@ -11,6 +11,14 @@ var machine_name := "WKS-ANALYST-07"
 var os_name := "VANTA OS 4.7.2"
 var os_build := "Build 26200.4471"
 var email := "alex.johnson@vanta.security"
+var username := "a.johnson"
+var local_ip := "10.20.4.17"
+var subnet_mask := "255.255.255.0"
+var gateway := "10.20.4.1"
+var dns_servers := "10.20.0.10, 10.20.0.11"
+var domain := "vanta.local"
+
+var env_vars: Dictionary = {}
 
 var apps: Array = []
 var placeholder_apps: Array = []
@@ -22,16 +30,31 @@ func notify(message: String) -> void:
 
 func _ready() -> void:
 	_build_apps()
+	_build_env()
 	_build_filesystem()
+
+func _build_env() -> void:
+	env_vars = {
+		"COMPUTERNAME": machine_name,
+		"USERNAME": username,
+		"USERDOMAIN": "VANTA",
+		"USERPROFILE": "C:\\Users\\" + user_name,
+		"OS": "Windows_NT",
+		"PROCESSOR_ARCHITECTURE": "AMD64",
+		"NUMBER_OF_PROCESSORS": "16",
+		"TEMP": "C:\\Users\\" + user_name + "\\AppData\\Local\\Temp",
+		"PATH": "C:\\Windows\\System32;C:\\Windows;C:\\Windows\\System32\\WindowsPowerShell\\v1.0;",
+		"PSModulePath": "C:\\Users\\" + user_name + "\\Documents\\WindowsPowerShell\\Modules",
+	}
 
 func _build_apps() -> void:
 	apps = [
 		{"id": "explorer", "name": "File Explorer", "icon": "folder", "tint": Color("#ffc65c"), "size": Vector2i(1040, 660)},
+		{"id": "terminal", "name": "Terminal", "icon": "terminal", "tint": Color("#c3cee6"), "size": Vector2i(920, 560)},
 		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#5ec8ff"), "size": Vector2i(1260, 780)},
 		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#a7b4d2"), "size": Vector2i(940, 640)},
 	]
 	placeholder_apps = [
-		{"id": "terminal", "name": "Terminal", "icon": "terminal", "tint": Color("#c3cee6")},
 		{"id": "notes", "name": "Notes", "icon": "notes", "tint": Color("#ffd98a")},
 		{"id": "mail", "name": "Mail", "icon": "mail", "tint": Color("#8ab4ff")},
 		{"id": "browser", "name": "Browser", "icon": "browser", "tint": Color("#5ec8ff")},
@@ -183,6 +206,98 @@ func delete_item(path: String) -> bool:
 	parent["children"].erase(String(target["name"]).to_lower())
 	files_changed.emit(parent_path(path))
 	return true
+
+func write_file(path: String, content: String) -> bool:
+	var name := path.get_file()
+	var parent := resolve(parent_path(path))
+	if name == "" or parent.is_empty() or parent["type"] != "folder":
+		return false
+	var kids: Dictionary = parent["children"]
+	var key := name.to_lower()
+	if kids.has(key):
+		var node: Dictionary = kids[key]
+		if node["type"] != "file":
+			return false
+		node["content"] = content
+	else:
+		_add_file(parent, name, content)
+	files_changed.emit(parent_path(path))
+	return true
+
+func rename_item(path: String, new_name: String) -> bool:
+	var clean := new_name.strip_edges()
+	if clean == "" or clean.contains("/") or clean.contains("\\"):
+		return false
+	var parent := resolve(parent_path(path))
+	var target := resolve(path)
+	if parent.is_empty() or target.is_empty() or parent["type"] != "folder":
+		return false
+	var kids: Dictionary = parent["children"]
+	var old_key := String(target["name"]).to_lower()
+	var new_key := clean.to_lower()
+	if new_key != old_key and kids.has(new_key):
+		return false
+	kids.erase(old_key)
+	target["name"] = clean
+	target["path"] = _join(String(parent["path"]), clean)
+	_repath(target)
+	kids[new_key] = target
+	files_changed.emit(String(parent["path"]))
+	return true
+
+func move_item(path: String, target_path: String) -> bool:
+	var src := resolve(path)
+	var old_parent := resolve(parent_path(path))
+	var new_parent := resolve(parent_path(target_path))
+	var new_name := target_path.get_file()
+	if src.is_empty() or old_parent.is_empty() or new_parent.is_empty() or new_name == "":
+		return false
+	if new_parent["type"] != "folder":
+		return false
+	var kids: Dictionary = new_parent["children"]
+	var key := new_name.to_lower()
+	if kids.has(key):
+		return false
+	old_parent["children"].erase(String(src["name"]).to_lower())
+	src["name"] = new_name
+	src["path"] = target_path
+	_repath(src)
+	kids[key] = src
+	files_changed.emit(parent_path(path))
+	if parent_path(path) != parent_path(target_path):
+		files_changed.emit(parent_path(target_path))
+	return true
+
+func copy_item(path: String, dest_folder: String) -> bool:
+	var src := resolve(path)
+	var dest := resolve(dest_folder)
+	if src.is_empty() or dest.is_empty() or dest["type"] != "folder":
+		return false
+	var kids: Dictionary = dest["children"]
+	var name := String(src["name"])
+	var key := name.to_lower()
+	if kids.has(key):
+		name = name + " - Copy"
+		key = name.to_lower()
+		if kids.has(key):
+			return false
+	var clone: Dictionary = src.duplicate(true)
+	clone["name"] = name
+	clone["path"] = _join(String(dest["path"]), name)
+	_repath(clone)
+	kids[key] = clone
+	files_changed.emit(dest_folder)
+	return true
+
+func _repath(node: Dictionary) -> void:
+	var kids: Dictionary = node["children"]
+	for key in kids.keys():
+		var child: Dictionary = kids[key]
+		child["path"] = _join(String(node["path"]), String(child["name"]))
+		_repath(child)
+
+func _join(base: String, name: String) -> String:
+	return (base if base == "/" else base + "/") + name
 
 func _add_folder(parent: Dictionary, name: String) -> Dictionary:
 	var path := _child_path(parent, name)

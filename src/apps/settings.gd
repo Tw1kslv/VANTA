@@ -109,10 +109,10 @@ func _show(page: String) -> void:
 			_content.add_child(Ui.gap(6))
 			_content.add_child(_card("Ethernet", [
 				["Adapter", "Intel I219-V"],
-				["IPv4 address", "10.20.4.17"],
-				["Subnet mask", "255.255.255.0"],
-				["Default gateway", "10.20.4.1"],
-				["DNS servers", "10.20.0.10, 10.20.0.11"],
+				["IPv4 address", OSState.local_ip],
+				["Subnet mask", OSState.subnet_mask],
+				["Default gateway", OSState.gateway],
+				["DNS servers", OSState.dns_servers],
 			]))
 			_content.add_child(_card("Firewall", [
 				["Domain profile", "Enabled"],

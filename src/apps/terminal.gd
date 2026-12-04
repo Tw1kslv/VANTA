@@ -1,0 +1,741 @@
+class_name TerminalApp
+extends Control
+
+const HEAD := Color("#0b1220")
+const PROMPT := Color("#5cd79a")
+const ERR := Color("#ff8080")
+const OUT := Color("#d6deee")
+const FAINT := Color("#7b88a3")
+
+var cwd := "/"
+
+var _log: VBoxContainer
+var _scroll: ScrollContainer
+var _entry: LineEdit
+var _prompt_label: Label
+var _history: Array = []
+var _history_at := -1
+
+const HELP := [
+	["help", "Show this command list"],
+	["cd <path>", "Change the working directory"],
+	["pwd", "Print the working directory"],
+	["ls [path]", "List a directory"],
+	["cat <file>", "Print a file"],
+	["echo <text>", "Print text (supports > and >>)"],
+	["mkdir <path>", "Create a directory and any missing parents"],
+	["touch <file>", "Create an empty file"],
+	["rm <path>", "Delete a file or directory"],
+	["mv <src> <dst>", "Move or rename an item"],
+	["cp <src> <dst>", "Copy an item into a directory"],
+	["tree [path]", "Show a directory tree"],
+	["find <name>", "Search the tree below the current directory"],
+	["findstr <text> [file]", "Filter piped text or search a file"],
+	["open <path>", "Open a file or folder on the desktop"],
+	["whoami", "Show the current user"],
+	["hostname", "Show the machine name"],
+	["ipconfig", "Show the simulated network configuration"],
+	["date", "Show the current date and time"],
+	["env [name]", "Show environment variables"],
+	["set <name>=<value>", "Set an environment variable"],
+	["history", "Show the command history"],
+	["ping <host>", "Probe a simulated host"],
+	["exit", "Close this terminal"],
+]
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	gui_input.connect(_on_root_input)
+	var root := VBoxContainer.new()
+	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_theme_constant_override("separation", 0)
+	root.add_child(_header())
+	var body := MarginContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("margin_left", 14)
+	body.add_theme_constant_override("margin_right", 10)
+	body.add_theme_constant_override("margin_top", 10)
+	body.add_theme_constant_override("margin_bottom", 10)
+	root.add_child(body)
+	var v := VBoxContainer.new()
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 6)
+	body.add_child(v)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	v.add_child(_scroll)
+	_log = VBoxContainer.new()
+	_log.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_log.add_theme_constant_override("separation", 2)
+	_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scroll.add_child(_log)
+	v.add_child(_input_row())
+	_boot()
+	_entry.call_deferred("grab_focus")
+
+func _header() -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.box(HEAD, 0, Color(1, 1, 1, 0.05)))
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 8)
+	m.add_theme_constant_override("margin_bottom", 8)
+	p.add_child(m)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	m.add_child(row)
+	row.add_child(UiIcon.new("terminal", 13, Ui.ACCENT))
+	var l := Ui.label("PowerShell", 12, Ui.TEXT)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(l)
+	var fill := Control.new()
+	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(fill)
+	row.add_child(Ui.label("VANTA\\" + OSState.username, 10, FAINT))
+	return p
+
+func _input_row() -> Control:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.04), 8, Color(1, 1, 1, 0.07)))
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 10)
+	m.add_theme_constant_override("margin_right", 10)
+	m.add_theme_constant_override("margin_top", 5)
+	m.add_theme_constant_override("margin_bottom", 5)
+	p.add_child(m)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	m.add_child(row)
+	_prompt_label = Ui.label(_prompt_text(), 12, PROMPT)
+	_prompt_label.add_theme_font_override("font", Ui.mono())
+	_prompt_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_prompt_label)
+	_entry = LineEdit.new()
+	_entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_entry.add_theme_font_override("font", Ui.mono())
+	_entry.add_theme_font_size_override("font_size", 12)
+	_entry.add_theme_color_override("font_color", OUT)
+	_entry.add_theme_color_override("caret_color", Ui.ACCENT)
+	_entry.add_theme_constant_override("caret_width", 2)
+	_entry.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	_entry.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_entry.text_submitted.connect(_on_submit)
+	_entry.gui_input.connect(_on_input_key)
+	row.add_child(_entry)
+	return p
+
+func _boot() -> void:
+	_emit_text("Windows PowerShell", FAINT)
+	_emit_text("Copyright (C) VANTA Corporation. All rights reserved.", FAINT)
+	_emit_text("", FAINT)
+	_emit_text("Session started on " + OSState.machine_name + " · " + OSState.user_role, FAINT)
+	_emit_text("Type 'help' to see the commands this simulated shell supports.", FAINT)
+	_emit_text("", FAINT)
+
+func _on_root_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_entry.grab_focus()
+
+func _on_input_key(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key := event as InputEventKey
+	if not key.pressed:
+		return
+	match key.keycode:
+		KEY_TAB:
+			_entry.accept_event()
+			_complete()
+		KEY_UP:
+			_entry.accept_event()
+			_step_history(-1)
+		KEY_DOWN:
+			_entry.accept_event()
+			_step_history(1)
+		KEY_L:
+			if key.ctrl_pressed:
+				_entry.accept_event()
+				_clear_log()
+
+func _on_submit(text: String) -> void:
+	_entry.clear()
+	_write_command(text)
+	var cmd := text.strip_edges()
+	if cmd != "":
+		_history.append(cmd)
+		_history_at = _history.size()
+		_execute(cmd)
+	_update_prompt()
+	_scroll_to_end()
+
+func run(command: String) -> void:
+	_on_submit(command)
+
+func _execute(line: String) -> void:
+	var stages := line.split("|", true)
+	var piped: Array = []
+	for i in range(stages.size()):
+		var seg := String(stages[i]).strip_edges()
+		if seg == "":
+			continue
+		var redir := _redirect(seg)
+		var result := _run(String(redir["cmd"]), piped)
+		var err := String(result["err"])
+		if err != "":
+			_emit_text(err, ERR)
+			continue
+		var out: Array = result["out"]
+		var mode := String(redir["mode"])
+		if mode != "":
+			var target := _to_vfs(String(redir["path"]))
+			var text := ""
+			for l in out:
+				text += String(l) + "\n"
+			text = text.trim_suffix("\n")
+			if mode == "append":
+				var node := OSState.resolve(target)
+				if not node.is_empty() and node["type"] == "file":
+					var old := String(node["content"]).trim_suffix("\n")
+					text = text if old == "" else old + "\n" + text
+			if not OSState.write_file(target, text):
+				_emit_text("Cannot write to '%s'." % _display(target), ERR)
+		elif i == stages.size() - 1:
+			for l in out:
+				_emit_text(String(l), OUT)
+		piped = out
+
+func _redirect(seg: String) -> Dictionary:
+	var quote := false
+	for i in range(seg.length()):
+		var c := seg.substr(i, 1)
+		if c == "\"":
+			quote = not quote
+			continue
+		if not quote and c == ">":
+			var append := false
+			var start := i + 1
+			if i + 1 < seg.length() and seg.substr(i + 1, 1) == ">":
+				append = true
+				start = i + 2
+			return {"cmd": seg.substr(0, i).strip_edges(), "mode": "append" if append else "write", "path": seg.substr(start).strip_edges()}
+	return {"cmd": seg, "mode": "", "path": ""}
+
+func _run(stage: String, piped: Array) -> Dictionary:
+	var tokens := _tokens(stage)
+	if tokens.is_empty():
+		return {"out": [], "err": ""}
+	var name := String(tokens[0]).to_lower()
+	var args: Array = []
+	for i in range(1, tokens.size()):
+		args.append(String(tokens[i]))
+	match name:
+		"help", "?":
+			return {"out": _help_lines(), "err": ""}
+		"clear", "cls":
+			_clear_log()
+			return {"out": [], "err": ""}
+		"pwd", "cd":
+			if args.is_empty():
+				return {"out": [_display(cwd)], "err": ""}
+			return _cd(args)
+		"ls", "dir", "gci", "get-childitem", "ll":
+			return _ls(args)
+		"cat", "type", "gc", "get-content":
+			return _cat(args)
+		"echo", "write-output":
+			return _echo(args, piped)
+		"mkdir", "md":
+			return _mkdir(args)
+		"touch", "ni":
+			return _touch(args)
+		"rm", "del", "erase", "remove-item":
+			return _rm(args)
+		"mv", "move", "ren", "rename", "move-item":
+			return _mv(args)
+		"cp", "copy", "copy-item":
+			return _cp(args)
+		"tree":
+			return _tree(args)
+		"find":
+			return _find(args)
+		"findstr", "grep", "select-string":
+			return _findstr(args, piped)
+		"open", "start", "invoke-item":
+			return _open(args)
+		"whoami":
+			return {"out": ["vanta\\" + OSState.username], "err": ""}
+		"hostname":
+			return {"out": [OSState.machine_name], "err": ""}
+		"ipconfig":
+			return {"out": _ipconfig(), "err": ""}
+		"date", "get-date":
+			return {"out": [_date_text()], "err": ""}
+		"env", "get-childitem-env":
+			return _env(args)
+		"set":
+			return _set_var(args)
+		"history", "h":
+			return _history_lines()
+		"ping", "test-connection":
+			return _ping(args)
+		"exit":
+			_close_window()
+			return {"out": [], "err": ""}
+	return {"out": [], "err": "'%s' is not recognized as a command. Type 'help' for the supported list." % String(tokens[0])}
+
+func _help_lines() -> Array:
+	var out: Array = ["Supported commands (simulated shell):", ""]
+	for row in HELP:
+		out.append("  " + String(row[0]).rpad(26) + " " + String(row[1]))
+	out.append("")
+	out.append("Pipelines (|) and redirection (> or >>) are supported.")
+	return out
+
+func _cd(args: Array) -> Dictionary:
+	var target := _to_vfs(String(args[0])) if args.size() > 0 else "/"
+	var node := OSState.resolve(target)
+	if node.is_empty():
+		return {"out": [], "err": "Cannot find path '%s' because it does not exist." % _display(target)}
+	if node["type"] != "folder":
+		return {"out": [], "err": "'%s' is a file, not a directory." % _display(target)}
+	cwd = target
+	return {"out": [], "err": ""}
+
+func _ls(args: Array) -> Dictionary:
+	var target := cwd
+	for a in args:
+		var arg := String(a)
+		if arg.begins_with("-"):
+			continue
+		target = _to_vfs(arg)
+	var node := OSState.resolve(target)
+	if node.is_empty():
+		return {"out": [], "err": "Cannot find path '%s' because it does not exist." % _display(target)}
+	if node["type"] != "folder":
+		return _cat([String(node["path"])])
+	var out: Array = ["", "    Directory: " + _display(target), "", "Mode   LastWriteTime        Length Name", "----   -------------        ------ ----"]
+	var items := OSState.children_of(target)
+	for item in items:
+		var is_dir: bool = item["type"] == "folder"
+		var mode := "d----" if is_dir else "-a---"
+		var size := "" if is_dir else str(String(item["content"]).length())
+		out.append("%s  %s  %6s  %s" % [mode, _stamp(), size, String(item["name"])])
+	if items.is_empty():
+		out.append("")
+	out.append("")
+	return {"out": out, "err": ""}
+
+func _cat(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "cat: a file path is required."}
+	var path := _to_vfs(String(args[0]))
+	var node := OSState.resolve(path)
+	if node.is_empty():
+		return {"out": [], "err": "Cannot find path '%s' because it does not exist." % _display(path)}
+	if node["type"] != "file":
+		return {"out": [], "err": "'%s' is a directory." % _display(path)}
+	return {"out": _lines_of(String(node["content"])), "err": ""}
+
+func _echo(args: Array, piped: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": piped.duplicate(), "err": ""}
+	var text := ""
+	for i in range(args.size()):
+		if i > 0:
+			text += " "
+		text += String(args[i])
+	return {"out": [text], "err": ""}
+
+func _mkdir(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "mkdir: a path is required."}
+	for a in args:
+		var path := _to_vfs(String(a))
+		if not OSState.resolve(path).is_empty():
+			return {"out": [], "err": "An item named '%s' already exists." % _display(path)}
+		if not _ensure_dir(path):
+			return {"out": [], "err": "Cannot create '%s'." % _display(path)}
+	return {"out": [], "err": ""}
+
+func _touch(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "touch: a file path is required."}
+	for a in args:
+		var path := _to_vfs(String(a))
+		if String(path).ends_with("/"):
+			return {"out": [], "err": "Path '%s' looks like a directory." % _display(path)}
+		var node := OSState.resolve(path)
+		if not node.is_empty():
+			if node["type"] == "folder":
+				return {"out": [], "err": "'%s' is a directory." % _display(path)}
+			continue
+		if not OSState.write_file(path, ""):
+			return {"out": [], "err": "Cannot create '%s'." % _display(path)}
+	return {"out": [], "err": ""}
+
+func _rm(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "rm: a path is required."}
+	for a in args:
+		var path := _to_vfs(String(a))
+		var node := OSState.resolve(path)
+		if node.is_empty():
+			return {"out": [], "err": "Cannot find path '%s' because it does not exist." % _display(path)}
+		if path == "/":
+			return {"out": [], "err": "Refusing to delete the root of the file system."}
+		if not OSState.delete_item(path):
+			return {"out": [], "err": "Cannot delete '%s'." % _display(path)}
+	return {"out": [], "err": ""}
+
+func _mv(args: Array) -> Dictionary:
+	if args.size() < 2:
+		return {"out": [], "err": "mv: usage: mv <source> <destination>"}
+	var src := _to_vfs(String(args[0]))
+	var node := OSState.resolve(src)
+	if node.is_empty():
+		return {"out": [], "err": "Cannot find path '%s' because it does not exist." % _display(src)}
+	var raw := String(args[1])
+	var dest_folder := _to_vfs(raw)
+	var dest_node := OSState.resolve(dest_folder)
+	var target := dest_folder
+	if not dest_node.is_empty() and dest_node["type"] == "folder":
+		target = (dest_folder if dest_folder == "/" else dest_folder + "/") + String(node["name"])
+	elif raw.ends_with("/") or raw.ends_with("\\"):
+		return {"out": [], "err": "Cannot find path '%s' because it does not exist." % _display(dest_folder)}
+	if target == src:
+		return {"out": [], "err": ""}
+	var existing := OSState.resolve(target)
+	if not existing.is_empty():
+		return {"out": [], "err": "An item named '%s' already exists." % _display(target)}
+	if not OSState.move_item(src, target):
+		return {"out": [], "err": "Cannot move '%s'." % _display(src)}
+	return {"out": [], "err": ""}
+
+func _cp(args: Array) -> Dictionary:
+	if args.size() < 2:
+		return {"out": [], "err": "cp: usage: cp <source> <destination directory>"}
+	var src := _to_vfs(String(args[0]))
+	var node := OSState.resolve(src)
+	if node.is_empty():
+		return {"out": [], "err": "Cannot find path '%s' because it does not exist." % _display(src)}
+	var dest := _to_vfs(String(args[1]))
+	var dest_node := OSState.resolve(dest)
+	if dest_node.is_empty() or dest_node["type"] != "folder":
+		return {"out": [], "err": "Destination '%s' is not a directory." % _display(dest)}
+	if not OSState.copy_item(src, dest):
+		return {"out": [], "err": "Cannot copy '%s'." % _display(src)}
+	return {"out": [], "err": ""}
+
+func _tree(args: Array) -> Dictionary:
+	var target := cwd
+	if args.size() > 0:
+		target = _to_vfs(String(args[0]))
+	var node := OSState.resolve(target)
+	if node.is_empty():
+		return {"out": [], "err": "Cannot find path '%s' because it does not exist." % _display(target)}
+	var out: Array = [_display(target)]
+	_tree_into(out, target, 0)
+	return {"out": out, "err": ""}
+
+func _tree_into(out: Array, path: String, depth: int) -> void:
+	for item in OSState.children_of(path):
+		var pad := "    ".repeat(depth)
+		if item["type"] == "folder":
+			out.append(pad + "+-- " + String(item["name"]))
+			_tree_into(out, String(item["path"]), depth + 1)
+		else:
+			out.append(pad + "|-- " + String(item["name"]))
+
+func _find(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "find: a name fragment is required."}
+	var needle := String(args[0]).to_lower()
+	var out: Array = []
+	_find_into(out, cwd, needle)
+	if out.is_empty():
+		out.append("No items matching '%s' below %s." % [needle, _display(cwd)])
+	return {"out": out, "err": ""}
+
+func _find_into(out: Array, path: String, needle: String) -> void:
+	for item in OSState.children_of(path):
+		if String(item["name"]).to_lower().contains(needle):
+			out.append(_display(String(item["path"])))
+		if item["type"] == "folder":
+			_find_into(out, String(item["path"]), needle)
+
+func _findstr(args: Array, piped: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "findstr: a search text is required."}
+	var needle := String(args[0]).to_lower()
+	var lines: Array = piped
+	if args.size() > 1:
+		var node := OSState.resolve(_to_vfs(String(args[1])))
+		if node.is_empty() or node["type"] != "file":
+			return {"out": [], "err": "Cannot find file '%s'." % _display(_to_vfs(String(args[1])))}
+		lines = _lines_of(String(node["content"]))
+	var out: Array = []
+	for l in lines:
+		if String(l).to_lower().contains(needle):
+			out.append(String(l))
+	return {"out": out, "err": ""}
+
+func _open(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "open: a path is required."}
+	var path := _to_vfs(String(args[0]))
+	var node := OSState.resolve(path)
+	if node.is_empty():
+		return {"out": [], "err": "Cannot find path '%s' because it does not exist." % _display(path)}
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer == null:
+		return {"out": [], "err": "No desktop is available."}
+	if node["type"] == "folder":
+		layer.open("explorer", {"path": path})
+	else:
+		layer.open("viewer", {"path": path})
+	return {"out": [], "err": ""}
+
+func _ipconfig() -> Array:
+	return [
+		"",
+		"Windows IP Configuration",
+		"",
+		"Ethernet adapter Ethernet:",
+		"",
+		"   Connection-specific DNS Suffix  . : " + OSState.domain,
+		"   IPv4 Address. . . . . . . . . . . : " + OSState.local_ip,
+		"   Subnet Mask . . . . . . . . . . . : " + OSState.subnet_mask,
+		"   Default Gateway . . . . . . . . . : " + OSState.gateway,
+		"",
+		"   DNS Servers . . . . . . . . . . . : " + OSState.dns_servers.replace(", ", "\n                                       "),
+		"",
+	]
+
+func _env(args: Array) -> Dictionary:
+	var filter := String(args[0]).to_lower() if args.size() > 0 else ""
+	var keys: Array = OSState.env_vars.keys()
+	keys.sort()
+	var out: Array = []
+	for k in keys:
+		if filter != "" and not String(k).to_lower().contains(filter):
+			continue
+		out.append("%s=%s" % [String(k), String(OSState.env_vars[k])])
+	return {"out": out, "err": ""}
+
+func _set_var(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "set: usage: set NAME=value"}
+	var text := ""
+	for i in range(args.size()):
+		if i > 0:
+			text += " "
+		text += String(args[i])
+	var idx := text.find("=")
+	if idx <= 0:
+		return {"out": [], "err": "set: usage: set NAME=value"}
+	var key := text.substr(0, idx).strip_edges()
+	OSState.env_vars[key] = text.substr(idx + 1)
+	return {"out": [], "err": ""}
+
+func _history_lines() -> Dictionary:
+	var out: Array = []
+	for i in range(_history.size()):
+		out.append("%4d  %s" % [i + 1, String(_history[i])])
+	if out.is_empty():
+		out.append("No commands have been run yet.")
+	return {"out": out, "err": ""}
+
+func _ping(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "ping: a host is required."}
+	var host := String(args[0])
+	var out: Array = ["", "Pinging %s with 32 bytes of data:" % host]
+	var known: Array = [OSState.local_ip, OSState.gateway, "localhost", "127.0.0.1", "10.20.4.31", "10.20.4.44"]
+	for dns in OSState.dns_servers.split(",", false):
+		known.append(dns.strip_edges())
+	if known.has(host):
+		for t in [1, 2, 1, 3]:
+			out.append("Reply from %s: bytes=32 time=%dms TTL=64" % [host, t])
+	else:
+		for i in range(4):
+			out.append("Request timed out.")
+	out.append("")
+	out.append("Ping statistics for %s:" % host)
+	out.append("    Packets: Sent = 4, Received = %d, Lost = %d (0%% loss)" % [4 if known.has(host) else 0, 0 if known.has(host) else 4])
+	out.append("")
+	return {"out": out, "err": ""}
+
+func _close_window() -> void:
+	var node := get_parent()
+	while node != null and not (node is VantaWindow):
+		node = node.get_parent()
+	if node is VantaWindow and node.layer != null:
+		node.closed.emit(node)
+
+func _ensure_dir(path: String) -> bool:
+	var acc := ""
+	for part in path.split("/", false):
+		acc += "/" + String(part)
+		if OSState.resolve(acc).is_empty():
+			if not OSState.make_folder(OSState.parent_path(acc), String(part)):
+				return false
+	return true
+
+func _lines_of(text: String) -> Array:
+	var out: Array = []
+	for line in text.split("\n"):
+		out.append(String(line))
+	while out.size() > 0 and String(out[out.size() - 1]) == "":
+		out.remove_at(out.size() - 1)
+	return out
+
+func _tokens(text: String) -> Array:
+	var out: Array = []
+	var current := ""
+	var quote := false
+	for i in range(text.length()):
+		var c := text.substr(i, 1)
+		if c == "\"":
+			quote = not quote
+			continue
+		if not quote and (c == " " or c == "\t"):
+			if current != "":
+				out.append(current)
+				current = ""
+			continue
+		current += c
+	if current != "":
+		out.append(current)
+	return out
+
+func _to_vfs(raw: String) -> String:
+	var text := raw.strip_edges().trim_prefix("\"").trim_suffix("\"")
+	if text == "":
+		return cwd
+	var slashed := text.replace("/", "\\")
+	var home := ("C:\\Users\\" + OSState.user_name).to_lower()
+	if slashed.to_lower().begins_with(home):
+		var rest := slashed.substr(home.length())
+		if rest == "":
+			return "/"
+		return _normalize(rest)
+	var plain := text.replace("\\", "/")
+	if plain.to_lower().begins_with("c:"):
+		plain = plain.substr(2)
+		if plain == "":
+			return "/"
+		return _normalize(plain)
+	if plain.begins_with("/"):
+		return _normalize(plain)
+	return _normalize(cwd + "/" + plain)
+
+func _normalize(path: String) -> String:
+	var parts: Array = []
+	for part in path.replace("\\", "/").split("/", false):
+		var p := String(part)
+		if p == ".":
+			continue
+		if p == "..":
+			if parts.size() > 0:
+				parts.remove_at(parts.size() - 1)
+			continue
+		parts.append(p)
+	var out := ""
+	for p in parts:
+		out += "/" + String(p)
+	return out if out != "" else "/"
+
+func _display(path: String) -> String:
+	if path == "/":
+		return "C:\\Users\\" + OSState.user_name
+	return "C:\\Users\\" + OSState.user_name + path.replace("/", "\\")
+
+func _prompt_text() -> String:
+	return "PS " + _display(cwd) + ">"
+
+func _stamp() -> String:
+	var d := Time.get_datetime_dict_from_system()
+	return "%04d-%02d-%02d %02d:%02d" % [int(d["year"]), int(d["month"]), int(d["day"]), int(d["hour"]), int(d["minute"])]
+
+func _date_text() -> String:
+	var d := Time.get_datetime_dict_from_system()
+	return "%02d/%02d/%04d %02d:%02d:%02d" % [int(d["month"]), int(d["day"]), int(d["year"]), int(d["hour"]), int(d["minute"]), int(d["second"])]
+
+func _step_history(dir: int) -> void:
+	if _history.is_empty():
+		return
+	_history_at = clampi(_history_at + dir, 0, _history.size())
+	if _history_at >= _history.size():
+		_entry.text = ""
+	else:
+		_entry.text = String(_history[_history_at])
+	_entry.caret_column = _entry.text.length()
+
+func _complete() -> void:
+	var text := _entry.text
+	var at := text.length()
+	var cut := text.rfind(" ")
+	var head := text.substr(0, cut + 1)
+	var word := text.substr(cut + 1)
+	var options: Array = []
+	if cut < 0:
+		for row in HELP:
+			options.append(String(row[0]).split(" ")[0])
+	else:
+		var base := _to_vfs(head.strip_edges()) if head.strip_edges() != "" else cwd
+		for item in OSState.children_of(base):
+			options.append(String(item["name"]))
+	var matches: Array = []
+	for option in options:
+		if String(option).to_lower().begins_with(word.to_lower()):
+			matches.append(String(option))
+	if matches.is_empty():
+		return
+	if matches.size() == 1:
+		_entry.text = head + String(matches[0]) + ("" if cut < 0 else " ")
+		_entry.caret_column = _entry.text.length()
+		return
+	_emit_text("  " + "   ".join(PackedStringArray(matches)), FAINT)
+	_scroll_to_end()
+	_entry.caret_column = at
+
+func _write_command(text: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_log.add_child(row)
+	var prompt := Ui.label(_prompt_text(), 12, PROMPT)
+	prompt.add_theme_font_override("font", Ui.mono())
+	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(prompt)
+	var cmd := Ui.label(text, 12, OUT)
+	cmd.add_theme_font_override("font", Ui.mono())
+	cmd.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(cmd)
+
+func _emit_text(text: String, color: Color) -> void:
+	var l := Ui.label(text, 12, color)
+	l.add_theme_font_override("font", Ui.mono())
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_log.add_child(l)
+
+func _clear_log() -> void:
+	for c in _log.get_children():
+		_log.remove_child(c)
+		c.queue_free()
+
+func _update_prompt() -> void:
+	if _prompt_label != null:
+		_prompt_label.text = _prompt_text()
+
+func _scroll_to_end() -> void:
+	await get_tree().process_frame
+	if _scroll != null:
+		_scroll.scroll_vertical = int(_scroll.get_v_scroll_bar().max_value)

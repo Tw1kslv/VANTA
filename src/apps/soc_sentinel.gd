@@ -20,11 +20,9 @@ func _ready() -> void:
 	root.add_child(_sidebar())
 	root.add_child(_main())
 
-func _card(parent: Container, title: String) -> VBoxContainer:
+func _card(_parent: Node, title: String) -> VBoxContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Ui.box(CARD, 10, LINE))
-	if parent != null:
-		parent.add_child(p)
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 14)
 	m.add_theme_constant_override("margin_right", 14)
@@ -181,8 +179,8 @@ func _topbar() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	m.add_child(row)
-	for t in ["Dashboard", "Alerts", "Incidents", "Threat Intel", "Reports", "Cases", "Playbooks"]:
-		var active := t == "Dashboard"
+	for t: String in ["Dashboard", "Alerts", "Incidents", "Threat Intel", "Reports", "Cases", "Playbooks"]:
+		var active: bool = t == "Dashboard"
 		var l := Ui.label(t, 12, Ui.ACCENT if active else DIM)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(l)
@@ -263,8 +261,7 @@ func _attack_panel() -> Control:
 	return v.get_parent().get_parent()
 
 func _alerts_panel() -> Control:
-	var holder := Control.new()
-	var v := _card(holder, "")
+	var v := _card(null, "")
 	var panel: Control = v.get_parent().get_parent()
 	var head := HBoxContainer.new()
 	v.add_child(head)
@@ -328,8 +325,7 @@ func _alert_row(data: Array, header: bool) -> Control:
 	return row
 
 func _distribution_panel() -> Control:
-	var holder := Control.new()
-	var v := _card(holder, "Alert Distribution")
+	var v := _card(null, "Alert Distribution")
 	var head := HBoxContainer.new()
 	v.add_child(head)
 	var t := Ui.label("Alert Distribution", 12, Ui.TEXT)
@@ -364,8 +360,7 @@ func _distribution_panel() -> Control:
 	return panel
 
 func _status_panel() -> Control:
-	var holder := Control.new()
-	var v := _card(holder, "")
+	var v := _card(null, "")
 	var head := HBoxContainer.new()
 	v.add_child(head)
 	var t := Ui.label("System Status", 12, Ui.TEXT)

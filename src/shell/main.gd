@@ -48,6 +48,7 @@ func _build_desktop_icons() -> void:
 		["Recycle Bin", "bin", Color("#9fb6d8"), "bin"],
 		["File Explorer", "folder", Color("#ffc65c"), "explorer"],
 		["SOC Sentinel", "shield", Color("#5ec8ff"), "soc"],
+		["Terminal", "terminal", Color("#c3cee6"), "terminal"],
 		["Settings", "gear", Color("#a7b4d2"), "settings"],
 	]
 	for d in defs:
@@ -354,7 +355,7 @@ func launch(app_id: String) -> void:
 			windows.open("explorer", {"path": "/"})
 		"bin":
 			windows.open("explorer", {"path": "/Recycle Bin"})
-		"explorer", "soc", "settings":
+		"explorer", "soc", "settings", "terminal":
 			windows.open(app_id)
 		_:
 			var name := app_id.capitalize()
@@ -400,6 +401,10 @@ func _toast(text: String) -> void:
 func _drop_toast(p: Control) -> void:
 	if is_instance_valid(p):
 		p.queue_free()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		get_tree().call_group("desktop_icons", "clear_selection")
 
 func _input(event: InputEvent) -> void:
 	if not _start_open:

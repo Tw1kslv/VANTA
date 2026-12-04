@@ -18,8 +18,13 @@ var _count: Label
 var _search: LineEdit
 
 func _ready() -> void:
+	OSState.files_changed.connect(_on_files_changed)
 	_build()
 	_navigate(initial_path if initial_path != "" else "/", true)
+
+func _on_files_changed(path: String) -> void:
+	if path == _path:
+		_refresh()
 
 func _build() -> void:
 	var root := VBoxContainer.new()
