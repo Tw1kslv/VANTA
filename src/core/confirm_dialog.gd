@@ -26,6 +26,7 @@ static func ask(context: Node, title: String, message: String, confirm_text: Str
 	return dialog
 
 func build(title: String, message: String, confirm_text: String, danger: bool) -> void:
+	add_to_group("modal")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	z_index = 4096
 	var shade := ColorRect.new()

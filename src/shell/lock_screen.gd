@@ -15,6 +15,7 @@ var _timer: Timer
 
 func setup(end_of_shift: bool) -> void:
 	_end_of_shift = end_of_shift
+	add_to_group("lock_screen")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	z_index = 512
 	var bg := TextureRect.new()
@@ -32,16 +33,16 @@ func setup(end_of_shift: bool) -> void:
 	var margin := MarginContainer.new()
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 96)
-	margin.add_theme_constant_override("margin_right", 96)
-	margin.add_theme_constant_override("margin_top", 74)
-	margin.add_theme_constant_override("margin_bottom", 60)
+	margin.add_theme_constant_override("margin_left", 120)
+	margin.add_theme_constant_override("margin_right", 120)
+	margin.add_theme_constant_override("margin_top", 88)
+	margin.add_theme_constant_override("margin_bottom", 72)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	margin.add_child(v)
 	_date = Ui.label("", 18, Ui.TEXT_DIM)
 	v.add_child(_date)
-	_clock = Ui.label("", 92, Ui.TEXT)
+	_clock = Ui.label("", 110, Ui.TEXT)
 	v.add_child(_clock)
 	_meta = Ui.label("", 13, Ui.TEXT_DIM)
 	v.add_child(_meta)

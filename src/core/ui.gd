@@ -130,6 +130,6 @@ static func wallpaper() -> Texture2D:
 				if d < 1.0:
 					var a := pow(1.0 - d, 1.7) * 0.6
 					img.set_pixel(x, y, img.get_pixel(x, y).lerp(col, a))
-	img.resize(1600, 900, Image.INTERPOLATE_CUBIC)
+	img.resize(1920, 1080, Image.INTERPOLATE_CUBIC)
 	_wallpaper = ImageTexture.create_from_image(img)
 	return _wallpaper

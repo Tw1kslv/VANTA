@@ -267,6 +267,13 @@ func _page_system() -> void:
 		["Email", OSState.email],
 		["Employer", OSState.company],
 	])
+	_card("Window management", [
+		["Snap left or right", "Alt + Left / Right arrow"],
+		["Maximize", "Alt + Up, or double-click the title bar"],
+		["Restore or minimize", "Alt + Down"],
+		["Snap to a corner", "Drag the window into a corner"],
+		["Pull a snapped window out", "Drag its title bar away from the edge"],
+	])
 
 func _page_display() -> void:
 	var win := get_window()

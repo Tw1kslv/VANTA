@@ -176,12 +176,14 @@ func _refresh_taskbar() -> void:
 	for c in running_box.get_children():
 		running_box.remove_child(c)
 		c.queue_free()
+	var active = windows.get_active()
 	for w in windows.get_windows():
 		var b := Button.new()
 		b.flat = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(168, 42)
-		b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.05), 8))
+		var lit: bool = w == active and w.visible
+		b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.12 if lit else 0.05), 8))
 		b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 8))
 		b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.14), 8))
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -195,7 +197,7 @@ func _refresh_taskbar() -> void:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var app := _app_for(w.app_id)
 		row.add_child(UiIcon.new(String(app.get("icon", "folder")), 15, app.get("tint", Ui.TEXT_DIM)))
-		var l := Ui.label(w.app_name, 12, Ui.TEXT)
+		var l := Ui.label(w.app_name, 12, Ui.TEXT if w.visible else Ui.TEXT_FAINT)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -218,7 +220,7 @@ func _build_start_menu() -> void:
 	start_menu.anchor_bottom = 1.0
 	start_menu.offset_left = -330
 	start_menu.offset_right = 330
-	start_menu.offset_top = -(TASKBAR_H + 740.0)
+	start_menu.offset_top = -(TASKBAR_H + 780.0)
 	start_menu.offset_bottom = -(TASKBAR_H + 10.0)
 	start_menu.visible = false
 	var margin := MarginContainer.new()
@@ -372,6 +374,8 @@ func _set_start(on: bool) -> void:
 	_start_open = on
 	if start_menu != null:
 		start_menu.visible = on
+	if windows != null:
+		windows.set_focus_suspended(on)
 
 func _on_search(_text: String) -> void:
 	OSState.notify("Search isn't wired up yet.")

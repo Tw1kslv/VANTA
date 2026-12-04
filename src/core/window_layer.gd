@@ -4,6 +4,8 @@ extends Control
 signal windows_changed
 
 const TASKBAR := 56.0
+const SNAP_EDGE := 34.0
+const SNAP_CORNER := 190.0
 
 var _windows: Array = []
 var _active = null
@@ -13,16 +15,31 @@ var _next_pid := 2000
 
 var _drag = null
 var _drag_offset := Vector2.ZERO
+var _snap_hint := ""
 var _resize = null
 var _resize_origin := Vector2.ZERO
 var _resize_base := Vector2.ZERO
+var _preview: Panel = null
+var _focus_suspended := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_to_group("window_layer")
+	_preview = Panel.new()
+	_preview.add_theme_stylebox_override("panel", Ui.box(Color(0.37, 0.78, 1.0, 0.09), 8, Color(0.37, 0.78, 1.0, 0.45), 2, 14))
+	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview.z_index = 10
+	_preview.visible = false
+	add_child(_preview)
 
 func get_windows() -> Array:
 	return _windows.duplicate()
+
+func get_active():
+	return _active
+
+func set_focus_suspended(on: bool) -> void:
+	_focus_suspended = on
 
 func available_rect() -> Rect2:
 	return Rect2(Vector2.ZERO, size - Vector2(0, TASKBAR))
@@ -114,12 +131,18 @@ func _make_content(app_id: String, args: Dictionary):
 func bring_to_front(win) -> void:
 	if win == null or not is_instance_valid(win):
 		return
+	var was = _active
 	_z += 1
 	win.z_index = _z
+	if _windows.has(win):
+		_windows.erase(win)
+		_windows.append(win)
 	if _active != null and _active != win and is_instance_valid(_active):
 		_active.set_active(false)
 	_active = win
 	win.set_active(true)
+	if was != win:
+		windows_changed.emit()
 
 func restore(win) -> void:
 	if win == null or not is_instance_valid(win):
@@ -143,32 +166,127 @@ func toggle_from_taskbar(win) -> void:
 		_on_minimize(win)
 
 func start_drag(win, offset: Vector2) -> void:
-	if win == null or win.maximized:
+	if win == null or not is_instance_valid(win):
 		return
+	if win.is_snapped():
+		var width: float = maxf(win.size.x, 1.0)
+		var fx: float = clampf(offset.x / width, 0.12, 0.88)
+		win.unsnap()
+		offset = Vector2(win.size.x * fx, 18.0)
 	_drag = win
 	_drag_offset = offset
+	_snap_hint = ""
+	_hide_preview()
 
 func start_resize(win, origin: Vector2, base: Vector2) -> void:
 	if win == null:
 		return
-	if win.maximized:
-		win.toggle_maximize()
+	if win.is_snapped():
+		win.unsnap()
+		base = win.size
 	_resize = win
 	_resize_origin = origin
 	_resize_base = base
+	_snap_hint = ""
+	_hide_preview()
 
 func _input(event: InputEvent) -> void:
+	if not _interactive():
+		return
 	if _drag != null:
 		if event is InputEventMouseMotion:
 			var target: Vector2 = get_global_mouse_position() - _drag_offset
 			target.x = clampf(target.x, -_drag.size.x + 180.0, size.x - 180.0)
 			target.y = clampf(target.y, 0.0, size.y - TASKBAR - 44.0)
 			_drag.position = target
+			_update_preview(get_local_mouse_position())
 	if _resize != null and event is InputEventMouseMotion:
 		_resize.resize_to(_resize_base + (get_global_mouse_position() - _resize_origin))
+	if event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and (event.alt_pressed or event.meta_pressed):
+		var win = _active
+		if win != null and is_instance_valid(win) and win.visible:
+			match event.keycode:
+				KEY_LEFT:
+					win.snap_to("left")
+					get_viewport().set_input_as_handled()
+				KEY_RIGHT:
+					win.snap_to("right")
+					get_viewport().set_input_as_handled()
+				KEY_UP:
+					win.snap_to("max")
+					get_viewport().set_input_as_handled()
+				KEY_DOWN:
+					if win.is_snapped():
+						win.unsnap()
+					else:
+						_on_minimize(win)
+					get_viewport().set_input_as_handled()
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_focus_at(get_global_mouse_position())
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		if _drag != null and _snap_hint != "" and is_instance_valid(_drag):
+			_drag.snap_to(_snap_hint)
+		_snap_hint = ""
+		_hide_preview()
 		_drag = null
 		_resize = null
+
+func _interactive() -> bool:
+	if get_tree() == null:
+		return false
+	return get_tree().get_nodes_in_group("modal").is_empty() and get_tree().get_nodes_in_group("lock_screen").is_empty()
+
+func _focus_at(point: Vector2) -> void:
+	if _focus_suspended or not available_rect().has_point(point):
+		return
+	for i in range(_windows.size() - 1, -1, -1):
+		var w = _windows[i]
+		if is_instance_valid(w) and w.visible and w.get_global_rect().has_point(point):
+			if w != _active:
+				bring_to_front(w)
+			return
+
+func _snap_target(pos: Vector2) -> String:
+	var area := available_rect()
+	if not area.has_point(pos):
+		return ""
+	var rel := pos - area.position
+	var left := rel.x <= SNAP_EDGE
+	var right := rel.x >= area.size.x - SNAP_EDGE
+	var top := rel.y <= SNAP_EDGE
+	var bottom := rel.y >= area.size.y - SNAP_EDGE
+	if top and rel.x <= SNAP_CORNER:
+		return "tl"
+	if top and rel.x >= area.size.x - SNAP_CORNER:
+		return "tr"
+	if bottom and rel.x <= SNAP_CORNER:
+		return "bl"
+	if bottom and rel.x >= area.size.x - SNAP_CORNER:
+		return "br"
+	if top:
+		return "max"
+	if left:
+		return "left"
+	if right:
+		return "right"
+	return ""
+
+func _update_preview(pos: Vector2) -> void:
+	var hint := _snap_target(pos)
+	if hint == _snap_hint:
+		return
+	_snap_hint = hint
+	if hint == "" or _drag == null or not is_instance_valid(_drag):
+		_hide_preview()
+		return
+	var r: Rect2 = _drag.snap_rect(hint)
+	_preview.position = r.position
+	_preview.size = r.size
+	_preview.visible = true
+
+func _hide_preview() -> void:
+	if _preview != null:
+		_preview.visible = false
 
 func _on_minimize(win) -> void:
 	if win == null or not is_instance_valid(win):

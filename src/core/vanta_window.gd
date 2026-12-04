@@ -11,6 +11,7 @@ var layer = null
 var app_id := ""
 var app_name := "Window"
 var maximized := false
+var snap := ""
 var pid := 0
 var content: Control = null
 
@@ -137,17 +138,55 @@ func _gui_input(event: InputEvent) -> void:
 func toggle_maximize() -> void:
 	if layer == null:
 		return
-	if maximized:
-		position = _restore_pos
-		size = _restore_size
-		maximized = false
+	if snap != "":
+		unsnap()
 	else:
+		snap_to("max")
+
+func is_snapped() -> bool:
+	return snap != ""
+
+func snap_rect(mode: String) -> Rect2:
+	var r := Rect2(Vector2.ZERO, size)
+	if layer != null:
+		r = layer.available_rect()
+	var half := r.size * 0.5
+	match mode:
+		"max":
+			return r
+		"left":
+			return Rect2(r.position, Vector2(half.x, r.size.y))
+		"right":
+			return Rect2(r.position + Vector2(half.x, 0.0), Vector2(half.x, r.size.y))
+		"tl":
+			return Rect2(r.position, half)
+		"tr":
+			return Rect2(r.position + Vector2(half.x, 0.0), half)
+		"bl":
+			return Rect2(r.position + Vector2(0.0, half.y), half)
+		"br":
+			return Rect2(r.position + half, half)
+	return Rect2(position, size)
+
+func snap_to(mode: String) -> void:
+	if layer == null or mode == "":
+		return
+	if snap == "":
 		_restore_pos = position
 		_restore_size = size
-		var r: Rect2 = layer.available_rect()
-		position = r.position
-		size = r.size
-		maximized = true
+	var r := snap_rect(mode)
+	position = r.position
+	size = r.size
+	snap = mode
+	maximized = mode == "max"
+
+func unsnap() -> void:
+	if snap == "":
+		return
+	position = _restore_pos
+	size = _restore_size
+	snap = ""
+	maximized = false
 
 func resize_to(new_size: Vector2) -> void:
 	var limit := Vector2(2000, 1400)
