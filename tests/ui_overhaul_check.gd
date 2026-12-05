@@ -128,9 +128,6 @@ func _ready() -> void:
 				underline = true
 	_check(not labelled, "taskbar icons carry no app text")
 	_check(overlay and underline, "taskbar spotlights focus and underlines background apps")
-	var need: float = main._start_v.get_combined_minimum_size().y + main.start_body.get_combined_minimum_size().y + 34.0
-	var limit := maxf(main.size.y - 206.0, 360.0)
-	_check((main.body_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED) == (need <= limit), "start menu only scrolls when content overflows")
 	var explorer_app = load("res://src/apps/file_explorer.gd").new()
 	add_child(explorer_app)
 	await get_tree().process_frame
@@ -171,7 +168,21 @@ func _ready() -> void:
 		var painted: Array = tw.content._log.get_children()
 		_check(painted.size() > 0 and painted[painted.size() - 1] is RichTextLabel, "terminal colours its output")
 	main._set_start(true)
-	await get_tree().process_frame
+	for i in range(3):
+		await get_tree().process_frame
+	# The fit settles over two frames (minimum sizes update late), so assert on
+	# the geometry the container actually produced.
+	var pinned_body: float = main.start_body.get_combined_minimum_size().y
+	_check(main.body_scroll.size.y <= pinned_body + 2.0, "start menu body has no dead space under it")
+	_check(main.body_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED, "pinned start menu fits its body without a scrollbar")
+	main._on_all_apps()
+	for i in range(3):
+		await get_tree().process_frame
+	var overflow: bool = main.start_body.get_combined_minimum_size().y > main.body_scroll.size.y + 2.0
+	_check((main.body_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO) == overflow, "all apps scrolls only when its grid overflows")
+	main._on_all_apps()
+	for i in range(3):
+		await get_tree().process_frame
 	var menu_rect: Rect2 = main.start_menu.get_global_rect()
 	var foot_rect: Rect2 = main.power_button.get_parent().get_global_rect()
 	_check(menu_rect.encloses(foot_rect), "profile and power fit inside the start menu")

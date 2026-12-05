@@ -48,6 +48,7 @@ var power_menu: PopupMenu
 var power_button: Button
 
 var _jump_actions: Array = []
+var _start_fit_token := 0
 
 var _search_actions: Array = []
 var _all_apps := false
@@ -927,18 +928,57 @@ func _fill_start_body() -> void:
 func _fit_start_menu() -> void:
 	if start_menu == null or _start_v == null or body_scroll == null or start_body == null:
 		return
-	# Size the menu to its content so it only scrolls when the screen is small.
-	body_scroll.custom_minimum_size = Vector2.ZERO
-	var chrome := _start_v.get_combined_minimum_size().y
-	var content := start_body.get_combined_minimum_size().y
-	var need := chrome + content + 34.0
-	var limit := maxf(size.y - TASKBAR_H - 150.0, 360.0)
+	# Minimum sizes are only refreshed a frame after the body is rebuilt, so a fit
+	# taken straight after switching Pinned <-> All apps would size the card for
+	# the rows that were there before: a scrollbar plus dead space under the body.
+	# Fit now for a stable frame, then fit again once the new rows are measured.
+	_start_fit_token += 1
+	var token := _start_fit_token
+	_apply_start_menu_fit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if token != _start_fit_token or not is_instance_valid(start_menu):
+		return
+	_apply_start_menu_fit()
+
+func _apply_start_menu_fit() -> void:
+	if start_menu == null or _start_v == null or body_scroll == null or start_body == null:
+		return
+	var scroll: ScrollContainer = body_scroll
+	var body: VBoxContainer = start_body
+	if not body_scroll.visible and results_scroll != null and results_scroll.visible:
+		scroll = results_scroll
+		body = search_results
+	# The card is the fixed rows (search field, footer) plus the body. The body
+	# and the spacer that pushes the footer down both expand, so they are sized
+	# separately instead of being read off the card's minimum size.
+	var fixed := 0.0
+	var visible_count := 0
+	for child in _start_v.get_children():
+		var c := child as Control
+		if c == null or not c.visible:
+			continue
+		visible_count += 1
+		if (c.size_flags_vertical & Control.SIZE_EXPAND) != 0:
+			continue
+		fixed += c.get_combined_minimum_size().y
+	var content := body.get_combined_minimum_size().y
+	var gap := float(_start_v.get_theme_constant("separation"))
+	# The card's own padding sits outside the column, so it counts too.
+	var margins := 0.0
+	var frame := start_menu.get_child(0) as MarginContainer
+	if frame != null:
+		margins = float(frame.get_theme_constant("margin_top") + frame.get_theme_constant("margin_bottom"))
+	var need := fixed + content + gap * float(maxi(visible_count - 1, 0)) + margins
+	var limit := maxf(size.y - TASKBAR_H - 24.0, 360.0)
 	if need <= limit:
-		body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		body_scroll.custom_minimum_size = Vector2(0, content)
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.custom_minimum_size = Vector2(0, content)
+		start_menu.offset_top = -(TASKBAR_H + 10.0 + need)
 	else:
-		body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	start_menu.offset_top = -(TASKBAR_H + 10.0 + minf(need, limit))
+		scroll.custom_minimum_size = Vector2.ZERO
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		start_menu.offset_top = -(TASKBAR_H + 10.0 + limit)
 
 func _recent_files(limit: int = 3) -> Array:
 	var out: Array = []
@@ -1030,6 +1070,7 @@ func _set_searching(on: bool) -> void:
 		body_scroll.visible = not on
 	if results_scroll != null:
 		results_scroll.visible = on
+	_fit_start_menu()
 
 func _fill_search(query: String) -> void:
 	for c in search_results.get_children():

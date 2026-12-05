@@ -316,3 +316,24 @@ broke on that screen:
   title row (a second `_card()` header), which is removed.
 
 Harness: `FAILS=0`, including the new proportional-bar and bounded-arc checks.
+
+## 7. Start menu fit regression (2026-12-05)
+
+Reported from a capture: the Start menu showed a scrollbar with plenty of screen
+left, plus dead space under the body.
+
+- `_fit_start_menu()` measured the card as `_start_v` minimum + body minimum +
+  a mystery `34.0`. Both minimums were stale for a frame after a rebuild, so a
+  short Pinned list could be sized for All apps, and the `34` was the card's own
+  top/bottom padding, invisible to the code.
+- It now fits twice: once immediately, then again two frames later when the
+  container has measured the new rows. Chrome is summed from the fixed rows
+  (search field, footer) and the margin container, and the body height is read
+  from the active list (body or search results). Expanding children are skipped
+  with the `SIZE_EXPAND` bit, not the `SIZE_EXPAND_FILL` value, which matched
+  ordinary `SIZE_FILL` rows and dropped the footer from the sum.
+- Search results now re-fit too, and the card cap uses the real available height
+  instead of a 150 px fudge.
+
+Harness gained checks for "no dead space under the body", the Pinned list fitting
+without a scrollbar, and All apps scrolling only on real overflow; `FAILS=0`.
