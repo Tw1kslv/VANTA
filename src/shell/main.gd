@@ -344,6 +344,15 @@ func _window_button(w, active) -> Button:
 	b.pressed.connect(windows.toggle_from_taskbar.bind(w))
 	return b
 
+func _open_pinned(app_id: String) -> void:
+	for w in windows.get_windows():
+		if is_instance_valid(w) and String(w.app_id) == app_id:
+			if int(w.desktop) != int(windows.current_desktop):
+				windows.switch_desktop(int(w.desktop))
+			windows.restore(w)
+			return
+	launch(app_id)
+
 func _pinned_button(app_id: String) -> Button:
 	var app := _app_for(app_id)
 	if app.is_empty():
@@ -372,7 +381,7 @@ func _pinned_button(app_id: String) -> Button:
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(l)
 	row.add_child(UiIcon.new("pin", 11, Ui.TEXT_FAINT))
-	b.pressed.connect(_launch_and_close.bind(app_id))
+	b.pressed.connect(_open_pinned.bind(app_id))
 	return b
 
 func _on_window_button_input(event: InputEvent, w) -> void:
@@ -894,12 +903,13 @@ func _fill_start_body() -> void:
 
 func _recent_files(limit: int = 3) -> Array:
 	var out: Array = []
-	for path in ["/Documents/Clients/ACME", "/Desktop", "/Downloads"]:
-		for item in OSState.children_of(path):
-			if item["type"] == "file":
-				out.append(item)
-			if out.size() >= limit:
-				return out
+	for entry in OSState.recent_files:
+		var node := OSState.resolve(String(entry))
+		if node.is_empty() or String(node["type"]) != "file":
+			continue
+		out.append(node)
+		if out.size() >= limit:
+			break
 	return out
 
 
@@ -936,6 +946,7 @@ func _recent_row(item: Dictionary) -> Button:
 
 func _open_file(path: String) -> void:
 	_set_start(false)
+	OSState.note_file_opened(path)
 	match path.get_extension().to_lower():
 		"png", "jpg", "jpeg":
 			windows.open("photos", {"path": path})
@@ -1215,10 +1226,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L and (event.ctrl_pressed or event.meta_pressed):
-		if lock_layer == null:
-			lock()
-		get_viewport().set_input_as_handled()
-		return
+		var active = windows.get_active() if windows != null else null
+		if active == null or String(active.app_id) != "terminal":
+			if lock_layer == null:
+				lock()
+			get_viewport().set_input_as_handled()
+			return
 	_idle = 0.0
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_TAB and (event.meta_pressed or (event.ctrl_pressed and event.alt_pressed)):

@@ -332,8 +332,9 @@ func _set_status(status: String) -> void:
 			OSState.notify("Still needs " + str(missing) + " more objective" + ("" if missing == 1 else "s") + " — collect the evidence in the tools first.")
 			_refresh()
 			return
-	for t in OSState.tasks:
-		if String(t["id"]) == _selected:
-			t["status"] = status
-			OSState.notify("%s → %s" % [String(t["title"]), status])
+	if OSState.set_task_status(_selected, status):
+		for t in OSState.tasks:
+			if String(t["id"]) == _selected:
+				OSState.notify("%s → %s" % [String(t["title"]), status])
+				break
 	_refresh()

@@ -3,8 +3,12 @@ extends Control
 
 var _done := false
 
+static var _active = null
+
 static func ask(context: Node, node: Dictionary) -> PropertiesDialog:
 	if context == null or not context.is_inside_tree() or node.is_empty():
+		return null
+	if _active != null and is_instance_valid(_active):
 		return null
 	var host: Control = null
 	var layered: Node = context.get_tree().get_first_node_in_group("window_layer")
@@ -15,6 +19,7 @@ static func ask(context: Node, node: Dictionary) -> PropertiesDialog:
 	if host == null:
 		return null
 	var dialog := PropertiesDialog.new()
+	_active = dialog
 	dialog.build(node)
 	host.add_child(dialog)
 	dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -27,7 +32,8 @@ func build(node: Dictionary) -> void:
 	z_index = 4096
 	var shade := ColorRect.new()
 	shade.color = Color(0.02, 0.03, 0.06, 0.6)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	shade.gui_input.connect(_on_shade_input)
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
@@ -171,6 +177,10 @@ func _first_lines(text: String, limit: int) -> String:
 		joined += "\n…"
 	return joined
 
+func _on_shade_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_close()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		_close()
@@ -180,4 +190,6 @@ func _close() -> void:
 	if _done:
 		return
 	_done = true
+	if _active == self:
+		_active = null
 	queue_free()

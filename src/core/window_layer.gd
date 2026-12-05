@@ -398,6 +398,9 @@ func _interactive() -> bool:
 func _focus_at(point: Vector2) -> void:
 	if _focus_suspended or not available_rect().has_point(point):
 		return
+	for blocker in get_tree().get_nodes_in_group("focus_blocker"):
+		if blocker is Control and (blocker as Control).is_visible_in_tree() and (blocker as Control).get_global_rect().has_point(point):
+			return
 	for i in range(_windows.size() - 1, -1, -1):
 		var w = _windows[i]
 		if is_instance_valid(w) and w.visible and w.get_global_rect().has_point(point):

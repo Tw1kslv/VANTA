@@ -14,6 +14,7 @@ var _timer: Timer
 var _job_rows: Dictionary = {}
 
 func _ready() -> void:
+	add_to_group("focus_blocker")
 	add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.13, 0.98), 14, Color(1, 1, 1, 0.08), 1, 30))
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var margin := MarginContainer.new()
@@ -95,6 +96,8 @@ func _refresh() -> void:
 			_list.add_child(_notification_row(raw as Dictionary))
 	_refresh_jobs()
 	_hint.text = "History is kept for this session." if OSState.notifications else "Banners are off in Quick settings · history is still recorded."
+	if visible and OSState.unread_notifications > 0:
+		OSState.mark_notifications_read.call_deferred()
 
 func _notification_row(note: Dictionary) -> Control:
 	var source := String(note.get("source", ""))
@@ -173,7 +176,7 @@ func _refresh_jobs() -> void:
 		if running:
 			cancel.pressed.connect(_cancel_job.bind(String(job.get("id", ""))))
 		else:
-			cancel.pressed.connect(_clear_jobs)
+			cancel.pressed.connect(_clear_job.bind(String(job.get("id", ""))))
 		row.add_child(cancel)
 		_job_rows[String(job.get("id", ""))] = {"bar": bar, "status": status, "cancel": cancel}
 
@@ -212,8 +215,8 @@ func _cancel_job(id: String) -> void:
 	OSState.cancel_job(id)
 	_refresh_jobs()
 
-func _clear_jobs() -> void:
-	OSState.clear_completed_jobs()
+func _clear_job(id: String) -> void:
+	OSState.clear_job(id)
 
 func _open_task_manager() -> void:
 	var layer = get_tree().get_first_node_in_group("window_layer")

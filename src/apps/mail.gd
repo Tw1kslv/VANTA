@@ -10,6 +10,13 @@ var _selected := ""
 var _list: VBoxContainer
 var _reader: VBoxContainer
 var _count_label: Label
+var _compose_open := false
+var _compose_to := ""
+var _compose_subject := ""
+var _compose_body := ""
+var _compose_to_edit: LineEdit = null
+var _compose_subject_edit: LineEdit = null
+var _compose_body_edit: TextEdit = null
 
 func _ready() -> void:
 	OSState._build_company()
@@ -169,6 +176,16 @@ func _refresh_reader() -> void:
 		_reader.add_child(Ui.label("Select a message", 14, DIM))
 		return
 	_reader.add_child(Ui.label(String(message["subject"]), 18, Ui.TEXT))
+	var mail_actions := HBoxContainer.new()
+	mail_actions.add_theme_constant_override("separation", 8)
+	_reader.add_child(mail_actions)
+	var new_message := Ui.flat_button("New message", 11)
+	new_message.pressed.connect(_open_compose.bind("", ""))
+	mail_actions.add_child(new_message)
+	if String(message["from"]).find("(you)") < 0:
+		var reply := Ui.flat_button("Reply", 11)
+		reply.pressed.connect(_open_compose.bind(String(message["address"]), "Re: " + String(message["subject"])))
+		mail_actions.add_child(reply)
 	var meta := HBoxContainer.new()
 	meta.add_theme_constant_override("separation", 8)
 	_reader.add_child(meta)
@@ -193,6 +210,8 @@ func _refresh_reader() -> void:
 			b.custom_minimum_size = Vector2(0, 30)
 			b.pressed.connect(_open_attachment.bind(path))
 			_reader.add_child(b)
+	if _compose_open:
+		_reader.add_child(_compose_card())
 
 func _open_attachment(path: String) -> void:
 	var layer = get_tree().get_first_node_in_group("window_layer")

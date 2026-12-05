@@ -182,15 +182,17 @@ func Send(text: String) -> void:
 	var clean := text.strip_edges()
 	if clean == "":
 		return
-	OSState.send_chat(_channel, clean)
+	var reply_channel := _channel
+	OSState.send_chat(reply_channel, clean)
 	_refresh_messages()
-	if REPLIES.has(_channel):
-		var reply: Array = REPLIES[_channel]
+	if REPLIES.has(reply_channel):
+		var reply: Array = REPLIES[reply_channel]
 		var timer := get_tree().create_timer(1.4)
-		timer.timeout.connect(_reply_from.bind(String(reply[0]), String(reply[1])))
+		timer.timeout.connect(_reply_from.bind(reply_channel, String(reply[0]), String(reply[1])))
 
-func _reply_from(name: String, text: String) -> void:
+func _reply_from(channel: String, name: String, text: String) -> void:
 	if not is_instance_valid(self):
 		return
-	OSState.send_chat(_channel, text, name)
-	_refresh_messages()
+	OSState.send_chat(channel, text, name)
+	if channel == _channel:
+		_refresh_messages()

@@ -19,6 +19,10 @@ const PAGES := [
 
 var _content: VBoxContainer
 var _side_buttons: Dictionary = {}
+var _page := "system"
+var _volume_slider: HSlider = null
+var _mute_check: CheckButton = null
+var _volume_before_mute := 64
 
 func _ready() -> void:
 	var root := HBoxContainer.new()
@@ -111,6 +115,9 @@ func _restyle_side(page: String) -> void:
 		b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.14), 6) if on else StyleBoxEmpty.new())
 
 func _show(page: String) -> void:
+	_page = page
+	_volume_slider = null
+	_mute_check = null
 	_restyle_side(page)
 	for c in _content.get_children():
 		_content.remove_child(c)
@@ -177,7 +184,7 @@ func _card(title: String, rows: Array) -> Control:
 		_key_value(v, String(r[0]), String(r[1]))
 	return v.get_parent().get_parent()
 
-func _slider_row(parent: VBoxContainer, key: String, value: int, min_v: int = 0) -> void:
+func _slider_row(parent: VBoxContainer, key: String, value: int, min_v: int = 0) -> HSlider:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	parent.add_child(row)
@@ -198,16 +205,19 @@ func _slider_row(parent: VBoxContainer, key: String, value: int, min_v: int = 0)
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(readout)
 	slider.value_changed.connect(_on_slider.bind(k.text, readout, slider))
+	return slider
 
 func _on_slider(_value: float, key: String, readout: Label, slider: HSlider) -> void:
 	if key == "Master volume":
 		OSState.set_volume(int(slider.value))
+		if _mute_check != null and is_instance_valid(_mute_check):
+			_mute_check.set_pressed_no_signal(int(slider.value) == 0)
 	elif key == "Brightness":
 		OSState.set_brightness(int(slider.value))
 	slider.value = clampf(slider.value, slider.min_value, slider.max_value)
 	readout.text = str(int(slider.value)) + "%"
 
-func _toggle_row(parent: VBoxContainer, key: String, hint: String, on: bool, callback: Callable) -> void:
+func _toggle_row(parent: VBoxContainer, key: String, hint: String, on: bool, callback: Callable) -> CheckButton:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	parent.add_child(row)
@@ -223,6 +233,7 @@ func _toggle_row(parent: VBoxContainer, key: String, hint: String, on: bool, cal
 	check.focus_mode = Control.FOCUS_NONE
 	check.toggled.connect(callback)
 	row.add_child(check)
+	return check
 
 func _choice_row(parent: VBoxContainer, key: String, options: Array, current: String, callback: Callable) -> void:
 	var row := HBoxContainer.new()
@@ -307,13 +318,22 @@ func _page_sound() -> void:
 	var v := _panel("Output")
 	_key_value(v, "Device", "Speakers (Realtek(R) Audio)")
 	_key_value(v, "Format", "24 bit, 48000 Hz (Studio Quality)")
-	_slider_row(v, "Master volume", OSState.volume)
-	_toggle_row(v, "Mute", "Applies to all simulated output", OSState.volume == 0, _on_mute)
+	_volume_slider = _slider_row(v, "Master volume", OSState.volume)
+	_mute_check = _toggle_row(v, "Mute", "Applies to all simulated output", OSState.volume == 0, _on_mute)
 	var n := _panel("Notifications")
 	_toggle_row(n, "Show desktop notifications", "System toasts and app alerts", OSState.notifications, _on_notifications)
 
 func _on_mute(on: bool) -> void:
-	OSState.set_volume(0 if on else 64)
+	if on:
+		if OSState.volume > 0:
+			_volume_before_mute = OSState.volume
+		OSState.set_volume(0)
+	else:
+		OSState.set_volume(maxi(_volume_before_mute, 1))
+	if _mute_check != null and is_instance_valid(_mute_check):
+		_mute_check.set_pressed_no_signal(OSState.volume == 0)
+	if _volume_slider != null and is_instance_valid(_volume_slider):
+		_volume_slider.value = OSState.volume
 
 func _on_notifications(on: bool) -> void:
 	OSState.set_notifications(on)
@@ -360,6 +380,7 @@ func _page_privacy() -> void:
 
 func _on_noop(_on: bool) -> void:
 	OSState.notify("This simulated setting is read-only for now.")
+	_show.call_deferred(_page)
 
 func _page_storage() -> void:
 	var used := OSState.disk_usage_bytes()

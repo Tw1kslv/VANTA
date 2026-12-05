@@ -35,6 +35,7 @@ func setup(layer) -> void:
 	_layer = layer
 
 func _ready() -> void:
+	add_to_group("focus_blocker")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
 	dim.color = Color(0.015, 0.03, 0.06, 0.82)
@@ -154,7 +155,7 @@ func _desktop_column(index: int) -> Control:
 	for w in _layer.get_windows_on(index):
 		if not is_instance_valid(w):
 			continue
-		list.add_child(_window_card(w))
+		list.add_child(_window_row(w))
 		shown += 1
 	if shown == 0:
 		list.add_child(Ui.label("No windows", 10, Ui.TEXT_FAINT))
@@ -167,6 +168,25 @@ func _desktop_column(index: int) -> Control:
 	open.pressed.connect(_show_desktop.bind(index))
 	v.add_child(open)
 	return col
+
+func _window_row(w) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	var card := _window_card(w)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(card)
+	var close := Ui.flat_button("", 10)
+	close.tooltip_text = "Close " + String(w.app_name)
+	close.custom_minimum_size = Vector2(28, 62)
+	close.add_child(Ui.icon("close", 12, Ui.TEXT_DIM))
+	close.pressed.connect(_close_window.bind(w))
+	row.add_child(close)
+	return row
+
+func _close_window(w) -> void:
+	if _layer == null or not is_instance_valid(w):
+		return
+	_layer.close(w)
 
 func _window_card(w) -> Control:
 	var b := WindowCard.new()

@@ -55,6 +55,7 @@ var calc_history: Array = []
 var photo_favorites: Dictionary = {}
 var pinned_apps: Array = []
 var window_session: Array = []
+var recent_files: Array = []
 
 var notification_log: Array = []
 var notification_seq := 0
@@ -175,6 +176,16 @@ func clear_completed_jobs() -> void:
 	var kept: Array = []
 	for j in jobs:
 		if String(j["status"]) == "Running":
+			kept.append(j)
+	if kept.size() == jobs.size():
+		return
+	jobs = kept
+	jobs_changed.emit()
+
+func clear_job(id: String) -> void:
+	var kept: Array = []
+	for j in jobs:
+		if String(j.get("id", "")) != id:
 			kept.append(j)
 	if kept.size() == jobs.size():
 		return
@@ -865,6 +876,8 @@ func archive_files_in(folder: String, base: String = "") -> Array:
 
 func create_archive(name: String, folder: String) -> String:
 	var clean := name.strip_edges().validate_filename()
+	if clean.to_lower().ends_with(".zip"):
+		clean = clean.substr(0, clean.length() - 4)
 	if clean == "":
 		return "An archive needs a name."
 	if resolve(folder).is_empty():
@@ -895,6 +908,8 @@ func create_archive_of(path: String, name: String = "") -> String:
 	if node["type"] == "folder":
 		return create_archive(name if name != "" else String(node["name"]), path)
 	var clean := (name if name != "" else String(node["name"]).get_basename()).strip_edges().validate_filename()
+	if clean.to_lower().ends_with(".zip"):
+		clean = clean.substr(0, clean.length() - 4)
 	if clean == "":
 		return "An archive needs a name."
 	DirAccess.make_dir_recursive_absolute(ARCHIVE_DIR)
@@ -1867,6 +1882,15 @@ func report_export() -> bool:
 	for key in counts.keys():
 		if key != "total" and int(counts[key]) > 0:
 			kinds += 1
+	var folder := "/Documents/Clients/ACME"
+	if resolve(folder).is_empty():
+		report_write_document()
+	if not resolve(folder).is_empty():
+		var evidence_folder := folder + "/evidence"
+		if resolve(evidence_folder).is_empty():
+			make_folder(folder, "evidence")
+		if not resolve(evidence_folder).is_empty():
+			write_file(evidence_folder + "/appendix.md", _report_appendix_text())
 	_record("t6", 2, "report", "Evidence appendix", "Exported " + str(evidence.size()) + " items across " + str(kinds) + " categories.", "Report", "just now")
 	notify("Evidence appendix exported.")
 	evidence_changed.emit()
@@ -1910,9 +1934,13 @@ func report_submit() -> bool:
 		if String(t["id"]) != "t7" and String(t["status"]) != "Completed":
 			notify("Still open: " + String(t["title"]) + ".")
 			return false
-	_record("t7", 2, "report", "Final report submitted", "Delivered the ACME assessment report to " + String(mission["lead"]) + ".", "Report", "just now")
 	_report_submitted = true
 	var bundle := report_deliver_bundle()
+	if bundle == "":
+		_report_submitted = false
+		notify("The delivery bundle could not be written. The report was not submitted.")
+		return false
+	_record("t7", 2, "report", "Final report submitted", "Delivered the ACME assessment report to " + String(mission["lead"]) + ".", "Report", "just now")
 	_report_bundle = bundle
 	report_write_document()
 	var attachments: Array = []
@@ -1941,6 +1969,19 @@ func unread_mail() -> int:
 			count += 1
 	return count
 
+func set_task_status(task_id: String, status: String) -> bool:
+	_build_mission()
+	for t in tasks:
+		if String(t["id"]) == task_id:
+			if String(t["status"]) == status:
+				return true
+			t["status"] = status
+			save_if_changed()
+			evidence_changed.emit()
+			career_changed.emit()
+			return true
+	return false
+
 func task_counts() -> Dictionary:
 	_build_company()
 	var out := {"Pending": 0, "In progress": 0, "Completed": 0}
@@ -1962,6 +2003,33 @@ func task_progress() -> float:
 func chat_lines(channel: String) -> Array:
 	_build_company()
 	return chat_channels.get(channel, [])
+
+func send_mail(to_address: String, subject: String, body: String) -> bool:
+	_build_company()
+	var clean := body.strip_edges()
+	if clean == "" or to_address.strip_edges() == "":
+		return false
+	var taken := {}
+	for m in mail:
+		taken[String(m.get("id", ""))] = true
+	var seq := 1
+	var id := "m-sent-1"
+	while taken.has(id):
+		seq += 1
+		id = "m-sent-" + str(seq)
+	mail.push_front({
+		"id": id,
+		"from": user_name + " (you)",
+		"address": email,
+		"to": to_address.strip_edges(),
+		"subject": subject.strip_edges() if subject.strip_edges() != "" else "(no subject)",
+		"when": "now",
+		"unread": false,
+		"body": clean,
+		"attachments": [],
+	})
+	save_if_changed()
+	return true
 
 func send_chat(channel: String, text: String, sender: String = "You") -> void:
 	_build_company()
@@ -2933,6 +3001,7 @@ func _reset_session() -> void:
 	photo_favorites = {}
 	pinned_apps = ["explorer", "browser", "soc"]
 	window_session = []
+	recent_files = []
 	notification_log = []
 	notification_seq = 0
 	unread_notifications = 0
@@ -2995,6 +3064,20 @@ func _capture_windows() -> Array:
 		desktop_index = int(layer.get("current_desktop"))
 	return window_session
 
+func note_file_opened(path: String) -> void:
+	if path == "":
+		return
+	var kept: Array = []
+	for entry in recent_files:
+		var known := String(entry)
+		if known != path and not resolve(known).is_empty():
+			kept.append(known)
+	recent_files = [path]
+	recent_files.append_array(kept)
+	if recent_files.size() > 12:
+		recent_files = recent_files.slice(0, 12)
+	save_if_changed()
+
 func is_pinned(app_id: String) -> bool:
 	return pinned_apps.has(app_id)
 
@@ -3015,11 +3098,18 @@ func save_game() -> bool:
 	if not session_ready:
 		return false
 	var text := var_to_str(_payload())
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var tmp := SAVE_PATH + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_string(text)
 	f.close()
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(SAVE_PATH + ".bak")
+		DirAccess.copy_absolute(SAVE_PATH, SAVE_PATH + ".bak")
+		DirAccess.remove_absolute(SAVE_PATH)
+	if DirAccess.rename_absolute(tmp, SAVE_PATH) != OK:
+		return false
 	_last_saved = text
 	return true
 
@@ -3030,14 +3120,22 @@ func save_if_changed() -> bool:
 		return false
 	return save_game()
 
-func load_game() -> bool:
-	if not has_save():
-		return false
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+func _read_save_text(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		return false
+		return ""
 	var text := f.get_as_text()
 	f.close()
+	return text
+
+func load_game() -> bool:
+	var text := _read_save_text(SAVE_PATH)
+	if text == "":
+		text = _read_save_text(SAVE_PATH + ".bak")
+	if text == "":
+		return false
 	var parsed = str_to_var(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return false
@@ -3098,6 +3196,7 @@ func _payload() -> Dictionary:
 		"calc": calc_history,
 		"photo_favorites": photo_favorites,
 		"pinned": pinned_apps.duplicate(),
+		"recent": recent_files.duplicate(),
 		"windows": _capture_windows(),
 		"desktops": desktop_names.duplicate(),
 		"desktop": desktop_index,
@@ -3120,6 +3219,13 @@ func _apply_saved(data: Dictionary) -> void:
 	if settings.has("display_scale"):
 		var scale_text := String(settings["display_scale"])
 		display_scale = scale_text if SCALES.has(scale_text) else "100%"
+	var recent = data.get("recent")
+	if typeof(recent) == TYPE_ARRAY:
+		recent_files = []
+		for entry in recent:
+			var path := String(entry)
+			if path != "" and not recent_files.has(path) and recent_files.size() < 12:
+				recent_files.append(path)
 	var fs = data.get("filesystem")
 	if typeof(fs) == TYPE_DICTIONARY and not (fs as Dictionary).is_empty():
 		var built: Dictionary = _root.duplicate(true)
@@ -3277,6 +3383,9 @@ func _apply_saved(data: Dictionary) -> void:
 		induction_steps = (saved_steps as Dictionary).duplicate(true) if typeof(saved_steps) == TYPE_DICTIONARY else {}
 		induction_done = bool(saved_induction.get("done", false))
 		induction_dismissed = bool(saved_induction.get("dismissed", false))
+	else:
+		# Saves written before the first-day tour existed should not replay it.
+		induction_done = true
 	var sh = data.get("shift")
 	if typeof(sh) == TYPE_DICTIONARY:
 		var saved_shift: Dictionary = sh

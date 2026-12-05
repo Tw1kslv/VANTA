@@ -55,6 +55,9 @@ func _build() -> void:
 	_up = _nav("chev_up", "Up")
 	_up.pressed.connect(_go_up)
 	brow.add_child(_up)
+	var new_folder := _nav("folder", "New folder")
+	new_folder.pressed.connect(_new_folder)
+	brow.add_child(new_folder)
 	var addr := PanelContainer.new()
 	addr.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.05), 8))
 	addr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -329,6 +332,9 @@ func _open_context(node: Dictionary) -> void:
 	_menu.add_separator()
 	_menu.add_item("Add to archive", _menu_action(_add_to_archive.bind(node)))
 	_menu.add_separator()
+	_menu.add_item("Rename", _menu_action(_rename.bind(node)))
+	_menu.add_item("Delete", _menu_action(_delete.bind(node)))
+	_menu.add_separator()
 	_menu.add_item("Properties", _menu_action(_show_properties.bind(node)))
 	var need := maxf(_menu.get_contents_minimum_size().y, 24.0 * float(maxi(_menu.item_count, 1)))
 	var mp := get_global_mouse_position()
@@ -368,6 +374,61 @@ func _add_to_archive(node: Dictionary) -> void:
 
 func _show_properties(node: Dictionary) -> void:
 	PropertiesDialog.ask(self, node)
+
+func _new_folder() -> void:
+	var parent := OSState.resolve(_path)
+	if parent.is_empty() or String(parent["type"]) != "folder":
+		return
+	var name := _unique_name(parent, "New folder")
+	if not OSState.make_folder(_path, name):
+		OSState.notify("The folder could not be created here.")
+		return
+	OSState.notify("Created " + name + ".")
+	OSState.save_if_changed()
+	_refresh()
+
+func _unique_name(parent: Dictionary, base: String) -> String:
+	var kids: Dictionary = parent["children"]
+	var name := base
+	var index := 1
+	while kids.has(name.to_lower()):
+		index += 1
+		name = base + " (" + str(index) + ")"
+	return name
+
+func _rename(node: Dictionary) -> void:
+	var dialog := TextPromptDialog.ask(self, "Rename", "Enter a new name for " + String(node["name"]) + ".", String(node["name"]), "Rename")
+	if dialog != null:
+		dialog.answered.connect(_rename_to.bind(node))
+
+func _rename_to(text: String, node: Dictionary) -> void:
+	var clean := text.strip_edges()
+	if clean == "" or clean == String(node["name"]):
+		return
+	var path := String(node["path"])
+	if not OSState.rename_item(path, clean):
+		OSState.notify("That name is already used in this folder, or is not valid.")
+		return
+	OSState.notify("Renamed " + String(node["name"]) + " to " + clean + ".")
+	if _path == path or _path.begins_with(path + "/"):
+		_navigate(OSState.parent_path(path), true)
+	OSState.save_if_changed()
+	_refresh()
+
+func _delete(node: Dictionary) -> void:
+	var dialog := ConfirmDialog.ask(self, "Delete " + String(node["name"]), "Delete " + String(node["name"]) + "?" + (" Everything inside it is deleted too." if String(node["type"]) == "folder" else " This cannot be undone."), "Delete", true)
+	if dialog != null:
+		dialog.answered.connect(_delete_confirmed.bind(node))
+
+func _delete_confirmed(ok: bool, node: Dictionary) -> void:
+	if not ok:
+		return
+	if not OSState.delete_item(String(node["path"])):
+		OSState.notify("That item is already gone.")
+		return
+	OSState.notify("Deleted " + String(node["name"]) + ".")
+	OSState.save_if_changed()
+	_refresh()
 
 func _file_icon(name: String) -> Array:
 	if name == "":

@@ -94,7 +94,10 @@ func _sidebar() -> Control:
 		v.add_child(row)
 		row.add_child(UiIcon.new("dot", 8, Ui.OK))
 		row.add_child(Ui.label(src, 10, DIM))
-	v.add_child(Ui.label("View all sources  ›", 10, Ui.ACCENT))
+	var sources_all := Ui.flat_button("View all sources  ›", 10)
+	sources_all.focus_mode = Control.FOCUS_NONE
+	sources_all.pressed.connect(_not_ready.bind("Data sources"))
+	v.add_child(sources_all)
 	return p
 
 func _nav_row(text: String, kind: String, badge: String, active: bool) -> Button:
@@ -181,8 +184,10 @@ func _topbar() -> Control:
 	m.add_child(row)
 	for t: String in ["Dashboard", "Alerts", "Incidents", "Threat Intel", "Reports", "Cases", "Playbooks"]:
 		var active: bool = t == "Dashboard"
-		var l := Ui.label(t, 12, Ui.ACCENT if active else DIM)
-		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var l := Ui.flat_button(t, 12)
+		l.focus_mode = Control.FOCUS_NONE
+		l.add_theme_color_override("font_color", Ui.ACCENT if active else DIM)
+		l.pressed.connect(_not_ready.bind(t))
 		row.add_child(l)
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -269,7 +274,10 @@ func _alerts_panel() -> Control:
 	var t := Ui.label("Recent Alerts", 12, Ui.TEXT)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	head.add_child(Ui.label("View all alerts  ›", 10, Ui.ACCENT))
+	var alerts_all := Ui.flat_button("View all alerts  ›", 10)
+	alerts_all.focus_mode = Control.FOCUS_NONE
+	alerts_all.pressed.connect(_not_ready.bind("Alerts"))
+	head.add_child(alerts_all)
 	v.add_child(_alert_row(["Time", "Alert Name", "Severity", "Source", "Destination", "Status"], true))
 	for a in OSState.recent_alerts(5):
 		v.add_child(_alert_row([
@@ -370,7 +378,10 @@ func _status_panel() -> Control:
 	var t := Ui.label("System Status", 12, Ui.TEXT)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	head.add_child(Ui.label("View all  ›", 10, Ui.ACCENT))
+	var status_all := Ui.flat_button("View all  ›", 10)
+	status_all.focus_mode = Control.FOCUS_NONE
+	status_all.pressed.connect(_not_ready.bind("System status"))
+	head.add_child(status_all)
 	for name in ["SIEM", "EDR", "Network Sensors", "Threat Intel Feeds", "SOAR"]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
@@ -401,5 +412,8 @@ func _ticker() -> Control:
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(fill)
-	row.add_child(Ui.label("View all  ›", 10, Ui.ACCENT))
+	var feed_all := Ui.flat_button("View all  ›", 10)
+	feed_all.focus_mode = Control.FOCUS_NONE
+	feed_all.pressed.connect(_not_ready.bind("Threat intelligence"))
+	row.add_child(feed_all)
 	return p
