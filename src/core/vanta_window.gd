@@ -14,6 +14,7 @@ var maximized := false
 var snap := ""
 var pid := 0
 var content: Control = null
+var open_args: Dictionary = {}
 
 var _frame: Panel
 var _restore_pos := Vector2.ZERO

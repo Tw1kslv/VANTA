@@ -50,6 +50,8 @@ var notes: Array = []
 var note_seq := 0
 var calc_history: Array = []
 var photo_favorites: Dictionary = {}
+var pinned_apps: Array = []
+var window_session: Array = []
 
 var _root: Dictionary = {}
 
@@ -2551,6 +2553,8 @@ func _reset_session() -> void:
 	note_seq = 0
 	calc_history = []
 	photo_favorites = {}
+	pinned_apps = ["explorer", "browser", "soc"]
+	window_session = []
 	startup_disabled = {}
 	env_vars = {}
 	_root = {}
@@ -2588,6 +2592,33 @@ func _apply_profile(profile: Dictionary) -> void:
 	email = username + "@vanta.security"
 	machine_name = "WKS-" + username.to_upper().replace(".", "-")
 	user_role = role
+
+func _capture_windows() -> Array:
+	if not session_ready:
+		return window_session
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return window_session
+	var layer = tree.get_first_node_in_group("window_layer")
+	if layer != null and layer.has_method("capture_session"):
+		window_session = layer.capture_session()
+	return window_session
+
+func is_pinned(app_id: String) -> bool:
+	return pinned_apps.has(app_id)
+
+func set_pinned(app_id: String, pinned: bool) -> void:
+	if _app_by_id(app_id).is_empty():
+		return
+	if pinned:
+		if not pinned_apps.has(app_id):
+			pinned_apps.append(app_id)
+		return
+	var kept: Array = []
+	for id in pinned_apps:
+		if String(id) != app_id:
+			kept.append(id)
+	pinned_apps = kept
 
 func save_game() -> bool:
 	if not session_ready:
@@ -2674,6 +2705,8 @@ func _payload() -> Dictionary:
 		"note_seq": note_seq,
 		"calc": calc_history,
 		"photo_favorites": photo_favorites,
+		"pinned": pinned_apps.duplicate(),
+		"windows": _capture_windows(),
 	}
 
 func _apply_saved(data: Dictionary) -> void:
@@ -2804,6 +2837,24 @@ func _apply_saved(data: Dictionary) -> void:
 	var pf = data.get("photo_favorites")
 	if typeof(pf) == TYPE_DICTIONARY:
 		photo_favorites = (pf as Dictionary).duplicate(true)
+	var pins = data.get("pinned")
+	if typeof(pins) == TYPE_ARRAY:
+		var cleaned: Array = []
+		for id in pins:
+			var key := String(id)
+			if key != "" and not _app_by_id(key).is_empty() and not cleaned.has(key):
+				cleaned.append(key)
+		pinned_apps = cleaned
+	var wins = data.get("windows")
+	if typeof(wins) == TYPE_ARRAY:
+		var entries: Array = []
+		for entry in wins:
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var copy: Dictionary = (entry as Dictionary).duplicate(true)
+			if String(copy.get("app", "")) != "":
+				entries.append(copy)
+		window_session = entries
 	var sh = data.get("shift")
 	if typeof(sh) == TYPE_DICTIONARY:
 		var saved_shift: Dictionary = sh

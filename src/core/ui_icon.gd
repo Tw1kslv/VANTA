@@ -153,6 +153,10 @@ func _draw() -> void:
 			draw_rect(Rect2(o.x + s * 0.04, o.y + s * 0.3, s * 0.8, s * 0.4), tint)
 			draw_rect(Rect2(o.x + s * 0.86, o.y + s * 0.42, s * 0.08, s * 0.16), tint)
 			draw_rect(Rect2(o.x + s * 0.1, o.y + s * 0.36, s * 0.5, s * 0.28), hole)
+		"pin":
+			draw_line(o + Vector2(s * 0.36, s * 0.62), o + Vector2(s * 0.64, s * 0.34), tint, lw * 1.4)
+			draw_line(o + Vector2(s * 0.36, s * 0.62), o + Vector2(s * 0.24, s * 0.76), tint, lw * 1.4)
+			draw_circle(o + Vector2(s * 0.72, s * 0.28), s * 0.15, tint)
 		"min":
 			draw_line(Vector2(c.x - s * 0.28, c.y), Vector2(c.x + s * 0.28, c.y), tint, lw * 1.3)
 		"max":

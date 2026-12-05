@@ -20,12 +20,25 @@ var body_scroll: ScrollContainer
 var results_scroll: ScrollContainer
 var search_results: VBoxContainer
 var search_box: LineEdit
+var tray_button: Button
+var quick_panel: Panel
+var quick_night: Button
+var quick_notify: Button
+var quick_brightness: HSlider
+var quick_brightness_read: Label
+var quick_volume: HSlider
+var quick_volume_read: Label
+var quick_status: Label
+var jump_menu: PopupMenu
+
+var _jump_actions: Array = []
 
 var _search_actions: Array = []
 var _all_apps := false
 var _more_recent := false
 
 var _start_open := false
+var _quick_open := false
 var _idle := 0.0
 
 func _ready() -> void:
@@ -48,6 +61,10 @@ func _ready() -> void:
 	_start_clock()
 	_build_display_layer()
 	_apply_display()
+	_build_quick_settings()
+	_build_jump_menu()
+	if not OSState.window_session.is_empty():
+		windows.restore_session(OSState.window_session)
 	_start_autosave()
 
 func _build_background() -> void:
@@ -130,11 +147,29 @@ func _build_taskbar() -> void:
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(fill)
-	row.add_child(Ui.icon("shield", 15, Ui.OK))
-	row.add_child(Ui.icon("wifi", 15, Ui.TEXT_DIM))
+	tray_button = Button.new()
+	tray_button.flat = true
+	tray_button.focus_mode = Control.FOCUS_NONE
+	tray_button.custom_minimum_size = Vector2(0, 34)
+	tray_button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	tray_button.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
+	tray_button.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.16), 6))
+	tray_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	tray_button.pressed.connect(_toggle_quick)
+	row.add_child(tray_button)
+	var tray_icons := HBoxContainer.new()
+	tray_icons.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tray_icons.offset_left = 8
+	tray_icons.offset_right = -8
+	tray_icons.alignment = BoxContainer.ALIGNMENT_CENTER
+	tray_icons.add_theme_constant_override("separation", 9)
+	tray_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tray_button.add_child(tray_icons)
+	tray_icons.add_child(Ui.icon("shield", 15, Ui.OK))
+	tray_icons.add_child(Ui.icon("wifi", 15, Ui.TEXT_DIM))
 	volume_icon = Ui.icon("volume", 15, Ui.TEXT_DIM)
-	row.add_child(volume_icon)
-	row.add_child(Ui.icon("battery", 17, Ui.TEXT_DIM))
+	tray_icons.add_child(volume_icon)
+	tray_icons.add_child(Ui.icon("battery", 17, Ui.TEXT_DIM))
 	var clock_box := VBoxContainer.new()
 	clock_box.add_theme_constant_override("separation", -2)
 	clock_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -148,6 +183,7 @@ func _build_taskbar() -> void:
 	shift_label = Ui.label("", 10, Ui.TEXT_FAINT)
 	shift_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	clock_box.add_child(shift_label)
+	_refresh_taskbar()
 
 func _start_clock() -> void:
 	_update_clock()
@@ -174,6 +210,7 @@ func _refresh_shift() -> void:
 	if OSState.shift_over():
 		shift_label.text = "Shift over"
 		shift_label.add_theme_color_override("font_color", Ui.DANGER)
+		_refresh_quick_status()
 		return
 	var left := OSState.shift_remaining_minutes()
 	shift_label.text = "Shift ends in " + OSState.shift_remaining_text()
@@ -183,44 +220,356 @@ func _refresh_shift() -> void:
 	elif left <= 60:
 		tint = Ui.WARN
 	shift_label.add_theme_color_override("font_color", tint)
+	_refresh_quick_status()
 
 func _refresh_taskbar() -> void:
 	for c in running_box.get_children():
 		running_box.remove_child(c)
 		c.queue_free()
 	var active = windows.get_active()
+	var running := {}
 	for w in windows.get_windows():
-		var b := Button.new()
-		b.flat = true
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(168, 42)
-		var lit: bool = w == active and w.visible
-		b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.12 if lit else 0.05), 8))
-		b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 8))
-		b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.14), 8))
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		running_box.add_child(b)
-		var row := HBoxContainer.new()
-		b.add_child(row)
-		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = 10
-		row.offset_right = -10
-		row.add_theme_constant_override("separation", 8)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var app := _app_for(w.app_id)
-		row.add_child(UiIcon.new(String(app.get("icon", "folder")), 15, app.get("tint", Ui.TEXT_DIM)))
-		var l := Ui.label(w.app_name, 12, Ui.TEXT if w.visible else Ui.TEXT_FAINT)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		row.add_child(l)
-		b.pressed.connect(windows.toggle_from_taskbar.bind(w))
+		running[w.app_id] = true
+	for pin in OSState.pinned_apps:
+		var app_id := String(pin)
+		if running.has(app_id):
+			continue
+		var pinned := _pinned_button(app_id)
+		if pinned != null:
+			running_box.add_child(pinned)
+	for w in windows.get_windows():
+		running_box.add_child(_window_button(w, active))
+
+func _window_button(w, active) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(168, 42)
+	var lit: bool = w == active and w.visible
+	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.12 if lit else 0.05), 8))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 8))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.14), 8))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.gui_input.connect(_on_window_button_input.bind(w))
+	var row := HBoxContainer.new()
+	b.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 10
+	row.offset_right = -10
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var app := _app_for(w.app_id)
+	row.add_child(UiIcon.new(String(app.get("icon", "folder")), 15, app.get("tint", Ui.TEXT_DIM)))
+	var l := Ui.label(w.app_name, 12, Ui.TEXT if w.visible else Ui.TEXT_FAINT)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(l)
+	if OSState.is_pinned(w.app_id):
+		row.add_child(UiIcon.new("pin", 11, Ui.TEXT_FAINT))
+	b.pressed.connect(windows.toggle_from_taskbar.bind(w))
+	return b
+
+func _pinned_button(app_id: String) -> Button:
+	var app := _app_for(app_id)
+	if app.is_empty():
+		return null
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(168, 42)
+	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.03), 8))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.09), 8))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.13), 8))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.gui_input.connect(_on_pinned_button_input.bind(app_id))
+	var row := HBoxContainer.new()
+	b.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 10
+	row.offset_right = -10
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tint: Color = app.get("tint", Ui.TEXT_DIM)
+	row.add_child(UiIcon.new(String(app.get("icon", "folder")), 15, Color(tint.r, tint.g, tint.b, 0.75)))
+	var l := Ui.label(String(app.get("name", app_id)), 12, Ui.TEXT_DIM)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(l)
+	row.add_child(UiIcon.new("pin", 11, Ui.TEXT_FAINT))
+	b.pressed.connect(_launch_and_close.bind(app_id))
+	return b
+
+func _on_window_button_input(event: InputEvent, w) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		if is_instance_valid(w):
+			_open_jump_menu(w.app_id, w)
+
+func _on_pinned_button_input(event: InputEvent, app_id: String) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		_open_jump_menu(app_id, null)
 
 func _app_for(app_id: String) -> Dictionary:
 	for a in OSState.apps:
 		if String(a["id"]) == app_id:
 			return a
 	return {}
+
+func _build_quick_settings() -> void:
+	quick_panel = Panel.new()
+	quick_panel.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.13, 0.97), 14, Color(1, 1, 1, 0.08), 1, 30))
+	add_child(quick_panel)
+	quick_panel.anchor_left = 1.0
+	quick_panel.anchor_right = 1.0
+	quick_panel.anchor_top = 1.0
+	quick_panel.anchor_bottom = 1.0
+	quick_panel.offset_left = -372
+	quick_panel.offset_right = -12
+	quick_panel.offset_top = -(TASKBAR_H + 344.0)
+	quick_panel.offset_bottom = -(TASKBAR_H + 10.0)
+	quick_panel.visible = false
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	quick_panel.add_child(margin)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	margin.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	var title := Ui.label("Quick settings", 13, Ui.TEXT_DIM)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var gear := Ui.flat_button("", 12)
+	gear.custom_minimum_size = Vector2(28, 24)
+	gear.add_child(Ui.icon("gear", 14, Ui.TEXT_DIM))
+	gear.pressed.connect(_open_settings_from_quick)
+	head.add_child(gear)
+	var toggles := HBoxContainer.new()
+	toggles.add_theme_constant_override("separation", 8)
+	v.add_child(toggles)
+	quick_night = _quick_toggle("Night light")
+	quick_night.pressed.connect(_on_quick_night)
+	toggles.add_child(quick_night)
+	quick_notify = _quick_toggle("Notifications")
+	quick_notify.pressed.connect(_on_quick_notify)
+	toggles.add_child(quick_notify)
+	v.add_child(_quick_slider("Brightness", true))
+	v.add_child(_quick_slider("Volume", false))
+	quick_status = Ui.label("", 10, Ui.TEXT_FAINT)
+	quick_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(quick_status)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(fill)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	v.add_child(foot)
+	var all_settings := Ui.flat_button("All settings", 11)
+	all_settings.custom_minimum_size = Vector2(0, 32)
+	all_settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	all_settings.pressed.connect(_open_settings_from_quick)
+	foot.add_child(all_settings)
+	var lock_now := Ui.flat_button("Lock", 11)
+	lock_now.custom_minimum_size = Vector2(72, 32)
+	lock_now.pressed.connect(_lock_from_quick)
+	foot.add_child(lock_now)
+	_sync_quick()
+
+func _quick_toggle(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 52)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 11)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return b
+
+func _quick_slider(text: String, is_bright: bool) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var label := Ui.label(text, 11, Ui.TEXT_DIM)
+	label.custom_minimum_size = Vector2(72, 0)
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(label)
+	var slider := HSlider.new()
+	slider.step = 1
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.custom_minimum_size = Vector2(0, 24)
+	var readout := Ui.label("", 11, Ui.TEXT)
+	readout.custom_minimum_size = Vector2(42, 0)
+	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	readout.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if is_bright:
+		slider.min_value = OSState.MIN_BRIGHTNESS
+		slider.max_value = 100
+		slider.value = OSState.brightness
+		quick_brightness = slider
+		quick_brightness_read = readout
+		slider.value_changed.connect(_on_quick_brightness.bind(readout))
+	else:
+		slider.min_value = 0
+		slider.max_value = 100
+		slider.value = OSState.volume
+		quick_volume = slider
+		quick_volume_read = readout
+		slider.value_changed.connect(_on_quick_volume.bind(readout))
+	row.add_child(slider)
+	row.add_child(readout)
+	return row
+
+func _style_quick_toggle(b: Button, on: bool, tint: Color) -> void:
+	if b == null:
+		return
+	var bg := Color(tint.r, tint.g, tint.b, 0.2) if on else Color(1, 1, 1, 0.05)
+	var edge := Color(tint.r, tint.g, tint.b, 0.5) if on else Color(1, 1, 1, 0.08)
+	b.add_theme_stylebox_override("normal", Ui.box(bg, 9, edge))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(bg.r, bg.g, bg.b, minf(bg.a + 0.07, 1.0)), 9, Color(1, 1, 1, 0.16)))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(bg.r, bg.g, bg.b, minf(bg.a + 0.12, 1.0)), 9, tint))
+
+func _sync_quick() -> void:
+	if quick_panel == null:
+		return
+	_style_quick_toggle(quick_night, OSState.night_light, Ui.WARN)
+	_style_quick_toggle(quick_notify, OSState.notifications, Ui.ACCENT)
+	quick_night.add_theme_color_override("font_color", Ui.TEXT if OSState.night_light else Ui.TEXT_DIM)
+	quick_notify.add_theme_color_override("font_color", Ui.TEXT if OSState.notifications else Ui.TEXT_DIM)
+	if quick_brightness != null:
+		quick_brightness.value = OSState.brightness
+	if quick_brightness_read != null:
+		quick_brightness_read.text = str(OSState.brightness) + "%"
+	if quick_volume != null:
+		quick_volume.value = OSState.volume
+	if quick_volume_read != null:
+		quick_volume_read.text = str(OSState.volume) + "%"
+	_refresh_quick_status()
+
+func _refresh_quick_status() -> void:
+	if quick_status == null:
+		return
+	if OSState.shift_over():
+		quick_status.text = "Shift over  ·  next sign-in starts a new day"
+		return
+	quick_status.text = "Shift ends in " + OSState.shift_remaining_text() + "  ·  " + OSState.local_ip
+
+func _on_quick_night() -> void:
+	OSState.set_night_light(not OSState.night_light)
+
+func _on_quick_notify() -> void:
+	OSState.set_notifications(not OSState.notifications)
+
+func _on_quick_brightness(value: float, readout: Label) -> void:
+	OSState.set_brightness(int(value))
+	readout.text = str(int(value)) + "%"
+
+func _on_quick_volume(value: float, readout: Label) -> void:
+	OSState.set_volume(int(value))
+	readout.text = str(int(value)) + "%"
+
+func _toggle_quick() -> void:
+	_set_quick(not _quick_open)
+
+func _set_quick(on: bool) -> void:
+	if on:
+		_set_start(false)
+	_quick_open = on
+	if quick_panel != null:
+		quick_panel.visible = on
+	if on:
+		_sync_quick()
+	if windows != null:
+		windows.set_focus_suspended(on or _start_open)
+
+func _open_settings_from_quick() -> void:
+	_set_quick(false)
+	_launch_and_close("settings")
+
+func _lock_from_quick() -> void:
+	_set_quick(false)
+	lock()
+
+func _build_jump_menu() -> void:
+	jump_menu = PopupMenu.new()
+	jump_menu.add_theme_font_override("font", Ui.font())
+	jump_menu.add_theme_font_size_override("font_size", 12)
+	jump_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.13, 0.98), 8, Color(1, 1, 1, 0.1), 1, 24))
+	jump_menu.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
+	jump_menu.id_pressed.connect(_on_jump_pressed)
+	add_child(jump_menu)
+
+func _open_jump_menu(app_id: String, win) -> void:
+	if jump_menu == null:
+		return
+	jump_menu.clear()
+	_jump_actions = []
+	var app := _app_for(app_id)
+	if app.is_empty():
+		return
+	var items := _jump_items(app_id)
+	if not items.is_empty():
+		jump_menu.add_item("Recent", -2)
+		jump_menu.set_item_disabled(jump_menu.item_count - 1, true)
+		for item in items:
+			jump_menu.add_item(String(item["title"]) + "   ·   " + String(item["sub"]), _jump_actions.size())
+			_jump_actions.append(item["action"])
+		jump_menu.add_separator()
+	jump_menu.add_item("Unpin from taskbar" if OSState.is_pinned(app_id) else "Pin to taskbar", _jump_actions.size())
+	_jump_actions.append(_toggle_pin.bind(app_id))
+	jump_menu.add_separator()
+	if win != null and is_instance_valid(win):
+		jump_menu.add_item("Close window", _jump_actions.size())
+		_jump_actions.append(_close_window.bind(win))
+	else:
+		jump_menu.add_item("Open " + String(app.get("name", app_id)), _jump_actions.size())
+		_jump_actions.append(_launch_and_close.bind(app_id))
+	var need := maxf(jump_menu.get_contents_minimum_size().y, 26.0 * float(maxi(jump_menu.item_count, 1)))
+	var mp := get_global_mouse_position()
+	var at := Vector2i(int(clampf(mp.x - 30.0, 8.0, maxf(size.x - 280.0, 8.0))), int(maxf(size.y - TASKBAR_H - need - 8.0, 8.0)))
+	jump_menu.popup(Rect2i(at, Vector2i(280, int(need))))
+
+func _jump_items(app_id: String) -> Array:
+	var out: Array = []
+	match app_id:
+		"explorer":
+			for item in _recent_files(4):
+				var path := String(item["path"])
+				out.append({"title": String(item["name"]), "sub": OSState.parent_path(path), "action": _open_file.bind(path)})
+		"notes":
+			for note in OSState.notes:
+				if out.size() >= 4:
+					break
+				var id := String(note["id"])
+				out.append({"title": String(note["title"]), "sub": "Edited " + String(note.get("updated", "")), "action": _open_note.bind(id)})
+		"photos":
+			for photo in OSState.photos():
+				if out.size() >= 4:
+					break
+				var path := String(photo.get("path", ""))
+				out.append({"title": String(photo.get("name", "")), "sub": OSState.parent_path(path), "action": _open_file.bind(path)})
+	return out
+
+func _on_jump_pressed(id: int) -> void:
+	if id < 0 or id >= _jump_actions.size():
+		return
+	var action: Callable = _jump_actions[id]
+	action.call()
+
+func _toggle_pin(app_id: String) -> void:
+	OSState.set_pinned(app_id, not OSState.is_pinned(app_id))
+	OSState.save_game()
+	_refresh_taskbar()
+
+func _close_window(win) -> void:
+	if is_instance_valid(win):
+		windows.close(win)
 
 func _build_start_menu() -> void:
 	start_menu = Panel.new()
@@ -424,11 +773,13 @@ func _toggle_start() -> void:
 	_set_start(not _start_open)
 
 func _set_start(on: bool) -> void:
+	if on:
+		_set_quick(false)
 	_start_open = on
 	if start_menu != null:
 		start_menu.visible = on
 	if windows != null:
-		windows.set_focus_suspended(on)
+		windows.set_focus_suspended(on or _quick_open)
 
 func _on_search(text: String) -> void:
 	if text.strip_edges() == "":
@@ -690,16 +1041,22 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	_idle = 0.0
-	if not _start_open:
+	if not (_start_open or _quick_open):
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_set_start(false)
+		_set_quick(false)
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var mp := get_global_mouse_position()
-		if start_menu.get_global_rect().has_point(mp) or start_button.get_global_rect().has_point(mp):
-			return
-		_set_start(false)
+		if _start_open:
+			if start_menu.get_global_rect().has_point(mp) or start_button.get_global_rect().has_point(mp):
+				return
+			_set_start(false)
+		if _quick_open:
+			if quick_panel.get_global_rect().has_point(mp) or tray_button.get_global_rect().has_point(mp):
+				return
+			_set_quick(false)
 
 func _build_display_layer() -> void:
 	display_dim = ColorRect.new()
@@ -714,6 +1071,7 @@ func _build_display_layer() -> void:
 	display_warm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func _apply_display() -> void:
+	_sync_quick()
 	if display_dim != null:
 		var dark := float(100 - OSState.brightness) / 100.0 * 0.62
 		display_dim.color = Color(0, 0, 0, dark)

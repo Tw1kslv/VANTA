@@ -61,6 +61,7 @@ func open(app_id: String, args: Dictionary = {}):
 	win.minimize_requested.connect(_on_minimize)
 	win.closed.connect(_on_close)
 	win.configure(app, content)
+	win.open_args = args.duplicate(true)
 	add_child(win)
 	var target: Vector2 = app["size"]
 	target.x = minf(target.x, maxf(640.0, size.x - 120.0))
@@ -143,6 +144,63 @@ func _make_content(app_id: String, args: Dictionary):
 			v.file_path = String(args.get("path", ""))
 			return v
 	return null
+
+func capture_session() -> Array:
+	var out: Array = []
+	for w in _windows:
+		if not is_instance_valid(w):
+			continue
+		if out.size() >= 8:
+			break
+		out.append({
+			"app": w.app_id,
+			"args": (w.open_args as Dictionary).duplicate(true),
+			"x": w.position.x,
+			"y": w.position.y,
+			"w": w.size.x,
+			"h": w.size.y,
+			"snap": w.snap,
+			"min": not w.visible,
+			"active": w == _active,
+		})
+	return out
+
+func restore_session(entries: Array) -> void:
+	if entries.is_empty():
+		return
+	var restore_active = null
+	var count := 0
+	for raw in entries:
+		if count >= 8:
+			break
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var data: Dictionary = raw
+		var app_id := String(data.get("app", ""))
+		if app_id == "" or _describe(app_id).is_empty():
+			continue
+		var raw_args = data.get("args", {})
+		var args: Dictionary = raw_args if typeof(raw_args) == TYPE_DICTIONARY else {}
+		var win = open(app_id, args)
+		if win == null or not is_instance_valid(win):
+			continue
+		count += 1
+		var area := available_rect()
+		var w := clampf(float(data.get("w", win.size.x)), 360.0, area.size.x)
+		var h := clampf(float(data.get("h", win.size.y)), 260.0, area.size.y)
+		win.size = Vector2(w, h)
+		var x := clampf(float(data.get("x", win.position.x)), -w + 180.0, area.size.x - 180.0)
+		var y := clampf(float(data.get("y", win.position.y)), 0.0, area.size.y - 44.0)
+		win.position = Vector2(x, y)
+		var snap := String(data.get("snap", ""))
+		if snap != "":
+			win.snap_to(snap)
+		if bool(data.get("min", false)):
+			_on_minimize(win)
+		if bool(data.get("active", false)):
+			restore_active = win
+	if restore_active != null and is_instance_valid(restore_active):
+		restore(restore_active)
 
 func bring_to_front(win) -> void:
 	if win == null or not is_instance_valid(win):
@@ -321,6 +379,8 @@ func _on_close(win) -> void:
 	win.queue_free()
 	_pick_active()
 	windows_changed.emit()
+	if OSState.session_ready:
+		OSState.save_if_changed()
 
 func _pick_active() -> void:
 	_active = null
