@@ -17,6 +17,9 @@ var _up: Button
 var _count: Label
 var _search: LineEdit
 
+var _menu: PopupMenu
+var _menu_actions: Array = []
+
 func _ready() -> void:
 	OSState.files_changed.connect(_on_files_changed)
 	_build()
@@ -128,6 +131,13 @@ func _build() -> void:
 	status.add_child(stm)
 	_count = Ui.label("", 11, Ui.TEXT_DIM)
 	stm.add_child(_count)
+	_menu = PopupMenu.new()
+	_menu.add_theme_font_override("font", Ui.font())
+	_menu.add_theme_font_size_override("font_size", 12)
+	_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.13, 0.98), 8, Color(1, 1, 1, 0.1), 1, 24))
+	_menu.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
+	_menu.id_pressed.connect(_on_menu_pressed)
+	add_child(_menu)
 
 func _nav(kind: String, tip: String) -> Button:
 	var b := Button.new()
@@ -260,7 +270,64 @@ func _item_button(node: Dictionary) -> Button:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(l)
 	b.pressed.connect(_activate.bind(node))
+	b.gui_input.connect(_on_item_input.bind(node))
 	return b
+
+func _on_item_input(event: InputEvent, node: Dictionary) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		_open_context(node)
+
+func _open_context(node: Dictionary) -> void:
+	if _menu == null:
+		return
+	_menu.clear()
+	_menu_actions = []
+	_menu.add_item("Open", _menu_action(_activate.bind(node)))
+	if node["type"] == "file":
+		for app in _open_with_apps(String(node["name"])):
+			_menu.add_item("Open with " + String(app["name"]), _menu_action(_open_with.bind(node, String(app["id"]))))
+	_menu.add_separator()
+	_menu.add_item("Add to archive", _menu_action(_add_to_archive.bind(node)))
+	_menu.add_separator()
+	_menu.add_item("Properties", _menu_action(_show_properties.bind(node)))
+	var need := maxf(_menu.get_contents_minimum_size().y, 24.0 * float(maxi(_menu.item_count, 1)))
+	var mp := get_global_mouse_position()
+	_menu.popup(Rect2i(Vector2i(int(mp.x), int(mp.y)), Vector2i(236, int(need))))
+
+func _menu_action(action: Callable) -> int:
+	_menu_actions.append(action)
+	return _menu_actions.size() - 1
+
+func _on_menu_pressed(id: int) -> void:
+	if id < 0 or id >= _menu_actions.size():
+		return
+	var action: Callable = _menu_actions[id]
+	action.call()
+
+func _open_with_apps(name: String) -> Array:
+	var ext := name.get_extension().to_lower()
+	var out: Array = [{"id": "viewer", "name": "Text Viewer"}]
+	if ext in ["png", "jpg", "jpeg"]:
+		out.push_front({"id": "photos", "name": "Photos"})
+	return out
+
+func _open_with(node: Dictionary, app_id: String) -> void:
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer == null:
+		return
+	if app_id == "photos":
+		layer.open("photos", {"path": String(node["path"])})
+		return
+	layer.open("viewer", {"path": String(node["path"])})
+
+func _add_to_archive(node: Dictionary) -> void:
+	var message := OSState.create_archive_of(String(node["path"]))
+	OSState.notify(message)
+	if message.begins_with("Created"):
+		OSState.save_if_changed()
+
+func _show_properties(node: Dictionary) -> void:
+	PropertiesDialog.ask(self, node)
 
 func _file_icon(name: String) -> Array:
 	if name == "":

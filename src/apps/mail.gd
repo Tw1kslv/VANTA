@@ -195,11 +195,18 @@ func _refresh_reader() -> void:
 			_reader.add_child(b)
 
 func _open_attachment(path: String) -> void:
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if path.begins_with("archive://"):
+		var bundle := path.trim_prefix("archive://")
+		if layer != null:
+			layer.open("archive", {"archive": bundle})
+		else:
+			OSState.notify("No desktop is available.")
+		return
 	var node := OSState.resolve(path)
 	if node.is_empty():
 		OSState.notify("That attachment is no longer in the file system.")
 		return
-	var layer = get_tree().get_first_node_in_group("window_layer")
 	if layer == null:
 		return
 	if node["type"] == "folder":

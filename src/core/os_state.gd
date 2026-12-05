@@ -707,6 +707,30 @@ func create_archive(name: String, folder: String) -> String:
 	pack.close()
 	return "Created " + file_name + " with " + str(files.size()) + " file" + ("" if files.size() == 1 else "s") + "."
 
+func create_archive_of(path: String, name: String = "") -> String:
+	var node := resolve(path)
+	if node.is_empty():
+		return "That item can't be packed."
+	if node["type"] == "folder":
+		return create_archive(name if name != "" else String(node["name"]), path)
+	var clean := (name if name != "" else String(node["name"]).get_basename()).strip_edges().validate_filename()
+	if clean == "":
+		return "An archive needs a name."
+	DirAccess.make_dir_recursive_absolute(ARCHIVE_DIR)
+	var file_name := clean + ".zip"
+	var suffix := 1
+	while FileAccess.file_exists(ARCHIVE_DIR.path_join(file_name)):
+		suffix += 1
+		file_name = clean + "-" + str(suffix) + ".zip"
+	var pack := ZIPPacker.new()
+	if pack.open(ARCHIVE_DIR.path_join(file_name)) != OK:
+		return "The archive could not be written."
+	pack.start_file(String(node["name"]))
+	pack.write_file(String(node.get("content", "")).to_utf8_buffer())
+	pack.close_file()
+	pack.close()
+	return "Created " + file_name + " with 1 file."
+
 func archive_entries(file: String) -> Array:
 	var out: Array = []
 	var path := ARCHIVE_DIR.path_join(file)
@@ -1210,6 +1234,7 @@ const REPORT_EVIDENCE_TARGET := 10
 var _mission_ready := false
 var _evidence_seq := 0
 var _report_submitted := false
+var _report_bundle := ""
 
 func _build_company() -> void:
 	if _company_ready:
@@ -1488,6 +1513,166 @@ func report_requirements() -> Dictionary:
 		"submitted": _report_submitted,
 	}
 
+func report_path() -> String:
+	return "/Documents/Clients/ACME/report.md"
+
+func report_bundle() -> String:
+	return _report_bundle
+
+func report_document_text() -> String:
+	_build_mission()
+	var t := sim_datetime()
+	var today := "%04d-%02d-%02d" % [int(t["year"]), int(t["month"]), int(t["day"])]
+	var summary_done := objective_done("t7", 0)
+	var findings_done := objective_done("t7", 1)
+	var status := "Draft"
+	if _report_submitted:
+		status = "Submitted"
+	elif summary_done and findings_done:
+		status = "Final"
+	var lines: Array = []
+	lines.append("# " + String(mission["title"]))
+	lines.append("")
+	lines.append("VANTA Security · Engagement " + String(mission["id"]))
+	lines.append("")
+	lines.append("- Client: " + String(mission["client"]))
+	lines.append("- Client lead: " + String(mission["lead"]))
+	lines.append("- Prepared by: " + user_name + " · " + user_role)
+	lines.append("- Prepared on: " + today)
+	lines.append("- Status: " + status)
+	lines.append("- Workstation: " + machine_name)
+	lines.append("")
+	lines.append("## 1. Scope")
+	lines.append("")
+	lines.append(String(mission["brief"]))
+	lines.append("")
+	lines.append("Hosts in scope: " + _report_scope_hosts())
+	lines.append("")
+	lines.append("## 2. Executive summary")
+	lines.append("")
+	if summary_done:
+		lines.append("The external assessment of " + String(mission["client"]) + " found " + str(vulnerabilities.size()) + " issues across the tested hosts. " + _report_severity_text())
+	else:
+		lines.append("Pending — not yet written.")
+	lines.append("")
+	lines.append("## 3. Findings")
+	lines.append("")
+	lines.append("| ID | Severity | CVSS | Host | Port | Finding | Reviewed |")
+	lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+	for vuln in vulnerabilities:
+		lines.append("| " + String(vuln["id"]) + " | " + String(vuln["severity"]) + " | " + String(vuln["cvss"]) + " | " + String(vuln["host"]) + " | " + str(int(vuln["port"])) + " | " + String(vuln["title"]) + " | " + ("yes" if reviewed_vulns.has(String(vuln["id"])) else "no") + " |")
+	if not findings_done:
+		lines.append("")
+		lines.append("Findings not yet documented in VulnScope.")
+	lines.append("")
+	lines.append("## 4. Evidence appendix")
+	lines.append("")
+	if evidence.is_empty():
+		lines.append("No evidence collected yet.")
+	else:
+		for i in range(evidence.size()):
+			var e: Dictionary = evidence[i]
+			lines.append(str(i + 1) + ". [" + String(e["id"]) + "] " + String(e["title"]) + " — " + String(e["detail"]) + " (" + String(e["source"]) + ", " + String(e["when"]) + ")")
+	lines.append("")
+	lines.append("## 5. Objectives")
+	lines.append("")
+	for task in tasks:
+		var list := objectives_for(String(task["id"]))
+		if list.is_empty():
+			continue
+		lines.append("### " + String(task["title"]))
+		for objective in list:
+			lines.append("- [" + ("x" if bool(objective["done"]) else " ") + "] " + String(objective["text"]))
+		lines.append("")
+	lines.append("## 6. Sign-off")
+	lines.append("")
+	lines.append("- Analyst: " + user_name)
+	lines.append("- Delivered to: " + String(mission["lead"]))
+	if _report_bundle != "":
+		lines.append("- Delivery bundle: " + _report_bundle)
+	return "\n".join(PackedStringArray(lines)) + "\n"
+
+func _report_scope_hosts() -> String:
+	var seen: Array = []
+	for vuln in vulnerabilities:
+		var key := String(vuln["host"])
+		if not seen.has(key):
+			seen.append(key)
+	if seen.is_empty():
+		return "none recorded"
+	return ", ".join(PackedStringArray(seen))
+
+func _report_severity_text() -> String:
+	var counts := {}
+	for vuln in vulnerabilities:
+		var key := String(vuln["severity"])
+		counts[key] = int(counts.get(key, 0)) + 1
+	var parts: Array = []
+	for key in ["Critical", "High", "Medium", "Low"]:
+		if int(counts.get(key, 0)) > 0:
+			parts.append(str(int(counts[key])) + " " + key.to_lower())
+	return "Severity mix: " + (", ".join(PackedStringArray(parts)) if not parts.is_empty() else "none") + "."
+
+func report_write_document() -> bool:
+	_build_mission()
+	var folder := "/Documents/Clients/ACME"
+	if resolve(folder).is_empty():
+		if resolve("/Documents/Clients").is_empty():
+			make_folder("/Documents", "Clients")
+		make_folder("/Documents/Clients", "ACME")
+	if resolve(folder).is_empty():
+		return false
+	return write_file(report_path(), report_document_text())
+
+func _report_appendix_text() -> String:
+	var lines: Array = ["# Evidence appendix", "", "Engagement " + String(mission["id"]) + " · " + String(mission["client"]), ""]
+	if evidence.is_empty():
+		lines.append("No evidence collected yet.")
+	for i in range(evidence.size()):
+		var e: Dictionary = evidence[i]
+		lines.append(str(i + 1) + ". [" + String(e["id"]) + "] " + String(e["title"]) + " — " + String(e["detail"]) + " (" + String(e["kind"]) + ", " + String(e["source"]) + ", " + String(e["when"]) + ")")
+	return "\n".join(PackedStringArray(lines)) + "\n"
+
+func _report_manifest_text() -> String:
+	var data := {
+		"engagement": String(mission["id"]),
+		"client": String(mission["client"]),
+		"lead": String(mission["lead"]),
+		"prepared_by": user_name,
+		"status": "submitted" if _report_submitted else "draft",
+		"generated": sim_long_stamp(),
+		"findings": vulnerabilities.size(),
+		"reviewed": reviewed_vulns.size(),
+		"evidence": evidence.size(),
+		"files": ["report.md", "evidence/appendix.md", "manifest.json"],
+	}
+	return JSON.stringify(data, "  ") + "\n"
+
+func report_deliver_bundle() -> String:
+	_build_mission()
+	report_write_document()
+	DirAccess.make_dir_recursive_absolute(ARCHIVE_DIR)
+	var base := String(mission["id"]) + "-assessment-bundle"
+	var file_name := base + ".zip"
+	var suffix := 1
+	while FileAccess.file_exists(ARCHIVE_DIR.path_join(file_name)):
+		suffix += 1
+		file_name = base + "-" + str(suffix) + ".zip"
+	var pack := ZIPPacker.new()
+	if pack.open(ARCHIVE_DIR.path_join(file_name)) != OK:
+		return ""
+	pack.start_file("report.md")
+	pack.write_file(report_document_text().to_utf8_buffer())
+	pack.close_file()
+	pack.start_file("evidence/appendix.md")
+	pack.write_file(_report_appendix_text().to_utf8_buffer())
+	pack.close_file()
+	pack.start_file("manifest.json")
+	pack.write_file(_report_manifest_text().to_utf8_buffer())
+	pack.close_file()
+	pack.close()
+	return file_name
+
 func report_export() -> bool:
 	_build_mission()
 	if evidence.size() < 6:
@@ -1546,8 +1731,19 @@ func report_submit() -> bool:
 			return false
 	_record("t7", 2, "report", "Final report submitted", "Delivered the ACME assessment report to " + String(mission["lead"]) + ".", "Report", "just now")
 	_report_submitted = true
-	mail.append({"id": "m7", "from": String(mission["lead"]), "address": "priya.nair@vanta.security", "subject": "ACME assessment delivered — thank you", "when": "now", "unread": true, "body": "Alex,\n\nThe ACME report landed and the client lead has it. Clean write-up, and the evidence trail is exactly what we needed.\n\nTake the rest of the day, then I will line up the next engagement.\n\nPriya", "attachments": []})
-	announcements.insert(0, {"title": "ACME assessment delivered", "author": String(mission["lead"]), "when": "just now", "body": "The ACME external network assessment has been submitted with " + str(evidence.size()) + " pieces of evidence. Nice work."})
+	var bundle := report_deliver_bundle()
+	_report_bundle = bundle
+	report_write_document()
+	var attachments: Array = []
+	if bundle != "":
+		attachments.append({"name": bundle, "path": "archive://" + bundle})
+		_record("t7", -1, "bundle", "Delivery bundle", bundle + " · report.md, evidence/appendix.md and manifest.json", "Report", "just now")
+	var bundle_line := ""
+	if bundle != "":
+		bundle_line = "The delivery bundle " + bundle + " carries the report, the evidence appendix and the manifest.\n\n"
+	mail.append({"id": "m7", "from": String(mission["lead"]), "address": "priya.nair@vanta.security", "subject": "ACME assessment delivered — thank you", "when": "now", "unread": true, "body": "Alex,\n\nThe ACME report landed and the client lead has it. " + bundle_line + "Clean write-up, and the evidence trail is exactly what we needed.\n\nTake the rest of the day, then I will line up the next engagement.\n\nPriya", "attachments": attachments})
+	var bundle_note := "" if bundle == "" else " The delivery bundle is " + bundle + "."
+	announcements.insert(0, {"title": "ACME assessment delivered", "author": String(mission["lead"]), "when": "just now", "body": "The ACME external network assessment has been submitted with " + str(evidence.size()) + " pieces of evidence." + bundle_note + " Nice work."})
 	performance["completed"] = int(performance["completed"]) + 1
 	career["delivered"] = int(career.get("delivered", 0)) + 1
 	career_reviews.insert(0, {"date": "just now", "title": "Engagement delivered · " + String(mission["id"]), "detail": "Submitted the " + String(mission["client"]) + " assessment report with " + str(evidence.size()) + " pieces of evidence."})
@@ -2529,6 +2725,7 @@ func _reset_session() -> void:
 	objectives = {}
 	reviewed_vulns = {}
 	_report_submitted = false
+	_report_bundle = ""
 	_evidence_seq = 0
 	career = {}
 	career_paths = []
@@ -2689,6 +2886,7 @@ func _payload() -> Dictionary:
 		"objectives": objectives,
 		"reviewed": reviewed_vulns,
 		"report_submitted": _report_submitted,
+		"report_bundle": _report_bundle,
 		"career": career,
 		"study": study_topics,
 		"certs": certifications,
@@ -2739,6 +2937,7 @@ func _apply_saved(data: Dictionary) -> void:
 	if typeof(rv) == TYPE_DICTIONARY:
 		reviewed_vulns = (rv as Dictionary).duplicate(true)
 	_report_submitted = bool(data.get("report_submitted", false))
+	_report_bundle = String(data.get("report_bundle", ""))
 	var cr = data.get("career")
 	if typeof(cr) == TYPE_DICTIONARY and not (cr as Dictionary).is_empty():
 		career = (cr as Dictionary).duplicate(true)

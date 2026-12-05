@@ -187,7 +187,10 @@ func _reuse(expr: String) -> void:
 	_display.caret_column = expr.length()
 	_on_typed(expr)
 
-func _evaluate(expr: String) -> Array:
+static func evaluate(expr: String) -> Array:
+	return _evaluate(expr)
+
+static func _evaluate(expr: String) -> Array:
 	var tokens := _tokenize(expr)
 	if tokens.is_empty():
 		return [true, ""] if expr.strip_edges() == "" else [false, "Nothing to calculate"]
@@ -233,7 +236,7 @@ func _evaluate(expr: String) -> Array:
 		rpn.append(top)
 	return _run_rpn(rpn)
 
-func _precedence(op: String) -> int:
+static func _precedence(op: String) -> int:
 	match op:
 		"^":
 			return 4
@@ -244,7 +247,7 @@ func _precedence(op: String) -> int:
 		_:
 			return 1
 
-func _tokenize(expr: String) -> Array:
+static func _tokenize(expr: String) -> Array:
 	var tokens: Array = []
 	var i := 0
 	var expect_value := true
@@ -300,7 +303,7 @@ func _tokenize(expr: String) -> Array:
 		return []
 	return tokens
 
-func _run_rpn(rpn: Array) -> Array:
+static func _run_rpn(rpn: Array) -> Array:
 	var stack: Array = []
 	for token in rpn:
 		var kind := String(token["kind"])
@@ -327,7 +330,7 @@ func _run_rpn(rpn: Array) -> Array:
 		return [false, "Incomplete expression"]
 	return [true, _fmt(float(stack[0]))]
 
-func _apply_op(op: String, a: float, b: float) -> float:
+static func _apply_op(op: String, a: float, b: float) -> float:
 	match op:
 		"+":
 			return a + b
@@ -342,7 +345,7 @@ func _apply_op(op: String, a: float, b: float) -> float:
 		_:
 			return pow(a, b)
 
-func _apply_func(name: String, a: float) -> float:
+static func _apply_func(name: String, a: float) -> float:
 	match name:
 		"sqrt":
 			return sqrt(a)
@@ -365,7 +368,7 @@ func _apply_func(name: String, a: float) -> float:
 		_:
 			return tan(a)
 
-func _fmt(value: float) -> String:
+static func _fmt(value: float) -> String:
 	if is_nan(value):
 		return "Undefined"
 	if is_inf(value):

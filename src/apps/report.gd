@@ -56,9 +56,14 @@ func _build() -> void:
 	v.add_theme_constant_override("separation", 10)
 	pad.add_child(v)
 	var req := OSState.report_requirements()
+	OSState.report_write_document()
 	v.add_child(_mission_card(req))
+	v.add_child(_document_card())
 	v.add_child(_checklist_card(req))
 	v.add_child(_evidence_card())
+	var bundle := _bundle_card()
+	if bundle != null:
+		v.add_child(bundle)
 
 func _mission_card(req: Dictionary) -> Control:
 	var p := CyberUi.card(LINE)
@@ -95,6 +100,117 @@ func _mission_card(req: Dictionary) -> Control:
 	if bool(req["submitted"]):
 		v.add_child(Ui.label("Delivered. The report is with the client lead.", 11, Ui.OK))
 	return p
+
+func _document_card() -> Control:
+	var p := CyberUi.card(LINE)
+	var v := CyberUi.inner(p, 14)
+	var path := OSState.report_path()
+	var node := OSState.resolve(path)
+	var content := String(node.get("content", ""))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	var title := Ui.label("Report document", 12, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(Ui.pill(_bytes_text(content.to_utf8_buffer().size()), Ui.ACCENT))
+	var req := OSState.report_requirements()
+	var status := "Draft"
+	if bool(req["submitted"]):
+		status = "Submitted"
+	elif bool(req["summary"]) and bool(req["findings_done"]):
+		status = "Final"
+	var meta := Ui.label(path + "  ·  " + status, 9, DIM)
+	meta.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	v.add_child(meta)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 168)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	var preview := Ui.label(_first_lines(content, 40), 9, Ui.TEXT_DIM)
+	preview.add_theme_font_override("font", Ui.mono())
+	preview.autowrap_mode = TextServer.AUTOWRAP_OFF
+	preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(preview)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 8)
+	v.add_child(buttons)
+	var open_doc := CyberUi.action_button("Open document", Color("#5ec8ff"))
+	open_doc.custom_minimum_size = Vector2(0, 30)
+	open_doc.pressed.connect(_open_path.bind(path))
+	buttons.add_child(open_doc)
+	var open_folder := Ui.flat_button("Show in File Explorer", 11)
+	open_folder.custom_minimum_size = Vector2(0, 30)
+	open_folder.pressed.connect(_open_path.bind("/Documents/Clients/ACME"))
+	buttons.add_child(open_folder)
+	return p
+
+func _bundle_card() -> Control:
+	var bundle := OSState.report_bundle()
+	if bundle == "":
+		return null
+	var p := CyberUi.card(LINE)
+	var v := CyberUi.inner(p, 14)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	var title := Ui.label("Delivery bundle", 12, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(Ui.pill(bundle, Ui.OK))
+	v.add_child(Ui.label("%s  ·  delivered to %s" % [_bytes_text(OSState.archive_size(bundle)), String(OSState.mission["lead"])], 9, DIM))
+	for entry in OSState.archive_entries(bundle):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		var icon := UiIcon.new("bin" if bool(entry["dir"]) else "file", 12, Ui.TEXT_DIM)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(icon)
+		var name_label := Ui.label(String(entry["name"]), 10, Ui.TEXT_DIM)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.add_theme_font_override("font", Ui.mono())
+		row.add_child(name_label)
+		row.add_child(Ui.label("" if bool(entry["dir"]) else _bytes_text(int(entry["bytes"])), 9, DIM))
+	var open_bundle := CyberUi.action_button("Open in Archive Manager", Color("#c8b48a"))
+	open_bundle.custom_minimum_size = Vector2(0, 30)
+	open_bundle.pressed.connect(_open_bundle.bind(bundle))
+	v.add_child(open_bundle)
+	return p
+
+func _open_path(path: String) -> void:
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer == null:
+		return
+	if OSState.resolve(path).is_empty():
+		OSState.notify("That path is gone from the file system.")
+		return
+	if OSState.resolve(path)["type"] == "folder":
+		layer.open("explorer", {"path": path})
+	else:
+		layer.open("viewer", {"path": path})
+
+func _open_bundle(bundle: String) -> void:
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer == null:
+		return
+	layer.open("archive", {"archive": bundle})
+
+func _first_lines(text: String, limit: int) -> String:
+	var lines := text.split("\n")
+	var out: Array = []
+	for i in range(mini(lines.size(), limit)):
+		out.append(String(lines[i]))
+	var joined := "\n".join(PackedStringArray(out))
+	if lines.size() > limit:
+		joined += "\n…"
+	return joined
+
+func _bytes_text(bytes: int) -> String:
+	if bytes < 1024:
+		return "%d B" % bytes
+	if bytes < 1024 * 1024:
+		return "%.1f KB" % (float(bytes) / 1024.0)
+	return "%.1f MB" % (float(bytes) / (1024.0 * 1024.0))
 
 func _checklist_card(req: Dictionary) -> Control:
 	var p := CyberUi.card(LINE)

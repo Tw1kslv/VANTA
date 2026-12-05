@@ -50,6 +50,12 @@ const HELP := [
 	["ping <host>", "Probe a simulated host"],
 	["tasklist", "List running processes"],
 	["taskkill /PID <pid>", "End an application process"],
+	["notes [list|open <id>|new <title>]", "Work with the Notes app"],
+	["calc <expression>", "Evaluate an expression with Calculator"],
+	["photos [list|open <name>]", "Work with the Photos app"],
+	["archive list|new|entries|extract|delete", "Manage ZIP archives (Archive Manager)"],
+	["zip <folder> [name]", "Shortcut for archive new"],
+	["unzip <file> [target]", "Shortcut for archive extract"],
 	["exit", "Close this terminal"],
 ]
 
@@ -307,6 +313,18 @@ func _run(stage: String, piped: Array) -> Dictionary:
 			return {"out": _tasklist(), "err": ""}
 		"taskkill", "stop-process":
 			return _taskkill(args)
+		"notes", "note":
+			return _notes(args)
+		"calc":
+			return _calc(args)
+		"photos", "pictures":
+			return _photos(args)
+		"archive":
+			return _archive(args)
+		"zip":
+			return _archive(["new"] + args)
+		"unzip":
+			return _archive(["extract"] + args)
 		"exit":
 			_close_window()
 			return {"out": [], "err": ""}
@@ -929,6 +947,131 @@ func _remote_help_lines() -> Array:
 		"  echo <text>               Print text (supports > and >>)",
 		"  exit                      Return to the local workstation",
 	]
+
+func _notes(args: Array) -> Dictionary:
+	var sub := "list" if args.is_empty() else String(args[0]).to_lower()
+	if sub == "open":
+		if args.size() < 2:
+			return {"out": [], "err": "Usage: notes open <id>"}
+		var id := String(args[1]).to_lower()
+		var note := OSState.note_by_id(id)
+		if note.is_empty():
+			return {"out": [], "err": "No note with id '%s'." % id}
+		var layer = get_tree().get_first_node_in_group("window_layer")
+		if layer == null:
+			return {"out": [], "err": "No desktop is available."}
+		layer.open("notes", {"note": id})
+		return {"out": ["Opened " + String(note["title"]) + "."], "err": ""}
+	if sub == "new":
+		var id := OSState.new_note()
+		var title := ""
+		if args.size() > 1:
+			title = " ".join(PackedStringArray(args.slice(1)))
+			OSState.update_note(id, title, "")
+		OSState.save_if_changed()
+		var note := OSState.note_by_id(id)
+		return {"out": ["Created " + id + " · " + String(note.get("title", ""))], "err": ""}
+	if sub != "list":
+		return {"out": [], "err": "Usage: notes [list|open <id>|new <title>]"}
+	if OSState.notes.is_empty():
+		return {"out": ["No notes yet. Try 'notes new <title>'."], "err": ""}
+	var out: Array = []
+	for note in OSState.notes:
+		out.append(String(note["id"]).rpad(7) + String(note["updated"]).rpad(7) + " " + String(note["title"]))
+	return {"out": out, "err": ""}
+
+func _calc(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "Usage: calc <expression>"}
+	var expr := " ".join(PackedStringArray(args))
+	var outcome := CalculatorApp.evaluate(expr)
+	if not bool(outcome[0]):
+		return {"out": [], "err": String(outcome[1])}
+	var value := String(outcome[1])
+	OSState.calc_history.push_front(expr + "  =  " + value)
+	while OSState.calc_history.size() > 12:
+		OSState.calc_history.pop_back()
+	OSState.save_if_changed()
+	return {"out": [value], "err": ""}
+
+func _photos(args: Array) -> Dictionary:
+	var sub := "list" if args.is_empty() else String(args[0]).to_lower()
+	if sub == "open":
+		if args.size() < 2:
+			return {"out": [], "err": "Usage: photos open <name>"}
+		var needle := " ".join(PackedStringArray(args.slice(1))).to_lower()
+		for photo in OSState.photos():
+			var name := String(photo["name"])
+			if name.to_lower() == needle or String(photo["path"]).to_lower() == needle:
+				var layer = get_tree().get_first_node_in_group("window_layer")
+				if layer == null:
+					return {"out": [], "err": "No desktop is available."}
+				layer.open("photos", {"path": String(photo["path"])})
+				return {"out": ["Opened " + name + "."], "err": ""}
+		return {"out": [], "err": "No picture named '%s'." % needle}
+	if sub != "list":
+		return {"out": [], "err": "Usage: photos [list|open <name>]"}
+	var out: Array = []
+	for photo in OSState.photos():
+		out.append(String(photo["name"]).rpad(22) + String(photo["taken"]).rpad(18) + " " + String(photo.get("caption", "")))
+	if out.is_empty():
+		out.append("No pictures in /Pictures.")
+	return {"out": out, "err": ""}
+
+func _archive(args: Array) -> Dictionary:
+	var sub := "list"
+	var rest: Array = []
+	if not args.is_empty():
+		sub = String(args[0]).to_lower()
+		rest = args.slice(1)
+	match sub:
+		"list":
+			var files := OSState.archive_paths()
+			if files.is_empty():
+				return {"out": ["No archives yet. Try 'archive new <folder>'."], "err": ""}
+			var out: Array = []
+			for file in files:
+				out.append(String(file).rpad(38) + _bytes_text(OSState.archive_size(String(file))))
+			return {"out": out, "err": ""}
+		"new":
+			if rest.is_empty():
+				return {"out": [], "err": "Usage: archive new <folder> [name]"}
+			var message := OSState.create_archive(String(rest[1]) if rest.size() > 1 else "", String(rest[0]))
+			if message.begins_with("Created"):
+				return {"out": [message], "err": ""}
+			return {"out": [], "err": message}
+		"entries":
+			if rest.is_empty():
+				return {"out": [], "err": "Usage: archive entries <file>"}
+			var entries := OSState.archive_entries(String(rest[0]))
+			if entries.is_empty():
+				return {"out": [], "err": "No archive named '%s'." % String(rest[0])}
+			var out: Array = []
+			for entry in entries:
+				out.append(String(entry["name"]) + ("" if bool(entry["dir"]) else "   " + _bytes_text(int(entry["bytes"]))))
+			return {"out": out, "err": ""}
+		"extract":
+			if rest.is_empty():
+				return {"out": [], "err": "Usage: archive extract <file> [target]"}
+			var target := String(rest[1]) if rest.size() > 1 else cwd
+			var message := OSState.extract_archive(String(rest[0]), _to_vfs(target))
+			if message.begins_with("Extracted"):
+				return {"out": [message], "err": ""}
+			return {"out": [], "err": message}
+		"delete":
+			if rest.is_empty():
+				return {"out": [], "err": "Usage: archive delete <file>"}
+			if OSState.delete_archive(String(rest[0])):
+				return {"out": ["Deleted " + String(rest[0]) + "."], "err": ""}
+			return {"out": [], "err": "No archive named '%s'." % String(rest[0])}
+	return {"out": [], "err": "Unknown archive action. Try list, new, entries, extract or delete."}
+
+func _bytes_text(bytes: int) -> String:
+	if bytes < 1024:
+		return "%d B" % bytes
+	if bytes < 1024 * 1024:
+		return "%.1f KB" % (float(bytes) / 1024.0)
+	return "%.1f MB" % (float(bytes) / (1024.0 * 1024.0))
 
 func _close_window() -> void:
 	var node := get_parent()
