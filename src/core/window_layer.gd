@@ -25,6 +25,9 @@ var _snap_hint := ""
 var _resize = null
 var _resize_origin := Vector2.ZERO
 var _resize_base := Vector2.ZERO
+var _resize_base_pos := Vector2.ZERO
+var _resize_mode := "br"
+var _snap_flyout: SnapFlyout = null
 var _preview: Panel = null
 var _focus_suspended := false
 
@@ -173,6 +176,7 @@ func open(app_id: String, args: Dictionary = {}):
 	win.position = spot.clamp(Vector2(16, 16), (area - target).max(Vector2(16, 16)))
 	_windows.append(win)
 	bring_to_front(win)
+	win.animate_open()
 	windows_changed.emit()
 	match app_id:
 		"portal":
@@ -337,6 +341,7 @@ func restore(win) -> void:
 	if win == null or not is_instance_valid(win):
 		return
 	win.minimized = false
+	win.settle()
 	if win.desktop != current_desktop:
 		win.desktop = clampi(win.desktop, 0, desktops.size() - 1)
 		current_desktop = win.desktop
@@ -377,14 +382,59 @@ func start_drag(win, offset: Vector2) -> void:
 func start_resize(win, origin: Vector2, base: Vector2) -> void:
 	if win == null:
 		return
+	start_edge_resize(win, "br")
+
+func start_edge_resize(win, mode: String) -> void:
+	if win == null or not is_instance_valid(win):
+		return
 	if win.is_snapped():
 		win.unsnap()
-		base = win.size
 	_resize = win
-	_resize_origin = origin
-	_resize_base = base
+	_resize_mode = mode
+	_resize_origin = get_global_mouse_position()
+	_resize_base = win.size
+	_resize_base_pos = win.position
 	_snap_hint = ""
 	_hide_preview()
+
+func snap_hover(win, cap: Control, on: bool) -> void:
+	if win == null or not is_instance_valid(win):
+		return
+	if _snap_flyout == null or not is_instance_valid(_snap_flyout):
+		_snap_flyout = SnapFlyout.new()
+		add_child(_snap_flyout)
+		_snap_flyout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_snap_flyout.attach(self, cap, win, _on_snap_pick.bind(win))
+	if on:
+		_snap_flyout.arm_show()
+	else:
+		_snap_flyout.disarm()
+
+func _on_snap_pick(win, zone: String) -> void:
+	if is_instance_valid(win):
+		win.snap_to(zone)
+
+func open_system_menu(win, at: Vector2) -> void:
+	if win == null or not is_instance_valid(win):
+		return
+	var items: Array = []
+	if win.is_snapped():
+		items.append({"id": "max", "label": "Restore", "icon": "max", "action": win.unsnap})
+	else:
+		items.append({"id": "max", "label": "Maximize", "icon": "max", "action": win.toggle_maximize})
+	items.append({"id": "move", "label": "Move", "icon": "pin", "action": _start_move.bind(win)})
+	items.append({"id": "size", "label": "Size", "icon": "grip", "action": start_edge_resize.bind(win, "br")})
+	items.append({"separator": true})
+	items.append({"id": "min", "label": "Minimize", "icon": "min", "action": _on_minimize.bind(win)})
+	items.append({"separator": true})
+	items.append({"id": "close", "label": "Close", "icon": "close", "tint": Ui.DANGER, "action": _on_close.bind(win)})
+	ShellMenu.open_in(self, at - get_global_rect().position, items, 200, "below-left")
+
+func _start_move(win) -> void:
+	if is_instance_valid(win) and win.is_snapped():
+		win.unsnap()
+	if is_instance_valid(win):
+		start_drag(win, Vector2(win.size.x * 0.5, 18.0))
 
 func _input(event: InputEvent) -> void:
 	if not _interactive():
@@ -397,7 +447,7 @@ func _input(event: InputEvent) -> void:
 			_drag.position = target
 			_update_preview(get_local_mouse_position())
 	if _resize != null and event is InputEventMouseMotion:
-		_resize.resize_to(_resize_base + (get_global_mouse_position() - _resize_origin))
+		_resize.resize_from(_resize_base_pos, _resize_base, get_global_mouse_position() - _resize_origin, _resize_mode)
 	if event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and (event.alt_pressed or event.meta_pressed):
 		var win = _active
 		if win != null and is_instance_valid(win) and win.visible:
@@ -491,9 +541,9 @@ func _on_minimize(win) -> void:
 	if win == null or not is_instance_valid(win):
 		return
 	win.minimized = true
-	win.visible = false
 	if _active == win:
 		_pick_active()
+	win.animate_minimize()
 	windows_changed.emit()
 
 func _on_close(win) -> void:
@@ -502,7 +552,7 @@ func _on_close(win) -> void:
 	_windows.erase(win)
 	if _active == win:
 		_active = null
-	win.queue_free()
+	win.animate_close()
 	_pick_active()
 	windows_changed.emit()
 	if OSState.session_ready:

@@ -44,10 +44,13 @@ var quick_volume: HSlider
 var quick_volume_read: Label
 var quick_status: Label
 var jump_menu: PopupMenu
-var power_menu: PopupMenu
+var power_menu: ShellMenu = null
 var power_button: Button
+var clock_button: Control = null
+var calendar_flyout: CalendarFlyout = null
 
 var _jump_actions: Array = []
+var _overflow: Array = []
 var _start_fit_token := 0
 
 var _search_actions: Array = []
@@ -85,7 +88,7 @@ func _ready() -> void:
 	_build_induction()
 	_build_quick_settings()
 	_build_jump_menu()
-	_build_power_menu()
+	_build_calendar_flyout()
 	_build_task_view()
 	windows.set_desktops(OSState.desktop_names, OSState.desktop_index)
 	if not OSState.window_session.is_empty():
@@ -150,6 +153,7 @@ func _build_taskbar() -> void:
 	margin.add_theme_constant_override("margin_top", 7)
 	margin.add_theme_constant_override("margin_bottom", 7)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.gui_input.connect(_on_taskbar_input)
 	bar.add_child(margin)
 	# Windows 11 keeps Start, Task view and the app icons as one centered group,
 	# with the status cluster pinned to the right edge of the bar.
@@ -239,6 +243,8 @@ func _build_taskbar() -> void:
 	clock_box.add_theme_constant_override("separation", 0)
 	clock_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(clock_box)
+	# The clock text itself opens the calendar flyout.
+	clock_button = clock_box
 	var clock_top := HBoxContainer.new()
 	clock_top.add_theme_constant_override("separation", 8)
 	clock_top.alignment = BoxContainer.ALIGNMENT_END
@@ -246,6 +252,7 @@ func _build_taskbar() -> void:
 	clock_box.add_child(clock_top)
 	shift_label = Ui.label("", 9, Ui.TEXT_FAINT)
 	shift_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	shift_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clock_top.add_child(shift_label)
 	clock_label = Ui.label("", 12, Ui.TEXT)
 	clock_top.add_child(clock_label)
@@ -256,10 +263,26 @@ func _build_taskbar() -> void:
 	clock_box.add_child(clock_bottom)
 	desktop_label = Ui.label("", 9, Ui.TEXT_FAINT)
 	desktop_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	desktop_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clock_bottom.add_child(desktop_label)
 	date_label = Ui.label("", 10, Ui.TEXT_DIM)
 	clock_bottom.add_child(date_label)
+	for l in [shift_label, clock_label, desktop_label, date_label]:
+		_wire_clock(l)
 	_refresh_taskbar()
+
+func _wire_clock(l: Control) -> void:
+	if l == null:
+		return
+	l.mouse_filter = Control.MOUSE_FILTER_STOP
+	l.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	l.tooltip_text = "Calendar"
+	l.gui_input.connect(_on_clock_input)
+
+func _on_clock_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_toggle_calendar()
+		get_viewport().set_input_as_handled()
 
 func _start_clock() -> void:
 	_update_clock()
@@ -302,6 +325,7 @@ func _refresh_taskbar() -> void:
 	for c in running_box.get_children():
 		running_box.remove_child(c)
 		c.queue_free()
+	_overflow = []
 	var active = windows.get_active()
 	var current := int(windows.current_desktop)
 	var running := {}
@@ -309,17 +333,30 @@ func _refresh_taskbar() -> void:
 		if w.desktop != current:
 			continue
 		running[w.app_id] = true
+	var entries: Array = []
 	for pin in OSState.pinned_apps:
 		var app_id := String(pin)
 		if running.has(app_id):
 			continue
 		var pinned := _pinned_button(app_id)
 		if pinned != null:
-			running_box.add_child(pinned)
+			entries.append({"button": pinned, "app": app_id, "window": null})
 	for w in windows.get_windows():
 		if w.desktop != current:
 			continue
-		running_box.add_child(_window_button(w, active))
+		entries.append({"button": _window_button(w, active), "app": String(w.app_id), "window": w})
+	# Taskbar overflow: icons that no longer fit beside the clock move into a
+	# list instead of squeezing the centered group off its own bar.
+	var cap := maxi(4, int((size.x - 470.0) / 52.0))
+	if entries.size() > cap:
+		var keep := maxi(cap - 1, 1)
+		while entries.size() > keep:
+			_overflow.push_front(entries[entries.size() - 1])
+			entries.remove_at(entries.size() - 1)
+	for e in entries:
+		running_box.add_child(e["button"])
+	if not _overflow.is_empty():
+		running_box.add_child(_overflow_button())
 	if desktop_label != null:
 		if windows.desktop_count() > 1:
 			desktop_label.text = "Desktop %d of %d" % [current + 1, windows.desktop_count()]
@@ -329,13 +366,15 @@ func _refresh_taskbar() -> void:
 func _taskbar_icon_button(kind: String, px: int, tint: Color, tip: String) -> Button:
 	var b := Button.new()
 	b.flat = true
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(46, 42)
 	b.tooltip_text = tip
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.12), 7))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.18), 7))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	Ui.focus_ring(b, 7)
 	var holder := CenterContainer.new()
 	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -350,17 +389,17 @@ func _window_button(w, active) -> Button:
 	# A focused app gets a light overlay behind its icon; one that is open but
 	# in the background (or minimized) gets a short white line underneath.
 	if lit:
-		b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.12), 7))
-		b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.15), 7))
+		b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.16), 7, Color(1, 1, 1, 0.12)))
+		b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.2), 7))
 	else:
 		var line := Panel.new()
-		line.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.78), 2))
+		line.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.82), 2))
 		line.anchor_left = 0.5
 		line.anchor_right = 0.5
 		line.anchor_top = 1.0
 		line.anchor_bottom = 1.0
-		line.offset_left = -8
-		line.offset_right = 8
+		line.offset_left = -9
+		line.offset_right = 9
 		line.offset_top = -7
 		line.offset_bottom = -4
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -398,6 +437,62 @@ func _on_window_button_input(event: InputEvent, w) -> void:
 func _on_pinned_button_input(event: InputEvent, app_id: String) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		_open_jump_menu(app_id, null)
+
+func _overflow_button() -> Button:
+	var b := _taskbar_icon_button("more", 16, Ui.TEXT_DIM, "More windows")
+	b.pressed.connect(_open_overflow)
+	return b
+
+func _open_overflow() -> void:
+	var items: Array = []
+	for raw in _overflow:
+		var win = raw["window"]
+		if win != null and is_instance_valid(win):
+			items.append({"id": "win", "label": String(win.app_name), "icon": "windows", "action": windows.restore.bind(win)})
+		else:
+			var app := _app_for(String(raw["app"]))
+			items.append({"id": "app", "label": String(app.get("name", raw["app"])), "icon": String(app.get("icon", "folder")), "action": launch.bind(String(raw["app"]))})
+	var at := running_box.get_global_rect().position + Vector2(running_box.size.x, 0)
+	ShellMenu.open_in(self, at, items, 226, "above-right")
+
+func _on_taskbar_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if mb.button_index != MOUSE_BUTTON_RIGHT or not mb.pressed:
+		return
+	var items: Array = [
+		{"id": "start", "label": "Open Start", "icon": "windows", "action": _set_start.bind(true)},
+		{"id": "taskview", "label": "Task View", "icon": "grid", "action": _toggle_task_view},
+		{"id": "taskmgr", "label": "Task Manager", "icon": "monitor", "action": _launch_and_close.bind("taskmgr")},
+		{"separator": true},
+		{"id": "settings", "label": "Taskbar settings", "icon": "gear", "action": _launch_and_close.bind("settings")},
+		{"id": "desktop", "label": "Show desktop", "icon": "monitor", "action": _show_desktop_all},
+	]
+	ShellMenu.open_in(self, get_global_mouse_position(), items, 224, "above-left")
+	get_viewport().set_input_as_handled()
+
+func _show_desktop_all() -> void:
+	for w in windows.get_windows():
+		if is_instance_valid(w) and w.visible and not w.minimized:
+			windows.minimize(w)
+
+func _open_desktop_menu(at: Vector2) -> void:
+	var items: Array = [
+		{"id": "terminal", "label": "Open Terminal", "icon": "terminal", "action": launch.bind("terminal")},
+		{"id": "explorer", "label": "Open File Explorer", "icon": "folder", "action": launch.bind("explorer")},
+		{"separator": true},
+		{"id": "view", "label": "Task View", "icon": "grid", "action": _toggle_task_view},
+		{"id": "display", "label": "Display settings", "icon": "monitor", "action": _launch_and_close.bind("settings")},
+		{"id": "personalize", "label": "Personalize", "icon": "image", "action": _launch_and_close.bind("settings")},
+		{"separator": true},
+		{"id": "refresh", "label": "Refresh desktop", "icon": "activity", "action": _refresh_desktop},
+	]
+	ShellMenu.open_in(self, at, items, 228, "below-left")
+
+func _refresh_desktop() -> void:
+	get_tree().call_group("desktop_icons", "clear_selection")
+	OSState.notify("Desktop refreshed.")
 
 func _app_for(app_id: String) -> Dictionary:
 	for a in OSState.apps:
@@ -480,7 +575,9 @@ func _build_quick_settings() -> void:
 func _quick_toggle(text: String) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	Ui.focus_ring(b, 9)
 	b.custom_minimum_size = Vector2(0, 52)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_font_size_override("font_size", 11)
@@ -575,11 +672,15 @@ func _toggle_quick() -> void:
 func _set_quick(on: bool) -> void:
 	if on:
 		_set_start(false)
+		_close_task_view()
 		if notification_center != null:
-			notification_center.visible = false
+			Ui.fade(notification_center, false, 0.98, 1.0)
+		if calendar_flyout != null and calendar_flyout.visible:
+			calendar_flyout.close()
+		ShellMenu.close_all(get_tree())
 	_quick_open = on
 	if quick_panel != null:
-		quick_panel.visible = on
+		Ui.fade(quick_panel, on, 0.97, 1.0)
 	if on:
 		_sync_quick()
 	if windows != null:
@@ -621,10 +722,11 @@ func _toggle_notifications() -> void:
 		_set_start(false)
 		_set_quick(false)
 		_close_task_view()
+		if calendar_flyout != null and calendar_flyout.visible:
+			calendar_flyout.close()
+		ShellMenu.close_all(get_tree())
 		OSState.mark_notifications_read()
-		notification_center.visible = true
-	else:
-		notification_center.visible = false
+	Ui.fade(notification_center, on, 0.97, 1.0)
 
 func _on_notifications_changed() -> void:
 	_refresh_notification_badge()
@@ -683,7 +785,10 @@ func _toggle_task_view() -> void:
 	_set_start(false)
 	_set_quick(false)
 	if notification_center != null:
-		notification_center.visible = false
+		Ui.fade(notification_center, false, 0.98, 1.0)
+	if calendar_flyout != null and calendar_flyout.visible:
+		calendar_flyout.close()
+	ShellMenu.close_all(get_tree())
 	task_view.show_view()
 
 func _close_task_view() -> void:
@@ -856,7 +961,9 @@ func _build_start_menu() -> void:
 func _app_tile(app: Dictionary, installed: bool) -> Button:
 	var b := Button.new()
 	b.flat = true
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	Ui.focus_ring(b, 8)
 	b.custom_minimum_size = Vector2(96, 88)
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.08), 8))
@@ -1042,11 +1149,18 @@ func _toggle_start() -> void:
 func _set_start(on: bool) -> void:
 	if on:
 		_set_quick(false)
+		_close_task_view()
 		if notification_center != null:
-			notification_center.visible = false
+			Ui.fade(notification_center, false, 0.98, 1.0)
+		if calendar_flyout != null and calendar_flyout.visible:
+			calendar_flyout.close()
 	_start_open = on
 	if start_menu != null:
-		start_menu.visible = on
+		Ui.fade(start_menu, on, 0.97, 1.0)
+	if on:
+		ShellMenu.close_all(get_tree())
+		if search_box != null:
+			search_box.grab_focus.call_deferred()
 	if windows != null:
 		windows.set_focus_suspended(on or _quick_open)
 
@@ -1231,44 +1345,44 @@ func _on_more() -> void:
 	_more_recent = not _more_recent
 	_fill_start_body()
 
-func _build_power_menu() -> void:
-	power_menu = PopupMenu.new()
-	power_menu.add_theme_font_override("font", Ui.font())
-	power_menu.add_theme_font_size_override("font_size", 12)
-	power_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.075, 0.081, 0.099, 0.985), 10, Color(1, 1, 1, 0.1), 1, 30))
-	power_menu.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
-	power_menu.add_item("Lock", 0)
-	power_menu.add_item("Sleep", 1)
-	power_menu.add_item("Sign out", 2)
-	power_menu.add_separator()
-	power_menu.add_item("Shut down", 3)
-	power_menu.id_pressed.connect(_on_power_item)
-	add_child(power_menu)
+func _build_calendar_flyout() -> void:
+	calendar_flyout = CalendarFlyout.new()
+	calendar_flyout.name = "Calendar"
+	add_child(calendar_flyout)
+	calendar_flyout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func _toggle_calendar() -> void:
+	if calendar_flyout == null:
+		return
+	if calendar_flyout.visible:
+		calendar_flyout.close()
+		return
+	_set_start(false)
+	_set_quick(false)
+	_close_task_view()
+	if notification_center != null:
+		notification_center.visible = false
+	ShellMenu.close_all(get_tree())
+	calendar_flyout.open(clock_button, self)
 
 func _open_power_menu() -> void:
-	if power_menu == null or power_button == null:
+	if power_button == null:
 		return
-	var need := maxf(power_menu.get_contents_minimum_size().y, 26.0 * 5.0)
-	var at := Vector2i(int(maxf(power_button.global_position.x - 120.0, 8.0)), int(maxf(power_button.global_position.y - need - 10.0, 8.0)))
-	power_menu.popup(Rect2i(at, Vector2i(210, int(need))))
-
-func _on_power_item(id: int) -> void:
-	match id:
-		0:
-			lock()
-		1:
-			_sleep()
-		2:
-			_sign_out()
-		3:
-			_shut_down()
+	var items: Array = [
+		{"id": "lock", "label": "Lock", "icon": "user", "action": lock},
+		{"id": "sleep", "label": "Sleep", "icon": "clock", "action": _sleep},
+		{"id": "signout", "label": "Sign out", "icon": "terminal", "action": _sign_out},
+		{"separator": true},
+		{"id": "shutdown", "label": "Shut down", "icon": "power", "tint": Ui.DANGER, "action": _shut_down},
+	]
+	power_menu = ShellMenu.open_for(self, power_button, items, 200, "above-right")
 
 func _on_power() -> void:
 	# The power button lives in the Start menu footer. Closing the menu here
 	# would take the button away with it, so the menu stays open behind the
 	# flyout and the button keeps toggling it.
-	if power_menu != null and power_menu.visible:
-		power_menu.hide()
+	if power_menu != null and is_instance_valid(power_menu) and power_menu.visible:
+		power_menu.close()
 		return
 	if not _start_open:
 		_set_start(true)
@@ -1399,6 +1513,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().call_group("desktop_icons", "clear_selection")
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		Ui.keyboard_nav = true
+	elif event is InputEventMouseButton or event is InputEventMouseMotion:
+		Ui.keyboard_nav = false
 	if _sleep_layer != null:
 		if (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed):
 			_wake()
@@ -1406,6 +1524,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		get_tree().call_group("desktop_icons", "clear_selection")
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+		_open_desktop_at()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		get_tree().call_group("desktop_icons", "clear_selection")
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L and (event.ctrl_pressed or event.meta_pressed):
@@ -1452,6 +1573,31 @@ func _input(event: InputEvent) -> void:
 			if quick_panel.get_global_rect().has_point(mp) or tray_button.get_global_rect().has_point(mp):
 				return
 			_set_quick(false)
+
+func _open_desktop_at() -> void:
+	var mp := get_global_mouse_position()
+	if windows == null or not windows.available_rect().has_point(mp):
+		return
+	if _over_shell(mp):
+		return
+	for w in windows.get_windows():
+		if is_instance_valid(w) and w.visible and w.get_global_rect().has_point(mp):
+			return
+	_open_desktop_menu(mp)
+	get_viewport().set_input_as_handled()
+
+func _over_shell(mp: Vector2) -> bool:
+	if mp.y >= size.y - TASKBAR_H:
+		return true
+	if task_view != null and task_view.visible:
+		return true
+	for c in [start_menu, quick_panel, notification_center, calendar_flyout]:
+		if c is Control and is_instance_valid(c) and (c as Control).visible and (c as Control).get_global_rect().has_point(mp):
+			return true
+	for raw in get_tree().get_nodes_in_group("shell_menu"):
+		if raw is ShellMenu and (raw as ShellMenu).visible:
+			return true
+	return false
 
 func _build_display_layer() -> void:
 	display_dim = ColorRect.new()

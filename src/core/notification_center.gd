@@ -130,7 +130,20 @@ func _notification_row(note: Dictionary) -> Control:
 	col.add_child(body)
 	var meta := Ui.label(_meta_text(note), 9, Ui.TEXT_FAINT)
 	col.add_child(meta)
+	# Notifications are actionable: each one can be dismissed from the list,
+	# and background jobs keep their Stop/Clear row above.
+	if not is_job:
+		var dismiss := Ui.flat_button("Dismiss", 9)
+		dismiss.custom_minimum_size = Vector2(58, 22)
+		dismiss.tooltip_text = "Remove this notification"
+		dismiss.pressed.connect(_dismiss.bind(int(note.get("id", 0))))
+		row.add_child(dismiss)
 	return p
+
+func _dismiss(id: int) -> void:
+	if id == 0:
+		return
+	OSState.dismiss_notification(id)
 
 func _meta_text(note: Dictionary) -> String:
 	var source := String(note.get("source", ""))

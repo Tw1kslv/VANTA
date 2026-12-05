@@ -114,6 +114,18 @@ func _record_notification(title: String, body: String, source: String) -> void:
 	unread_notifications = mini(unread_notifications + 1, 99)
 	notifications_changed.emit()
 
+func dismiss_notification(id: int) -> void:
+	var kept: Array = []
+	for raw in notification_log:
+		if typeof(raw) == TYPE_DICTIONARY and int((raw as Dictionary).get("id", -1)) == id:
+			continue
+		kept.append(raw)
+	if kept.size() == notification_log.size():
+		return
+	notification_log = kept
+	unread_notifications = mini(unread_notifications, notification_log.size())
+	notifications_changed.emit()
+
 func mark_notifications_read() -> void:
 	if unread_notifications == 0:
 		return
@@ -712,14 +724,14 @@ func _build_apps() -> void:
 		{"id": "taskmgr", "name": "Task Manager", "icon": "monitor", "tint": Color("#7fd4a8"), "size": Vector2i(900, 600)},
 		{"id": "mail", "name": "Mail", "icon": "mail", "tint": Color("#8ab4ff"), "size": Vector2i(1000, 640)},
 		{"id": "portal", "name": "Company Portal", "icon": "portal", "tint": Color("#b197fc"), "size": Vector2i(1020, 680)},
-		{"id": "taskboard", "name": "Task Board", "icon": "notes", "tint": Color("#4ec9b0"), "size": Vector2i(1000, 660)},
-		{"id": "chat", "name": "Team Chat", "icon": "notes", "tint": Color("#ff9ad5"), "size": Vector2i(920, 620)},
+		{"id": "taskboard", "name": "Task Board", "icon": "grid", "tint": Color("#4ec9b0"), "size": Vector2i(1000, 660)},
+		{"id": "chat", "name": "Team Chat", "icon": "chat", "tint": Color("#ff9ad5"), "size": Vector2i(920, 620)},
 		{"id": "netscan", "name": "Network Scanner", "icon": "wifi", "tint": Color("#4cc9f0"), "size": Vector2i(1020, 680)},
 		{"id": "packets", "name": "Packet Analyzer", "icon": "activity", "tint": Color("#7fd4a8"), "size": Vector2i(1040, 700)},
 		{"id": "vulnscan", "name": "Vulnerability Scanner", "icon": "bug", "tint": Color("#ff9f6e"), "size": Vector2i(1020, 680)},
 		{"id": "logs", "name": "Log Analyzer", "icon": "notes", "tint": Color("#cbd1dc"), "size": Vector2i(1020, 680)},
 		{"id": "hashes", "name": "Hash Calculator", "icon": "hash", "tint": Color("#b197fc"), "size": Vector2i(820, 620)},
-		{"id": "report", "name": "Assessment Report", "icon": "notes", "tint": Color("#5cd79a"), "size": Vector2i(1020, 700)},
+		{"id": "report", "name": "Assessment Report", "icon": "report", "tint": Color("#5cd79a"), "size": Vector2i(1020, 700)},
 		{"id": "career", "name": "Career", "icon": "user", "tint": Color("#ffd98a"), "size": Vector2i(1060, 720)},
 		{"id": "browser", "name": "Browser", "icon": "browser", "tint": Color("#62c8ff"), "size": Vector2i(1120, 720)},
 		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#8b9dff"), "size": Vector2i(1180, 760)},
@@ -730,7 +742,7 @@ func _build_apps() -> void:
 		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#b2b9c8"), "size": Vector2i(920, 660)},
 	]
 	placeholder_apps = [
-		{"id": "calendar", "name": "Calendar", "icon": "grid", "tint": Color("#8ab4ff")},
+		{"id": "calendar", "name": "Calendar", "icon": "calendar", "tint": Color("#8ab4ff")},
 		{"id": "reader", "name": "PDF Reader", "icon": "file", "tint": Color("#ff9f6e")},
 		{"id": "screenshot", "name": "Screenshot Utility", "icon": "image", "tint": Color("#7fd4a8")},
 	]

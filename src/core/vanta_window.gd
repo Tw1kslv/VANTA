@@ -25,6 +25,8 @@ var _title: Label = null
 var _active := false
 var _restore_pos := Vector2.ZERO
 var _restore_size := Vector2.ZERO
+var _edges: Control = null
+var _anim: Tween = null
 
 func configure(app: Dictionary, body: Control) -> void:
 	app_id = String(app["id"])
@@ -83,6 +85,12 @@ func configure(app: Dictionary, body: Control) -> void:
 		content = body
 		host.add_child(body)
 		body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Resize handles on all four edges and corners, not just the corner grip.
+	_edges = Control.new()
+	_edges.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.add_child(_edges)
+	_edges.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_edges()
 	var grip := Control.new()
 	_grip = grip
 	grip.anchor_left = 1.0
@@ -100,17 +108,66 @@ func configure(app: Dictionary, body: Control) -> void:
 func _cap(kind: String) -> Button:
 	var b := Button.new()
 	b.flat = true
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(38, 28)
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.12), 6))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.2), 6))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	Ui.focus_ring(b, 6)
 	var ic := UiIcon.new(kind, 12, Ui.TEXT_DIM)
 	ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	b.add_child(ic)
 	b.pressed.connect(_on_cap.bind(kind))
+	if kind == "max":
+		_max_cap = b
+		b.mouse_entered.connect(_on_max_hover.bind(true))
+		b.mouse_exited.connect(_on_max_hover.bind(false))
 	return b
+
+func _on_max_hover(on: bool) -> void:
+	if layer == null or not is_instance_valid(layer) or _max_cap == null:
+		return
+	layer.snap_hover(self, _max_cap, on)
+
+var _max_cap: Button = null
+
+func _build_edges() -> void:
+	if _edges == null:
+		return
+	_edge("l", 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 6.0, 0.0, Control.CURSOR_HSIZE)
+	_edge("r", 1.0, 0.0, 1.0, 1.0, -6.0, 0.0, 0.0, 0.0, Control.CURSOR_HSIZE)
+	_edge("t", 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 4.0, Control.CURSOR_VSIZE)
+	_edge("b", 0.0, 1.0, 1.0, 1.0, 0.0, -6.0, 0.0, 0.0, Control.CURSOR_VSIZE)
+	_edge("tl", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 15.0, 15.0, Control.CURSOR_FDIAGSIZE)
+	_edge("tr", 1.0, 0.0, 1.0, 0.0, -15.0, 0.0, 0.0, 15.0, Control.CURSOR_FDIAGSIZE)
+	_edge("bl", 0.0, 1.0, 0.0, 1.0, 0.0, -15.0, 15.0, 0.0, Control.CURSOR_FDIAGSIZE)
+
+func _edge(mode: String, al: float, at: float, ar: float, ab: float, ol: float, ot: float, orr: float, ob: float, cursor: int) -> void:
+	var h := Control.new()
+	h.anchor_left = al
+	h.anchor_top = at
+	h.anchor_right = ar
+	h.anchor_bottom = ab
+	h.offset_left = ol
+	h.offset_top = ot
+	h.offset_right = orr
+	h.offset_bottom = ob
+	h.mouse_default_cursor_shape = cursor
+	h.mouse_filter = Control.MOUSE_FILTER_STOP
+	h.gui_input.connect(_on_edge_input.bind(mode))
+	_edges.add_child(h)
+
+func _on_edge_input(event: InputEvent, mode: String) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if mb.button_index != MOUSE_BUTTON_LEFT or not mb.pressed:
+		return
+	focus_requested.emit(self)
+	if layer != null:
+		layer.start_edge_resize(self, mode)
+
 
 func _on_cap(kind: String) -> void:
 	match kind:
@@ -125,6 +182,12 @@ func _on_bar_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton):
 		return
 	var mb := event as InputEventMouseButton
+	# A right click on the title bar opens the window's system menu.
+	if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+		focus_requested.emit(self)
+		if layer != null:
+			layer.open_system_menu(self, get_global_mouse_position())
+		return
 	if mb.button_index != MOUSE_BUTTON_LEFT or not mb.pressed:
 		return
 	focus_requested.emit(self)
@@ -139,7 +202,50 @@ func _on_grip_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and layer != null:
 		focus_requested.emit(self)
-		layer.start_resize(self, get_global_mouse_position(), size)
+		layer.start_edge_resize(self, "br")
+
+func _stop_anim() -> void:
+	if _anim != null and _anim.is_valid():
+		_anim.kill()
+	_anim = null
+
+# Cancel any running transition and land the window at full opacity.
+func settle() -> void:
+	_stop_anim()
+	modulate.a = 1.0
+	scale = Vector2.ONE
+
+func animate_open() -> void:
+	_stop_anim()
+	modulate.a = 0.0
+	scale = Vector2(0.97, 0.97)
+	pivot_offset = size * 0.5
+	_anim = create_tween()
+	_anim.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_anim.tween_property(self, "modulate:a", 1.0, 0.12)
+	_anim.parallel().tween_property(self, "scale", Vector2.ONE, 0.16)
+
+func animate_close() -> void:
+	_stop_anim()
+	pivot_offset = size * 0.5
+	_anim = create_tween()
+	_anim.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_anim.tween_property(self, "modulate:a", 0.0, 0.1)
+	_anim.parallel().tween_property(self, "scale", Vector2(0.97, 0.97), 0.1)
+	_anim.tween_callback(queue_free)
+
+func animate_minimize() -> void:
+	_stop_anim()
+	pivot_offset = size * 0.5
+	_anim = create_tween()
+	_anim.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_anim.tween_property(self, "modulate:a", 0.0, 0.1)
+	_anim.parallel().tween_property(self, "scale", Vector2(0.94, 0.94), 0.1)
+	_anim.tween_callback(_hide_after_minimize)
+
+func _hide_after_minimize() -> void:
+	if minimized:
+		visible = false
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
@@ -169,6 +275,8 @@ func _apply_frame() -> void:
 		_icon.modulate = Color(1, 1, 1, 1.0 if _active else 0.6)
 	if _grip != null:
 		_grip.visible = not maximized
+	if _edges != null:
+		_edges.visible = not maximized
 
 func toggle_maximize() -> void:
 	if layer == null:
@@ -230,6 +338,29 @@ func resize_to(new_size: Vector2) -> void:
 	if layer != null:
 		limit = layer.available_rect().size
 	size = new_size.clamp(custom_minimum_size, limit)
+
+# Resize from any edge or corner: the edge being dragged stays where it is, so
+# the opposite edge moves and the position shifts for left/top drags.
+func resize_from(base_pos: Vector2, base_size: Vector2, delta: Vector2, mode: String) -> void:
+	var limit := Vector2(2000, 1400)
+	if layer != null:
+		limit = layer.available_rect().size
+	var new_size := base_size
+	var new_pos := base_pos
+	var minimum := custom_minimum_size
+	if mode.contains("r"):
+		new_size.x = clampf(base_size.x + delta.x, minimum.x, limit.x)
+	elif mode.contains("l"):
+		new_size.x = clampf(base_size.x - delta.x, minimum.x, limit.x)
+		new_pos.x = base_pos.x + (base_size.x - new_size.x)
+	if mode.contains("b"):
+		new_size.y = clampf(base_size.y + delta.y, minimum.y, limit.y)
+	elif mode.contains("t"):
+		new_size.y = clampf(base_size.y - delta.y, minimum.y, limit.y)
+		new_pos.y = base_pos.y + (base_size.y - new_size.y)
+	position = new_pos
+	size = new_size
+	_apply_frame()
 
 func set_active(on: bool) -> void:
 	_active = on

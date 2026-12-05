@@ -28,6 +28,10 @@ const SEVERITY := {
 }
 const SERIES := [Color("#8b9dff"), Color("#5cd79a"), Color("#ffc25c"), Color("#ff7a7a"), Color("#b78cff"), Color("#4cc9f0")]
 
+# True while the last input came from the keyboard: focus rings are only drawn
+# then, so a mouse click never leaves a ring behind.
+static var keyboard_nav := true
+
 static var _wallpaper: Texture2D = null
 static var _ui_font: Font = null
 static var _mono_font: Font = null
@@ -79,7 +83,106 @@ static func theme() -> Theme:
 	t.set_color("font_color", "Label", TEXT)
 	t.set_constant("separation", "HBoxContainer", 8)
 	t.set_constant("separation", "VBoxContainer", 8)
+	_theme_scrollbars(t)
+	_theme_tooltips(t)
 	return t
+
+# Stock Godot scrollbars are bright grey slabs; these are thin rounded pills
+# that stay inside the graphite surfaces they scroll.
+static func _theme_scrollbars(t: Theme) -> void:
+	for raw in ["VScrollBar", "HScrollBar"]:
+		var type := String(raw)
+		var vertical: bool = type == "VScrollBar"
+		var track := box(Color(1, 1, 1, 0.045), 4)
+		var grabber := box(Color(1, 1, 1, 0.2), 4)
+		var hot := box(Color(1, 1, 1, 0.32), 4)
+		var held := box(Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.6), 4)
+		for sb in [track, grabber, hot, held]:
+			if vertical:
+				sb.content_margin_left = 3
+				sb.content_margin_right = 3
+				sb.content_margin_top = 1
+				sb.content_margin_bottom = 1
+			else:
+				sb.content_margin_top = 3
+				sb.content_margin_bottom = 3
+				sb.content_margin_left = 1
+				sb.content_margin_right = 1
+		t.set_stylebox("scroll", type, track)
+		t.set_stylebox("grabber", type, grabber)
+		t.set_stylebox("grabber_highlight", type, hot)
+		t.set_stylebox("grabber_pressed", type, held)
+		t.set_icon("increment", type, null)
+		t.set_icon("decrement", type, null)
+
+static func _theme_tooltips(t: Theme) -> void:
+	var panel := box(Color(0.086, 0.094, 0.118, 0.98), 7, Color(1, 1, 1, 0.13))
+	panel.content_margin_left = 9
+	panel.content_margin_right = 9
+	panel.content_margin_top = 5
+	panel.content_margin_bottom = 5
+	panel.shadow_color = Color(0, 0, 0, 0.5)
+	panel.shadow_size = 12
+	panel.shadow_offset = Vector2(0, 4)
+	t.set_stylebox("panel", "TooltipPanel", panel)
+	t.set_color("font_color", "TooltipLabel", TEXT)
+	t.set_font("font", "TooltipLabel", font())
+	t.set_font_size("font_size", "TooltipLabel", 11)
+
+# Keyboard focus ring: transparent centre, accent outline. Swapped in only when
+# the focus arrives from the keyboard.
+static func ring(radius: int = 8) -> StyleBoxFlat:
+	return box(Color(0, 0, 0, 0), radius, Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.85), 2)
+
+static func focus_ring(b: Button, radius: int = 8) -> void:
+	if b == null:
+		return
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.focus_entered.connect(_on_focus_entered.bind(b, radius))
+	b.focus_exited.connect(_on_focus_exited.bind(b))
+
+static func _on_focus_entered(b: Button, radius: int) -> void:
+	if keyboard_nav and is_instance_valid(b):
+		b.add_theme_stylebox_override("focus", ring(radius))
+
+static func _on_focus_exited(b: Button) -> void:
+	if is_instance_valid(b):
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+# Shell motion: a short fade, plus a small scale from the anchor edge so panels
+# grow out of the taskbar the way Windows' own flyouts do.
+static func fade(c: Control, on: bool, from_scale: float = 0.97, origin: float = -1.0) -> void:
+	if c == null or not is_instance_valid(c):
+		return
+	if c.has_meta("fade"):
+		var old = c.get_meta("fade")
+		if old is Tween and old.is_valid():
+			old.kill()
+	if not on and not c.visible:
+		return
+	var tween := c.create_tween()
+	c.set_meta("fade", tween)
+	tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if on:
+		c.visible = true
+		c.modulate.a = 0.0
+		c.scale = Vector2(from_scale, from_scale)
+		if origin >= 0.0:
+			c.pivot_offset = Vector2(c.size.x * 0.5, c.size.y * origin)
+		tween.tween_property(c, "modulate:a", 1.0, 0.12)
+		tween.parallel().tween_property(c, "scale", Vector2.ONE, 0.16)
+	else:
+		tween.tween_property(c, "modulate:a", 0.0, 0.08)
+		tween.parallel().tween_property(c, "scale", Vector2(from_scale, from_scale), 0.08)
+		tween.tween_callback(_finish_fade.bind(c, on))
+
+static func _finish_fade(c: Control, on: bool) -> void:
+	if not is_instance_valid(c) or on:
+		return
+	c.visible = false
+	c.scale = Vector2.ONE
+	c.modulate.a = 1.0
 
 static func label(text: String, size: int = 15, color: Color = TEXT) -> Label:
 	var l := Label.new()
@@ -117,7 +220,8 @@ static func flat_button(text: String, size: int = 13) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.flat = true
-	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.focus_mode = Control.FOCUS_ALL
 	b.add_theme_font_size_override("font_size", size)
 	b.add_theme_color_override("font_color", TEXT_DIM)
 	b.add_theme_color_override("font_hover_color", TEXT)

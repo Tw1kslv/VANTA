@@ -337,3 +337,61 @@ left, plus dead space under the body.
 
 Harness gained checks for "no dead space under the body", the Pinned list fitting
 without a scrollbar, and All apps scrolling only on real overflow; `FAILS=0`.
+
+## 8. Task View, taskbar states, context menus, power flyout, icons and the ranked list (2026-12-05)
+
+Reported from captures: the tiny "Show desktop" link was almost invisible, taskbar
+apps lacked their focus/background indicators, right click did nothing outside File
+Explorer, the power flyout opened over the Start card instead of beside the button,
+several app icons read as the wrong glyph, and the confirmation prompt looked dead.
+
+- **Task View.** Each desktop card is now the click target (`_desk_backdrop`, a flat
+  button behind the card body); the tiny "Show desktop" link is gone and the hint
+  explains the click. Window cards gained keyboard focus.
+- **Taskbar app states.** A focused app keeps a brighter overlay
+  (`Color(1, 1, 1, 0.16)` plus a hairline edge) and an app that is open but not
+  focused gets a wider, brighter underline. Pinned-but-not-running apps stay plain.
+- **One flyout component.** `ShellMenu` is a themed in-scene flyout (full-size shade,
+  rounded panel, accent focus rings, fade-in) reused per host, replacing the native
+  `PopupMenu` for the power menu. That removes the window-band/popup ordering
+  problem and the clipped menu.
+- **Context menus everywhere.** Right click on the wallpaper opens Terminal / File
+  Explorer / Task View / Display settings / Personalize / Refresh, right click on the
+  taskbar opens Task Manager / Taskbar settings / Show desktop, and right click on a
+  title bar opens the window system menu (Maximize–Restore, Move, Size, Minimize,
+  Close). The Start menu and other flyouts are excluded by `_over_shell`.
+- **Power flyout.** Anchored above and to the right of the power button via
+  `ShellMenu.open_for(..., "above-right")`, so it no longer overlaps the Start card.
+- **Confirmation prompt.** `ConfirmDialog.ask` closes any open shell menu first and
+  moves the dialog to the last child of its host, so it is the topmost input target.
+  A synthetic click on the confirm button is part of the harness.
+- **Icons.** `UiIcon` redraws every glyph from filled, rounded `StyleBoxFlat` shapes
+  (rounded folder, cog with teeth, calculator body with keys, bug with legs, globe
+  browser, envelope, page with bar chart, calendar, speech bubbles, battery, wifi,
+  speaker). Team Chat, Assessment Report, Task Board and Calendar now have their own
+  kinds instead of sharing the generic notes glyph.
+- **Motion.** Windows fade and scale on open, close and minimize (`animate_open`,
+  `animate_close`, `animate_minimize`, `settle`); Start, Quick settings,
+  notifications, Task View and flyouts fade in from the taskbar edge (`Ui.fade`).
+- **Themed scrollbars and tooltips.** `Ui.theme()` now styles `VScrollBar` /
+  `HScrollBar` (thin rounded graphite pills) and `TooltipPanel` / `TooltipLabel`.
+- **Resize from every edge.** `VantaWindow` builds eight resize handles with the
+  right cursors, and `resize_from` keeps the opposite edge anchored.
+- **Snap layouts.** Hovering maximize shows `SnapFlyout`: half and quarter layouts
+  drawn as mini windows; leaving hides it after a short grace period.
+- **Keyboard.** `Ui.keyboard_nav` tracks the last input kind; `Ui.focus_ring` draws an
+  accent ring only for keyboard focus. Start search grabs focus when the menu opens,
+  app tiles/taskbar buttons/flyout rows are focusable, and opening Start searches.
+- **Actionable notifications.** Each notification row has a Dismiss action
+  (`OSState.dismiss_notification`); job rows keep Stop/Clear.
+- **Overflow and calendar.** The taskbar caps its centered group and parks extra
+  windows behind a `…` button; the clock opens `CalendarFlyout` with a month grid,
+  today highlighted, and the shift summary. The clock text itself is clickable.
+- **Empty and loading states.** `CyberUi.empty` (icon + sentence + hint) is used for
+  filtered Log Analyzer results and the Network Scanner's scanning state, which now
+  shows "Scanning …" and a disabled button for the scan duration.
+
+Headless harness extended again (desktop-card switching, system menu, edge resize,
+snap flyout, calendar, dismiss, themed scrollbars/tooltips, focus ring, synthetic
+click on the confirmation prompt); `FAILS=0`. **No visuals were inspected**: this VM
+has no GPU/display, so the icon redraw and the motion timing are unverified by eye.

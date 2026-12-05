@@ -9,6 +9,8 @@ const DIM := Color("#a6adbb")
 var _subnet := "10.20.4.0/24"
 var _selected_ip := ""
 var _last_scan := "not run yet"
+var _scanning := false
+var _scan_timer: Timer = null
 
 func _ready() -> void:
 	OSState._build_cyber()
@@ -151,14 +153,30 @@ func _target_bar() -> Control:
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(fill)
-	row.add_child(Ui.label("Last scan: " + _last_scan, 10, DIM))
-	var scan := CyberUi.action_button("  Scan  ", Ui.ACCENT)
+	var status := Ui.label("Scanning " + _subnet + "…" if _scanning else "Last scan: " + _last_scan, 10, Ui.ACCENT if _scanning else DIM)
+	row.add_child(status)
+	var scan := CyberUi.action_button("  Scanning…  " if _scanning else "  Scan  ", Ui.ACCENT)
 	scan.custom_minimum_size = Vector2(92, 30)
+	scan.disabled = _scanning
 	scan.pressed.connect(_scan)
 	row.add_child(scan)
 	return p
 
 func _scan() -> void:
+	if _scanning:
+		return
+	_scanning = true
+	_build()
+	if _scan_timer == null:
+		_scan_timer = Timer.new()
+		_scan_timer.one_shot = true
+		_scan_timer.wait_time = 1.2
+		_scan_timer.timeout.connect(_finish_scan)
+		add_child(_scan_timer)
+	_scan_timer.start()
+
+func _finish_scan() -> void:
+	_scanning = false
 	var hosts := _subnet_hosts()
 	var services := 0
 	for host in hosts:
@@ -183,6 +201,9 @@ func _host_card() -> Control:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	head.add_child(Ui.pill(str(_subnet_hosts().size()) + " hosts", Ui.ACCENT))
+	if _scanning:
+		v.add_child(CyberUi.empty("wifi", "Scanning " + _subnet + "…", "Probing hosts and their open services."))
+		return p
 	v.add_child(_host_header())
 	for host in _subnet_hosts():
 		v.add_child(_host_row(host))

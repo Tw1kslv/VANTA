@@ -7,6 +7,9 @@ func _check(ok: bool, label: String) -> void:
 	if not ok:
 		fails += 1
 
+func _on_prompt_answered(ok: bool, answer: Array) -> void:
+	answer[0] = ok
+
 func _find_grid(node: Node):
 	if node is GridContainer:
 		return node
@@ -45,6 +48,21 @@ func _ready() -> void:
 	main.windows.add_desktop()
 	main.windows.add_desktop()
 	_check(main.windows.desktop_count() == 3, "three desktops")
+	main.task_view.show_view()
+	await get_tree().process_frame
+	var switch_card: Button = null
+	for node in main.task_view.find_children("*", "Button", true, false):
+		if (node as Button).tooltip_text == "Switch to Desktop 2":
+			switch_card = node as Button
+	_check(switch_card != null, "task view cards, not a tiny link, switch desktop")
+	if switch_card != null:
+		switch_card.pressed.emit()
+		await get_tree().process_frame
+		_check(main.windows.current_desktop == 1, "clicking a desktop card switches desktop")
+	main.task_view.close_view()
+	for i in range(3):
+		await get_tree().process_frame
+	main.windows.switch_desktop(0)
 	var moved = main.windows.get_windows()[0]
 	main.windows.move_window_to_desktop(moved, 1)
 	main.windows.switch_desktop(1)
@@ -76,6 +94,31 @@ func _ready() -> void:
 	var frame_box = w2._frame.get_theme_stylebox("panel") as StyleBoxFlat
 	_check(w2.maximized and frame_box != null and frame_box.corner_radius_top_right == 0, "maximized window has square corners")
 	w2.unsnap()
+	main.windows.open_system_menu(w2, Vector2(420.0, 300.0))
+	for i in range(2):
+		await get_tree().process_frame
+	var system_menu: ShellMenu = main.windows.get_meta("shell_menu") if main.windows.has_meta("shell_menu") else null
+	_check(system_menu != null and system_menu.visible, "right click on a title bar opens the system menu")
+	if system_menu != null:
+		_check(system_menu.labels() == ["Maximize", "Move", "Size", "Minimize", "Close"], "system menu offers restore, move, size, minimize and close")
+		system_menu.close()
+	await get_tree().process_frame
+	main.windows.snap_hover(w2, w2._max_cap, true)
+	await get_tree().create_timer(0.5).timeout
+	var snap: SnapFlyout = main.windows._snap_flyout
+	_check(snap != null and snap.visible, "hovering maximize shows the snap layouts")
+	main.windows.snap_hover(w2, w2._max_cap, false)
+	await get_tree().create_timer(0.45).timeout
+	_check(snap == null or not snap.visible, "leaving the maximize button hides the snap layouts")
+	var before_resize: Vector2 = w2.size
+	w2.size = Vector2(820.0, 560.0)
+	var base_pos: Vector2 = w2.position
+	w2.resize_from(base_pos, w2.size, Vector2(-50.0, -40.0), "tl")
+	_check(is_equal_approx(w2.size.x, 870.0) and is_equal_approx(w2.size.y, 600.0), "window resizes from a corner")
+	_check(is_equal_approx(w2.position.x, base_pos.x - 50.0) and is_equal_approx(w2.position.y, base_pos.y - 40.0), "corner resize moves the opposite edge, not the anchor")
+	w2.resize_from(w2.position, w2.size, Vector2(20.0, 20.0), "l")
+	_check(is_equal_approx(w2.size.x, 850.0) and is_equal_approx(w2.position.x, base_pos.x - 30.0), "left edge resize follows the pointer")
+	w2.size = before_resize
 	frame_box = w2._frame.get_theme_stylebox("panel") as StyleBoxFlat
 	_check(not w2.maximized and frame_box != null and frame_box.corner_radius_top_right == 10, "restored window rounds its corners")
 	var calc = load("res://src/apps/calculator.gd").new()
@@ -187,18 +230,24 @@ func _ready() -> void:
 	var foot_rect: Rect2 = main.power_button.get_parent().get_global_rect()
 	_check(menu_rect.encloses(foot_rect), "profile and power fit inside the start menu")
 	_check(menu_rect.encloses(main.power_button.get_global_rect()), "power button inside the start menu")
-	main._set_start(false)
-	await get_tree().process_frame
-	_check(main.power_menu != null and main.power_menu.item_count == 5, "power menu offers lock, sleep, sign out and shut down")
-	_check(main.power_menu.get_item_text(0) == "Lock" and main.power_menu.get_item_text(4) == "Shut down", "power menu labels")
 	main._set_start(true)
 	await get_tree().process_frame
 	main._on_power()
-	await get_tree().process_frame
+	for i in range(4):
+		await get_tree().process_frame
 	_check(main.start_menu.visible and main._start_open, "power button keeps the start menu open")
-	_check(main.power_menu.visible, "power button opens the flyout")
+	_check(main.power_menu != null and main.power_menu.visible, "power button opens the flyout beside it")
+	if main.power_menu != null:
+		var power_labels: Array = main.power_menu.labels()
+		_check(power_labels == ["Lock", "Sleep", "Sign out", "Shut down"], "power flyout offers lock, sleep, sign out and shut down")
+		if power_labels != ["Lock", "Sleep", "Sign out", "Shut down"]:
+			print("power labels: " + str(power_labels))
+		var flyout_rect: Rect2 = (main.power_menu.get_child(1) as Control).get_global_rect()
+		var power_rect: Rect2 = main.power_button.get_global_rect()
+		_check(flyout_rect.end.y <= power_rect.position.y + 1.0, "power flyout sits above its button")
+		_check(flyout_rect.position.x < power_rect.end.x and flyout_rect.end.x <= main.size.x, "power flyout is anchored to the button, not the start card")
 	main._on_power()
-	await get_tree().process_frame
+	await get_tree().create_timer(0.25).timeout
 	_check(not main.power_menu.visible and main.start_menu.visible, "pressing power again only closes the flyout")
 	main._set_start(false)
 	await get_tree().process_frame
@@ -211,5 +260,83 @@ func _ready() -> void:
 	if main.lock_layer != null:
 		main.lock_layer.queue_free()
 		main.lock_layer = null
+	var answer := [false]
+	var prompt := ConfirmDialog.ask(main, "Sign out", "Your session is saved before you leave the workstation.", "Sign out", true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if prompt != null:
+		prompt.answered.connect(_on_prompt_answered.bind(answer))
+		var target: Button = prompt._confirm_button
+		var spot: Vector2 = target.get_global_rect().get_center()
+		# Input events arrive in window pixels, which the stretch transform
+		# maps onto the logical 1920 canvas.
+		var window_spot: Vector2 = main.get_viewport().get_final_transform() * spot
+		var motion := InputEventMouseMotion.new()
+		motion.position = window_spot
+		motion.global_position = window_spot
+		main.get_viewport().push_input(motion)
+		await get_tree().process_frame
+		for pressed in [true, false]:
+			var event := InputEventMouseButton.new()
+			event.button_index = MOUSE_BUTTON_LEFT
+			event.button_mask = MOUSE_BUTTON_MASK_LEFT
+			event.pressed = pressed
+			event.position = window_spot
+			event.global_position = window_spot
+			main.get_viewport().push_input(event)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_check(answer[0], "the confirmation prompt buttons take clicks")
+	main._open_desktop_menu(Vector2(320.0, 260.0))
+	await get_tree().process_frame
+	var desk_menu: ShellMenu = main.get_meta("shell_menu") if main.has_meta("shell_menu") else null
+	_check(desk_menu != null and desk_menu.visible and desk_menu.labels().has("Open Terminal"), "desktop right click offers a context menu")
+	if desk_menu != null and not desk_menu.labels().has("Open Terminal"):
+		print("desktop labels: " + str(desk_menu.labels()))
+	if desk_menu != null:
+		desk_menu.close()
+	await get_tree().process_frame
+	main._toggle_calendar()
+	await get_tree().process_frame
+	_check(main.calendar_flyout != null and main.calendar_flyout.visible, "the clock opens a calendar flyout")
+	if main.calendar_flyout != null:
+		_check(main.calendar_flyout.find_children("*", "Label", true, false).size() >= 20, "the calendar flyout draws a month grid")
+	main._toggle_calendar()
+	await get_tree().process_frame
+	OSState.notify("Check the desk queue")
+	OSState.notify("Report draft saved")
+	await get_tree().process_frame
+	var logged: int = OSState.notification_log.size()
+	OSState.dismiss_notification(int(OSState.notification_log[0]["id"]))
+	_check(OSState.notification_log.size() == logged - 1, "a notification can be dismissed from the list")
+	main.notification_center.visible = true
+	main.notification_center._refresh()
+	await get_tree().process_frame
+	var dismiss_buttons := 0
+	for node in main.notification_center.find_children("*", "Button", true, false):
+		if (node as Button).text == "Dismiss":
+			dismiss_buttons += 1
+	_check(dismiss_buttons >= 1, "notification rows carry a dismiss action")
+	main.notification_center.visible = false
+	OSState.clear_notifications()
+	var shell_theme := Ui.theme()
+	var grabber := shell_theme.get_stylebox("grabber", "VScrollBar") as StyleBoxFlat
+	_check(grabber != null and grabber.bg_color.a > 0.1, "scrollbars wear the shell theme")
+	var tip_panel := shell_theme.get_stylebox("panel", "TooltipPanel") as StyleBoxFlat
+	_check(tip_panel != null, "tooltips wear the shell theme")
+	var ring := Ui.ring(8)
+	_check(ring.border_width_left == 2 and ring.border_color.a > 0.5, "keyboard focus rings use the accent")
+	_check(main.clock_button != null, "the clock is clickable")
+	var icon_check := UiIcon.new("gear", 30, Ui.TEXT)
+	add_child(icon_check)
+	_check(icon_check.size.x >= 29.0, "icons honour their requested size")
+	var power_line := 0
+	for node in main.running_box.get_children():
+		if not (node is Button):
+			continue
+		var b := node as Button
+		if b.get_theme_stylebox("normal") is StyleBoxFlat and b.find_children("*", "Panel", true, false).size() == 0:
+			power_line += 1
+	_check(power_line >= 1, "a focused app keeps a lit overlay with no underline")
 	print("FAILS=" + str(fails))
 	get_tree().quit()

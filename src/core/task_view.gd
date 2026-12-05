@@ -57,7 +57,7 @@ func _ready() -> void:
 	head.add_theme_constant_override("separation", 10)
 	v.add_child(head)
 	head.add_child(Ui.label("Task View", 20, Ui.TEXT))
-	var sub := Ui.label("Drag a window card onto another desktop to move it.", 11, DIM)
+	var sub := Ui.label("Click a desktop to switch · drag a window card onto another desktop to move it.", 11, DIM)
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(sub)
 	var fill := Control.new()
@@ -91,9 +91,12 @@ func show_view() -> void:
 		return
 	visible = true
 	_refresh()
+	Ui.fade(self, true, 0.99, 0.5)
 
 func close_view() -> void:
-	visible = false
+	if not visible:
+		return
+	Ui.fade(self, false, 0.99, 0.5)
 
 func _on_windows_changed() -> void:
 	if visible:
@@ -118,7 +121,7 @@ func _refresh() -> void:
 	for i in range(_layer.desktops.size()):
 		_columns.add_child(_desktop_column(i))
 	_new_desktop.disabled = _layer.desktops.size() >= 6
-	_hint.text = "Desktop %d of %d · windows stay on the desktop you leave them · Esc closes Task View" % [int(_layer.current_desktop) + 1, int(_layer.desktops.size())]
+	_hint.text = "Desktop %d of %d · click a card to switch · windows stay on the desktop you leave them · Esc closes Task View" % [int(_layer.current_desktop) + 1, int(_layer.desktops.size())]
 
 func _desktop_column(index: int) -> Control:
 	var col := DesktopColumn.new()
@@ -170,11 +173,26 @@ func _desktop_column(index: int) -> Control:
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(fill)
-	var open := Ui.flat_button("Show desktop", 10)
-	open.custom_minimum_size = Vector2(0, 26)
-	open.pressed.connect(_show_desktop.bind(index))
-	v.add_child(open)
+	# The whole card switches desktop: the card itself is the click target, so
+	# there is no tiny "Show desktop" link to hunt for.
+	col.add_child(_desk_backdrop(index))
+	col.move_child(col.get_child(col.get_child_count() - 1), 0)
 	return col
+
+func _desk_backdrop(index: int) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.tooltip_text = "Switch to " + String(_layer.desktops[index])
+	b.add_theme_stylebox_override("normal", Ui.box(Color(0, 0, 0, 0), 10))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.04), 10))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.07), 10))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	Ui.focus_ring(b, 10)
+	b.pressed.connect(_show_desktop.bind(index))
+	return b
 
 func _window_row(w) -> Control:
 	var row := HBoxContainer.new()
@@ -200,7 +218,7 @@ func _window_card(w) -> Control:
 	b.window_ref = w
 	b.preview = _preview_for.bind(w)
 	b.flat = true
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
 	b.custom_minimum_size = Vector2(0, 62)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.mouse_filter = Control.MOUSE_FILTER_PASS

@@ -47,6 +47,30 @@ static func inner(panel: PanelContainer, pad: int = 14) -> VBoxContainer:
 	m.add_child(v)
 	return v
 
+# Empty and loading states for tables and lists: an icon, a plain sentence
+# and an optional hint, centred in the space the content would have used.
+static func empty(icon_kind: String, title: String, hint: String = "") -> Control:
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := UiIcon.new(icon_kind, 26, Color(DIM.r, DIM.g, DIM.b, 0.55))
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ic)
+	var l := Ui.label(title, 11, DIM)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(l)
+	if hint != "":
+		var h := Ui.label(hint, 10, Ui.TEXT_FAINT)
+		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(h)
+	return v
+
 static func mono_label(text: String, size: int = 11, color: Color = Ui.TEXT) -> Label:
 	var l := Ui.label(text, size, color)
 	l.add_theme_font_override("font", Ui.mono())
@@ -69,6 +93,7 @@ static func action_button(text: String, tint: Color) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(0, 30)
 	b.add_theme_font_size_override("font_size", 11)
 	b.add_theme_color_override("font_color", tint)
@@ -91,6 +116,7 @@ static func row_button(height: int = 28) -> Button:
 	var b := Button.new()
 	b.flat = true
 	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(0, height)
 	b.add_theme_stylebox_override("normal", Ui.box(Color(0, 0, 0, 0), 5))
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.06), 5))

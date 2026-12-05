@@ -140,7 +140,7 @@ func _table_card(events: Array) -> Control:
 	for i in range(events.size()):
 		v.add_child(_event_row(i, events))
 	if events.is_empty():
-		v.add_child(Ui.label("No events match the current filter.", 10, DIM))
+		v.add_child(CyberUi.empty("notes", "No events match the current filter.", "Clear the source or search filter to see the full log."))
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE

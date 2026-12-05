@@ -18,11 +18,16 @@ static func ask(context: Node, title: String, message: String, confirm_text: Str
 		host = context
 	if host == null:
 		return null
+	# Any open shell flyout would sit over the prompt and swallow the click on
+	# its buttons, so close them before the prompt appears.
+	ShellMenu.close_all(context.get_tree())
 	var dialog := ConfirmDialog.new()
 	dialog.build(title, message, confirm_text, danger)
 	host.add_child(dialog)
 	dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dialog.z_index = 4096
+	# Input picking walks siblings backwards, so the prompt must be last.
+	host.move_child(dialog, host.get_child_count() - 1)
 	return dialog
 
 func build(title: String, message: String, confirm_text: String, danger: bool) -> void:
