@@ -170,6 +170,14 @@ func _ready() -> void:
 		await get_tree().process_frame
 		var painted: Array = tw.content._log.get_children()
 		_check(painted.size() > 0 and painted[painted.size() - 1] is RichTextLabel, "terminal colours its output")
+	main._set_start(true)
+	await get_tree().process_frame
+	var menu_rect: Rect2 = main.start_menu.get_global_rect()
+	var foot_rect: Rect2 = main.power_button.get_parent().get_global_rect()
+	_check(menu_rect.encloses(foot_rect), "profile and power fit inside the start menu")
+	_check(menu_rect.encloses(main.power_button.get_global_rect()), "power button inside the start menu")
+	main._set_start(false)
+	await get_tree().process_frame
 	_check(main.power_menu != null and main.power_menu.item_count == 5, "power menu offers lock, sleep, sign out and shut down")
 	_check(main.power_menu.get_item_text(0) == "Lock" and main.power_menu.get_item_text(4) == "Shut down", "power menu labels")
 	main._set_start(true)

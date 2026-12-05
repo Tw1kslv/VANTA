@@ -847,6 +847,10 @@ func _build_start_menu() -> void:
 	power.pressed.connect(_on_power)
 	power_button = power
 	foot.add_child(power)
+	# The footer is added after the body was filled, so the fit that ran there
+	# did not know about the profile row or the power button. Re-fit now or the
+	# footer spills out under the menu and onto the taskbar.
+	_fit_start_menu()
 
 func _app_tile(app: Dictionary, installed: bool) -> Button:
 	var b := Button.new()
