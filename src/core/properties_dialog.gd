@@ -147,7 +147,7 @@ func _type_text(name: String, path: String) -> String:
 	if ext in ["png", "jpg", "jpeg"]:
 		return "Image " + ext.to_upper()
 	if not node.is_empty():
-		return "Simulated " + ext.to_upper() + " file"
+		return ext.to_upper() + " document"
 	return ext.to_upper() + " file"
 
 func _size_text(node: Dictionary, is_folder: bool) -> String:

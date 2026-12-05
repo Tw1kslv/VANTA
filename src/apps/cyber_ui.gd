@@ -21,13 +21,12 @@ static func header(title: String, subtitle: String, icon_kind: String, tint: Col
 	var who := VBoxContainer.new()
 	who.add_theme_constant_override("separation", -3)
 	row.add_child(who)
-	who.add_child(Ui.label(title, 14, Ui.TEXT))
-	who.add_child(Ui.label(subtitle, 9, DIM))
+	who.add_child(Ui.strong(title, 15, Ui.TEXT))
+	who.add_child(Ui.label(subtitle, 10, DIM))
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(fill)
-	row.add_child(Ui.pill("Simulated", DIM))
 	return p
 
 static func card(line: Color = LINE) -> PanelContainer:

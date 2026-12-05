@@ -26,8 +26,15 @@ func _draw() -> void:
 		var x := pad + (size.x - pad * 2.0) * float(i) / float(values.size() - 1)
 		var y := size.y - pad - (size.y - pad * 2.0) * (values[i] - lo) / span
 		pts.append(Vector2(x, y))
-	var fill := pts.duplicate()
-	fill.append(Vector2(size.x - pad, size.y))
-	fill.append(Vector2(pad, size.y))
-	draw_colored_polygon(fill, Color(tint.r, tint.g, tint.b, 0.14))
+	# The area under the trend fades out towards the baseline so the line pops.
+	var fill := PackedVector2Array()
+	var colors := PackedColorArray()
+	for p in pts:
+		fill.append(p)
+		colors.append(Color(tint.r, tint.g, tint.b, 0.36))
+	for i in range(pts.size() - 1, -1, -1):
+		fill.append(Vector2(pts[i].x, size.y))
+		colors.append(Color(tint.r, tint.g, tint.b, 0.0))
+	draw_polygon(fill, colors)
+	draw_polyline(pts, Color(tint.r, tint.g, tint.b, 0.18), 4.2, true)
 	draw_polyline(pts, tint, 1.8, true)

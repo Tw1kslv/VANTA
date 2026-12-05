@@ -36,13 +36,19 @@ func _build() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root.add_child(scroll)
+	# A career page is a form, not a dashboard: cap the column so the rows keep
+	# a readable line length on a maximized window.
+	var center := CenteredWidth.new()
+	center.setup(1000.0)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(center)
 	var pad := MarginContainer.new()
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.add_theme_constant_override("margin_left", 14)
 	pad.add_theme_constant_override("margin_right", 14)
 	pad.add_theme_constant_override("margin_top", 12)
 	pad.add_theme_constant_override("margin_bottom", 14)
-	scroll.add_child(pad)
+	center.add_child(pad)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 10)

@@ -52,7 +52,7 @@ func _ready() -> void:
 	foot.add_theme_constant_override("margin_top", 6)
 	foot.add_theme_constant_override("margin_bottom", 8)
 	sv.add_child(foot)
-	foot.add_child(Ui.label("simulated mailbox · " + OSState.email, 10, Ui.TEXT_FAINT))
+	foot.add_child(Ui.label(OSState.email, 10, Ui.TEXT_FAINT))
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(right)

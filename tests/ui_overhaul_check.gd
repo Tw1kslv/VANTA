@@ -90,6 +90,37 @@ func _ready() -> void:
 	_check(calc.evaluate("(2+3)*4") == [true, "20"], "calculator brackets")
 	_check(calc.evaluate("sqrt(9)") == [true, "3"], "calculator square root")
 	_check(calc.evaluate("2^10") == [true, "1024"], "calculator power")
+	_check(calc.find_children("*", "CenteredWidth", true, false).size() > 0, "calculator keypad is width-capped")
+	var cw = main.windows.open("calc")
+	_check(cw != null and cw.size.x <= 420, "calculator opens as a compact window")
+	var header_probe = CyberUi.header("Probe", "sub", "shield", Color.WHITE)
+	add_child(header_probe)
+	var saw_badge := false
+	for n in header_probe.find_children("*", "Label", true, false):
+		if (n as Label).text == "Simulated":
+			saw_badge = true
+	header_probe.queue_free()
+	_check(not saw_badge, "no simulated badge in app headers")
+	var career_app = load("res://src/apps/career.gd").new()
+	add_child(career_app)
+	await get_tree().process_frame
+	_check(career_app.find_children("*", "CenteredWidth", true, false).size() > 0, "career page is width-capped")
+	career_app.queue_free()
+	var start_box = main.start_menu.get_theme_stylebox("panel") as StyleBoxFlat
+	_check(start_box != null and start_box.shadow_size >= 40 and start_box.shadow_color.a > 0.5, "start menu casts a deep shadow")
+	var sided = w2.find_children("*", "AttackMap", true, false)
+	_check(sided.size() == 1 and sided[0]._links.size() > 0, "attack map draws threat arcs")
+	var pill_found := false
+	for c in main.running_box.find_children("*", "ColorRect", true, false):
+		if absf((c as ColorRect).offset_top + 5.0) < 0.1:
+			pill_found = true
+	_check(pill_found, "taskbar draws running-app pills")
+	var tw = main.windows.open("terminal")
+	if tw != null:
+		tw.content.run("ls")
+		await get_tree().process_frame
+		var painted: Array = tw.content._log.get_children()
+		_check(painted.size() > 0 and painted[painted.size() - 1] is RichTextLabel, "terminal colours its output")
 	_check(main.power_menu != null and main.power_menu.item_count == 5, "power menu offers lock, sleep, sign out and shut down")
 	_check(main.power_menu.get_item_text(0) == "Lock" and main.power_menu.get_item_text(4) == "Shut down", "power menu labels")
 	main._sleep()

@@ -230,3 +230,44 @@ taskbar jump list and opens above the power button.
 The harness gained checks for the mail script, the compose flow, the square
 maximized frame, the power menu entries and the sleep/wake path; `FAILS=0` over the
 whole run.
+
+## 5. Shell depth pass (2026-12-05)
+
+Second polish round, after the per-app screenshots.
+
+- **Natural window sizes.** `OSState.apps` no longer opens every app at ~1200 px.
+  Each app has a size that fits its content, and the calculator also sets a small
+  `min` (340 x 480) so it opens as a compact floating window. `VantaWindow`
+  honours a per-app `min` instead of the old 540 px floor.
+- **Width caps.** A new `CenteredWidth` container (a `MarginContainer` that grows
+  symmetric side margins once it is wider than a cap) keeps form-shaped pages at a
+  readable line length: calculator keypad 560, hash calculator 900, career 1000.
+- **No fake badges.** The "Simulated" pill is gone from `CyberUi.header`, and the
+  browser status, mail footer, hash calculator and settings/subheaders no longer
+  announce the simulation. Scenario copy stays where it is part of the story.
+- **Elevation and focus.** Windows carry a 32 px active / 16 px inactive soft drop
+  shadow, a brighter active edge, and dim their title text and icon when unfocused.
+  Taskbar, Start menu, quick settings, notification center and jump lists are
+  slightly translucent with `Ui.floating()` (40-54 px shadows) so they lift off the
+  desktop, and the Start menu edge is brighter.
+- **Typography.** `Ui.TEXT_DIM` / `TEXT_FAINT` gained contrast, the base font is
+  15 px, and a new `Ui.strong()` (a `FontVariation` at 0.55 embolden) is used for
+  window titles, app headers, section headers and KPI numbers.
+- **Desktop and taskbar.** Desktop labels sit 4 px under the icon, icon spacing is
+  tighter, selection uses the interactive accent instead of a white wash, and\.
+  running apps get a taskbar pill (bright when focused, 45 % when not).
+- **Wallpaper.** A richer bloom field (violet, teal, amber, rose) plus a vignette
+  gives the translucent shell surfaces something to sit on.
+- **SOC Sentinel.** The attack map now draws quadratic Bezier arcs with a three-pass
+  glow and a packet travelling each arc; the alert table is denser with zebra rows
+  and monospaced times/addresses; sparklines fill with a vertical gradient.
+- **Terminal.** The prompt is no longer a boxed input capsule (just a hairline above
+  the active line), command echoes colour the command name, and output lines are
+  syntax-coloured: errors red, warnings amber, results green, paths blue, hashes
+  violet.
+- **Start menu tiles.** One-line ellipsised labels in fixed 96 x 88 cards keep the
+  pinned grid even.
+
+Headless harness extended with checks for width caps, the compact calculator window,
+badge removal, the deep Start menu shadow, attack-map arcs, taskbar pills and
+terminal rich-text output; `FAILS=0` (visuals still unverified without a display).

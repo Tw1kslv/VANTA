@@ -95,7 +95,7 @@ func _sidebar() -> Control:
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(fill)
-	var note := Ui.label("Scanning stays inside the simulated network.", 9, DIM)
+	var note := Ui.label("Scanning stays inside the VANTA network.", 9, DIM)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(note)
 	return p

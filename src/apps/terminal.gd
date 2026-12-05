@@ -4,8 +4,11 @@ extends Control
 const HEAD := Color("#0b1220")
 const PROMPT := Color("#5cd79a")
 const ERR := Color("#ff8080")
+const WARN := Color("#ffc25c")
 const OUT := Color("#e6e9f0")
 const FAINT := Color("#858c9b")
+const PATH := Color("#6fb2ff")
+const HASH := Color("#b197fc")
 
 var cwd := "/"
 
@@ -40,14 +43,14 @@ const HELP := [
 	["hostname", "Show the machine name"],
 	["ssh <user>@<host>", "Open a shell on a discovered machine"],
 	["connect <host>", "Alias for ssh"],
-	["ipconfig", "Show the simulated network configuration"],
-	["hosts [filter]", "List machines discovered on the simulated network"],
-	["nslookup <name>", "Resolve a simulated hostname"],
+	["ipconfig", "Show the network configuration"],
+	["hosts [filter]", "List machines discovered on the network"],
+	["nslookup <name>", "Resolve a hostname"],
 	["date", "Show the current date and time"],
 	["env [name]", "Show environment variables"],
 	["set <name>=<value>", "Set an environment variable"],
 	["history", "Show the command history"],
-	["ping <host>", "Probe a simulated host"],
+	["ping <host>", "Probe a host"],
 	["tasklist", "List running processes"],
 	["taskkill /PID <pid>", "End an application process"],
 	["notes [list|open <id>|new <title>]", "Work with the Notes app"],
@@ -120,17 +123,17 @@ func _header() -> Control:
 	return p
 
 func _input_row() -> Control:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.04), 8, Color(1, 1, 1, 0.07)))
-	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_left", 10)
-	m.add_theme_constant_override("margin_right", 10)
-	m.add_theme_constant_override("margin_top", 5)
-	m.add_theme_constant_override("margin_bottom", 5)
-	p.add_child(m)
+	# A terminal prompt is the tail of the output buffer, not a boxed web-chat
+	# input: no capsule, just a hairline above the active line.
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	var rule := ColorRect.new()
+	rule.color = Color(1, 1, 1, 0.06)
+	rule.custom_minimum_size = Vector2(0, 1)
+	column.add_child(rule)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	m.add_child(row)
+	column.add_child(row)
 	_prompt_label = Ui.label(_prompt_text(), 12, PROMPT)
 	_prompt_label.add_theme_font_override("font", Ui.mono())
 	_prompt_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -147,14 +150,14 @@ func _input_row() -> Control:
 	_entry.text_submitted.connect(_on_submit)
 	_entry.gui_input.connect(_on_input_key)
 	row.add_child(_entry)
-	return p
+	return column
 
 func _boot() -> void:
 	_emit_text("Windows PowerShell", FAINT)
 	_emit_text("Copyright (C) VANTA Corporation. All rights reserved.", FAINT)
 	_emit_text("", FAINT)
 	_emit_text("Session started on " + OSState.machine_name + " · " + OSState.user_role, FAINT)
-	_emit_text("Type 'help' to see the commands this simulated shell supports.", FAINT)
+	_emit_text("Type 'help' to see the commands this shell supports.", FAINT)
 	_emit_text("", FAINT)
 
 func _on_root_input(event: InputEvent) -> void:
@@ -346,7 +349,7 @@ func _run(stage: String, piped: Array) -> Dictionary:
 	return {"out": [], "err": "'%s' is not recognized as a command. Type 'help' for the supported list." % String(tokens[0])}
 
 func _help_lines() -> Array:
-	var out: Array = ["Supported commands (simulated shell):", ""]
+	var out: Array = ["Supported commands:", ""]
 	for row in HELP:
 		out.append("  " + String(row[0]).rpad(26) + " " + String(row[1]))
 	out.append("")
@@ -944,7 +947,7 @@ func _remote_ps() -> Dictionary:
 
 func _remote_help_lines() -> Array:
 	return [
-		"Remote shell commands (simulated):",
+		"Remote shell commands:",
 		"",
 		"  pwd                       Print the remote working directory",
 		"  cd <path>                 Change directory on the remote machine",
@@ -1238,18 +1241,84 @@ func _write_command(text: String) -> void:
 	prompt.add_theme_font_override("font", Ui.mono())
 	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(prompt)
-	var cmd := Ui.label(text, 12, OUT)
-	cmd.add_theme_font_override("font", Ui.mono())
+	var cmd := RichTextLabel.new()
+	cmd.bbcode_enabled = true
+	cmd.fit_content = true
+	cmd.scroll_active = false
+	cmd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cmd.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cmd.add_theme_font_override("normal_font", Ui.mono())
+	cmd.add_theme_font_size_override("normal_font_size", 12)
+	cmd.text = _command_bb(text)
 	row.add_child(cmd)
 
 func _emit_text(text: String, color: Color) -> void:
-	var l := Ui.label(text, 12, color)
-	l.add_theme_font_override("font", Ui.mono())
+	var l := RichTextLabel.new()
+	l.bbcode_enabled = true
+	l.fit_content = true
+	l.scroll_active = false
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_override("normal_font", Ui.mono())
+	l.add_theme_font_size_override("normal_font_size", 12)
+	if color == OUT:
+		# Normal output gets syntax colouring: errors, warnings, results and
+		# paths each read differently at a glance.
+		var rows := text.split("\n")
+		var painted := ""
+		for i in range(rows.size()):
+			if i > 0:
+				painted += "\n"
+			painted += _ansi_line(String(rows[i]))
+		l.text = painted
+	else:
+		l.text = _tint(text, color)
 	_log.add_child(l)
+
+func _tint(text: String, color: Color) -> String:
+	return "[color=#" + color.to_html(false) + "]" + _escape(text) + "[/color]"
+
+func _escape(text: String) -> String:
+	return text.replace("[", "[lb]")
+
+func _ansi_line(text: String) -> String:
+	var lower := text.to_lower()
+	if lower.contains("error") or lower.contains("cannot") or lower.contains("denied") or lower.contains("refused") or lower.contains("timed out") or lower.contains("nxdomain") or lower.contains("not recognized") or lower.contains("no such"):
+		return _tint(text, ERR)
+	if lower.contains("warning"):
+		return _tint(text, WARN)
+	if lower.contains("success") or lower.contains("operational") or lower.contains("reply from") or lower.contains("0% loss") or lower.contains("connected") or lower.contains("welcome"):
+		return _tint(text, PROMPT)
+	var parts := text.split(" ", true)
+	var out := ""
+	for i in range(parts.size()):
+		var word := String(parts[i])
+		var tint := ""
+		if word == "d----":
+			tint = "#5cd79a"
+		elif word == "-a---":
+			tint = "#8b93a5"
+		elif word.contains("/") or word.contains("\\") or word.begins_with("C:"):
+			tint = "#" + PATH.to_html(false)
+		elif word.length() >= 16 and word.is_valid_hex_number():
+			tint = "#" + HASH.to_html(false)
+		if i > 0:
+			out += " "
+		if tint == "":
+			out += _escape(word)
+		else:
+			out += "[color=" + tint + "]" + _escape(word) + "[/color]"
+	return out
+
+func _command_bb(text: String) -> String:
+	var at := text.find(" ")
+	var head := text if at < 0 else text.substr(0, at)
+	var rest := "" if at < 0 else text.substr(at + 1)
+	var out := "[color=#dbe2ef]" + _escape(head) + "[/color]"
+	if rest != "":
+		out += " [color=#9aa3b4]" + _escape(rest) + "[/color]"
+	return out
 
 func _clear_log() -> void:
 	for c in _log.get_children():

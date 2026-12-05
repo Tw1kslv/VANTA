@@ -104,7 +104,7 @@ func _build_desktop_icons() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 0)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("v_separation", 4)
 	add_child(grid)
 	grid.position = Vector2(14, 14)
 	var defs := [
@@ -132,7 +132,8 @@ func _build_desktop_icons() -> void:
 
 func _build_taskbar() -> void:
 	var bar := Panel.new()
-	bar.add_theme_stylebox_override("panel", Ui.box(Color(0.055, 0.06, 0.073, 0.94), 0, Color(1, 1, 1, 0.05)))
+	# Slightly translucent so the wallpaper's warm bloom bleeds through the bar.
+	bar.add_theme_stylebox_override("panel", Ui.box(Color(0.048, 0.053, 0.066, 0.9), 0, Color(1, 1, 1, 0.07)))
 	add_child(bar)
 	bar.anchor_right = 1.0
 	bar.anchor_top = 1.0
@@ -334,7 +335,7 @@ func _window_button(w, active) -> Button:
 	var b := Button.new()
 	b.flat = true
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(168, 42)
+	b.custom_minimum_size = Vector2(156, 42)
 	var lit: bool = w == active and w.visible
 	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.12 if lit else 0.05), 8))
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 8))
@@ -350,13 +351,28 @@ func _window_button(w, active) -> Button:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var app := _app_for(w.app_id)
 	row.add_child(UiIcon.new(String(app.get("icon", "folder")), 15, app.get("tint", Ui.TEXT_DIM)))
-	var l := Ui.label(w.app_name, 12, Ui.TEXT if w.visible else Ui.TEXT_FAINT)
+	var l := Ui.label(w.app_name, 13, Ui.TEXT if w.visible else Ui.TEXT_FAINT)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(l)
 	if OSState.is_pinned(w.app_id):
 		row.add_child(UiIcon.new("pin", 11, Ui.TEXT_FAINT))
+	# The running-app pill sits under the tile exactly like a real taskbar: bright
+	# for the focused window, softer for one that is only running or minimized.
+	var pill := ColorRect.new()
+	var strength := 1.0 if lit else 0.45
+	pill.color = Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, strength)
+	pill.anchor_left = 0.5
+	pill.anchor_right = 0.5
+	pill.anchor_top = 1.0
+	pill.anchor_bottom = 1.0
+	pill.offset_left = -16
+	pill.offset_right = 16
+	pill.offset_top = -5
+	pill.offset_bottom = -3
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(pill)
 	b.pressed.connect(windows.toggle_from_taskbar.bind(w))
 	return b
 
@@ -376,7 +392,7 @@ func _pinned_button(app_id: String) -> Button:
 	var b := Button.new()
 	b.flat = true
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(168, 42)
+	b.custom_minimum_size = Vector2(156, 42)
 	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.03), 8))
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.09), 8))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.13), 8))
@@ -391,7 +407,7 @@ func _pinned_button(app_id: String) -> Button:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tint: Color = app.get("tint", Ui.TEXT_DIM)
 	row.add_child(UiIcon.new(String(app.get("icon", "folder")), 15, Color(tint.r, tint.g, tint.b, 0.75)))
-	var l := Ui.label(String(app.get("name", app_id)), 12, Ui.TEXT_DIM)
+	var l := Ui.label(String(app.get("name", app_id)), 13, Ui.TEXT_DIM)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -417,7 +433,7 @@ func _app_for(app_id: String) -> Dictionary:
 
 func _build_quick_settings() -> void:
 	quick_panel = Panel.new()
-	quick_panel.add_theme_stylebox_override("panel", Ui.box(Color(0.075, 0.081, 0.099, 0.985), 14, Color(1, 1, 1, 0.08), 1, 30))
+	quick_panel.add_theme_stylebox_override("panel", Ui.floating(Color(0.078, 0.084, 0.103, 0.96), 14, Color(1, 1, 1, 0.11), 46))
 	add_child(quick_panel)
 	quick_panel.anchor_left = 1.0
 	quick_panel.anchor_right = 1.0
@@ -442,7 +458,7 @@ func _build_quick_settings() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	v.add_child(head)
-	var title := Ui.label("Quick settings", 13, Ui.TEXT_DIM)
+	var title := Ui.strong("Quick settings", 14, Ui.TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var gear := Ui.flat_button("", 12)
@@ -704,7 +720,7 @@ func _build_jump_menu() -> void:
 	jump_menu = PopupMenu.new()
 	jump_menu.add_theme_font_override("font", Ui.font())
 	jump_menu.add_theme_font_size_override("font_size", 12)
-	jump_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.075, 0.081, 0.099, 0.985), 8, Color(1, 1, 1, 0.1), 1, 24))
+	jump_menu.add_theme_stylebox_override("panel", Ui.floating(Color(0.078, 0.084, 0.103, 0.97), 8, Color(1, 1, 1, 0.12), 40))
 	jump_menu.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
 	jump_menu.id_pressed.connect(_on_jump_pressed)
 	add_child(jump_menu)
@@ -777,7 +793,9 @@ func _close_window(win) -> void:
 
 func _build_start_menu() -> void:
 	start_menu = Panel.new()
-	start_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.075, 0.081, 0.099, 0.985), 14, Color(1, 1, 1, 0.08), 1, 30))
+	# A floating shell surface needs real elevation: a deep, soft shadow and a
+	# brighter edge so it reads as its own layer above the window behind it.
+	start_menu.add_theme_stylebox_override("panel", Ui.floating(Color(0.078, 0.084, 0.103, 0.965), 14, Color(1, 1, 1, 0.13), 54))
 	add_child(start_menu)
 	start_menu.anchor_left = 0.5
 	start_menu.anchor_right = 0.5
@@ -860,7 +878,7 @@ func _app_tile(app: Dictionary, installed: bool) -> Button:
 	var b := Button.new()
 	b.flat = true
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(96, 82)
+	b.custom_minimum_size = Vector2(96, 88)
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.08), 8))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.14), 8))
@@ -877,7 +895,11 @@ func _app_tile(app: Dictionary, installed: bool) -> Button:
 	var l := Ui.label(String(app["name"]), 11, Ui.TEXT if installed else Ui.TEXT_DIM)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# One line per tile with an ellipsis, so long names never wrap the grid.
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.custom_minimum_size = Vector2(88, 0)
 	v.add_child(l)
 	b.pressed.connect(_launch_and_close.bind(String(app["id"])))
 	return b
@@ -888,7 +910,7 @@ func _fill_start_body() -> void:
 		c.queue_free()
 	var head := HBoxContainer.new()
 	start_body.add_child(head)
-	var title := Ui.label("All apps" if _all_apps else "Pinned", 13, Ui.TEXT_DIM)
+	var title := Ui.strong("All apps" if _all_apps else "Pinned", 14, Ui.TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var toggle := Ui.flat_button("Pinned  <" if _all_apps else "All apps  >", 12)
@@ -906,7 +928,7 @@ func _fill_start_body() -> void:
 			grid.add_child(_app_tile(app, false))
 	var rhead := HBoxContainer.new()
 	start_body.add_child(rhead)
-	var rec := Ui.label("Recent files", 13, Ui.TEXT_DIM)
+	var rec := Ui.strong("Recent files", 14, Ui.TEXT)
 	rec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rhead.add_child(rec)
 	var more := Ui.flat_button("Less  ^" if _more_recent else "More  >", 12)

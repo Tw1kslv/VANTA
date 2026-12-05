@@ -262,7 +262,7 @@ func _choice_row(parent: VBoxContainer, key: String, options: Array, current: St
 	row.add_child(pick)
 
 func _page_system() -> void:
-	_heading("System", "Simulated device information for " + OSState.machine_name)
+	_heading("System", "Device information for " + OSState.machine_name)
 	_card("Device specifications", [
 		["Device name", OSState.machine_name],
 		["Operating system", OSState.os_name],

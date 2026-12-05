@@ -35,7 +35,7 @@ func _card(_parent: Node, title: String) -> VBoxContainer:
 	if title != "":
 		var head := HBoxContainer.new()
 		v.add_child(head)
-		var t := Ui.label(title, 12, Ui.TEXT)
+		var t := Ui.strong(title, 13, Ui.TEXT)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(t)
 		head.add_child(Ui.pill("Live", Ui.OK))
@@ -228,9 +228,9 @@ func _kpi_row() -> Control:
 	for d in defs:
 		var v := _card(null, "")
 		_fill_row(row, v)
-		v.add_child(Ui.label(String(d[0]), 9, DIM))
-		v.add_child(Ui.label(String(d[1]), 23, Ui.TEXT))
-		v.add_child(Ui.label(String(d[2]), 9, Ui.OK if bool(d[3]) else Ui.DANGER))
+		v.add_child(Ui.label(String(d[0]), 10, DIM))
+		v.add_child(Ui.strong(String(d[1]), 23, Ui.TEXT))
+		v.add_child(Ui.label(String(d[2]), 10, Ui.OK if bool(d[3]) else Ui.DANGER))
 		var spark := Sparkline.new(_series(int(d[5]), 24), d[4])
 		spark.custom_minimum_size = Vector2(0, 28)
 		v.add_child(spark)
@@ -268,6 +268,8 @@ func _attack_panel() -> Control:
 
 func _alerts_panel() -> Control:
 	var v := _card(null, "")
+	# A SIEM table is dense: tight rows with zebra striping for scanning.
+	v.add_theme_constant_override("separation", 3)
 	var panel: Control = v.get_parent().get_parent()
 	var head := HBoxContainer.new()
 	v.add_child(head)
@@ -279,8 +281,17 @@ func _alerts_panel() -> Control:
 	alerts_all.pressed.connect(_not_ready.bind("Alerts"))
 	head.add_child(alerts_all)
 	v.add_child(_alert_row(["Time", "Alert Name", "Severity", "Source", "Destination", "Status"], true))
-	for a in OSState.recent_alerts(5):
-		v.add_child(_alert_row([
+	var rule := ColorRect.new()
+	rule.color = LINE
+	rule.custom_minimum_size = Vector2(0, 1)
+	v.add_child(rule)
+	var rows := OSState.recent_alerts(5)
+	for i in range(rows.size()):
+		var a = rows[i]
+		var holder := PanelContainer.new()
+		holder.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.03) if i % 2 == 1 else Color(0, 0, 0, 0), 4))
+		v.add_child(holder)
+		holder.add_child(_alert_row([
 			String(a["time"]),
 			String(a["title"]),
 			String(a["severity"]),
@@ -326,7 +337,12 @@ func _alert_row(data: Array, header: bool) -> Control:
 			holder2.add_child(Ui.label(text, 10, _status_color(text)))
 			row.add_child(holder2)
 			continue
-		var l := Ui.label(text, 9 if header else 10, DIM if header else Ui.TEXT)
+		var l: Label
+		if i == 0 or (i == 3 or i == 4) and not header:
+			# Times and addresses are technical data: give them the mono face.
+			l = CyberUi.mono_label(text, 9 if header else 10, DIM if header else Ui.TEXT)
+		else:
+			l = Ui.label(text, 9 if header else 10, DIM if header else Ui.TEXT)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.custom_minimum_size = Vector2(widths[i], 0)
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

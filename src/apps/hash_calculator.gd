@@ -20,6 +20,12 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("separation", 0)
 	root.add_child(CyberUi.header("Hash Calculator", "VANTA HashCalc · MD5, SHA-1 and SHA-256", "hash", Color("#b197fc")))
+	# Full-width text fields read like a web page; cap the form column instead.
+	var center := CenteredWidth.new()
+	center.setup(900.0)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(center)
 	var pad := MarginContainer.new()
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -27,7 +33,7 @@ func _ready() -> void:
 	pad.add_theme_constant_override("margin_right", 14)
 	pad.add_theme_constant_override("margin_top", 12)
 	pad.add_theme_constant_override("margin_bottom", 12)
-	root.add_child(pad)
+	center.add_child(pad)
 	var v := VBoxContainer.new()
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 10)
@@ -96,7 +102,7 @@ func _results_card() -> Control:
 		copy.custom_minimum_size = Vector2(58, 24)
 		copy.pressed.connect(_copy.bind(algo))
 		row.add_child(copy)
-	var note := Ui.label("Copy sends the digest to the simulated clipboard.", 9, DIM)
+	var note := Ui.label("Copy sends the digest to the clipboard.", 9, DIM)
 	v.add_child(note)
 	return p
 
@@ -105,10 +111,9 @@ func _file_card() -> Control:
 	var v := CyberUi.inner(p, 14)
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	var title := Ui.label("Hash a file", 12, Ui.TEXT)
+	var title := Ui.strong("Hash a file", 13, Ui.TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	head.add_child(Ui.pill("simulated file system", DIM))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)

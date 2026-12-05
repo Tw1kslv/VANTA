@@ -32,12 +32,13 @@ func _ready() -> void:
 	root.add_theme_constant_override("separation", 0)
 	root.add_child(CyberUi.header("Calculator", "VANTA Calc · arithmetic, powers and roots", "calc", Color("#aeb5c6")))
 	# Keep the keypad a sensible width: stretched across a maximized window the
-	# keys become metre-wide bars.
-	var center := CenterContainer.new()
+	# keys become metre-wide bars. The cap adapts down to a narrow window so the
+	# keypad never overflows.
+	var center := CenteredWidth.new()
+	center.setup(560.0)
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(center)
 	var pad := MarginContainer.new()
-	pad.custom_minimum_size = Vector2(560, 0)
 	pad.add_theme_constant_override("margin_left", 14)
 	pad.add_theme_constant_override("margin_right", 14)
 	pad.add_theme_constant_override("margin_top", 12)

@@ -25,12 +25,12 @@ func setup(text: String, kind: String, tint: Color) -> void:
 	v.offset_right = -6
 	v.offset_top = 8
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ic := UiIcon.new(kind, 34, tint)
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(ic)
-	var l := Ui.label(text, 12, Ui.TEXT)
+	var l := Ui.label(text, 13, Ui.TEXT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -59,5 +59,10 @@ func clear_selection() -> void:
 func _draw() -> void:
 	if not (_hovered or _selected):
 		return
-	var sb := Ui.box(Color(1, 1, 1, 0.12 if _hovered else 0.16), 6)
-	sb.draw(get_canvas_item(), Rect2(Vector2.ZERO, size))
+	var rect := Rect2(Vector2.ZERO, size)
+	if _selected:
+		# Selection gets the interactive accent, not a plain white wash.
+		var picked := Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.18), 6, Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.5), 1)
+		picked.draw(get_canvas_item(), rect)
+	else:
+		Ui.box(Color(1, 1, 1, 0.1), 6).draw(get_canvas_item(), rect)

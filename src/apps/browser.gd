@@ -34,7 +34,7 @@ func _build() -> void:
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("separation", 0)
-	root.add_child(CyberUi.header("Browser", "VANTA Edge · simulated internet · " + str(OSState.web_pages.size()) + " pages", "browser", Ui.ACCENT))
+	root.add_child(CyberUi.header("Browser", "VANTA Edge · " + str(OSState.web_pages.size()) + " pages", "browser", Ui.ACCENT))
 	root.add_child(_nav_bar())
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -183,14 +183,14 @@ func _render() -> void:
 	var page := OSState.web_page(_page_key)
 	if page.is_empty():
 		_page_box.add_child(Ui.label("Page not found", 16, Ui.TEXT))
-		_page_box.add_child(Ui.label("The address does not resolve on the simulated internet.", 10, DIM))
+		_page_box.add_child(Ui.label("That address does not resolve.", 10, DIM))
 		return
 	var site := OSState.web_site(String(page["site"]))
 	var url := "http://" + String(site.get("url", "")) + String(page["path"])
 	_address.text = url
 	_back_button.disabled = _history.is_empty()
 	_forward_button.disabled = _future.is_empty()
-	_status.text = "Simulated internet · " + String(site.get("tag", "")) + " · " + url + " · " + str(OSState.study_count()) + "/" + str(OSState.STUDY_CREDIT_TOTAL) + " articles studied"
+	_status.text = String(site.get("tag", "")) + " · " + url + " · " + str(OSState.study_count()) + "/" + str(OSState.STUDY_CREDIT_TOTAL) + " articles studied"
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	_page_box.add_child(head)
@@ -315,7 +315,7 @@ func _go_home() -> void:
 func _on_address(text: String) -> void:
 	var key := OSState.web_resolve(text)
 	if key == "":
-		OSState.notify("That address does not resolve on the simulated internet.")
+		OSState.notify("That address does not resolve.")
 		return
 	_navigate(key)
 

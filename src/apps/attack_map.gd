@@ -1,8 +1,11 @@
 class_name AttackMap
 extends Control
 
+# A live threat-feed map: node dots on a faint grid, curved glowing arcs between
+# them, and a packet travelling along every arc.
 var _nodes: Array = []
 var _links: Array = []
+var _phase := 0.0
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -19,8 +22,28 @@ func _init() -> void:
 		if a != b:
 			_links.append([a, b])
 
+func _ready() -> void:
+	set_process(true)
+
+func _process(delta: float) -> void:
+	_phase = fmod(_phase + delta * 0.22, 1.0)
+	queue_redraw()
+
+func _arc(a: Vector2, b: Vector2) -> PackedVector2Array:
+	var mid := (a + b) * 0.5
+	var dir := b - a
+	var normal := Vector2(-dir.y, dir.x).normalized() * (dir.length() * 0.28)
+	var ctrl := mid + normal
+	var pts := PackedVector2Array()
+	for i in range(19):
+		var t := float(i) / 18.0
+		var one := 1.0 - t
+		# Quadratic Bezier: curved arcs read as network traffic, not wiring.
+		pts.append(one * one * a + 2.0 * one * t * ctrl + t * t * b)
+	return pts
+
 func _draw() -> void:
-	var grid := Color(1, 1, 1, 0.04)
+	var grid := Color(1, 1, 1, 0.035)
 	var x := 0.0
 	while x < size.x:
 		draw_line(Vector2(x, 0), Vector2(x, size.y), grid)
@@ -32,7 +55,18 @@ func _draw() -> void:
 	for link in _links:
 		var a: Dictionary = _nodes[link[0]]
 		var b: Dictionary = _nodes[link[1]]
-		draw_line(a["p"] * size, b["p"] * size, Color(1.0, 0.42, 0.42, 0.22), 1.0, true)
+		var from: Vector2 = a["p"] * size
+		var to: Vector2 = b["p"] * size
+		var pts := _arc(from, to)
+		# Three passes fake a glow: wide halo, mid body, bright core.
+		draw_polyline(pts, Color(1.0, 0.38, 0.38, 0.07), 5.0, true)
+		draw_polyline(pts, Color(1.0, 0.42, 0.42, 0.2), 2.2, true)
+		draw_polyline(pts, Color(1.0, 0.66, 0.6, 0.55), 1.0, true)
+		# A packet rides each arc so the feed reads as live.
+		var at := fposmod(_phase + float(link[0]) * 0.13, 1.0)
+		var spark: Vector2 = pts[clampi(int(at * 18.0), 0, 18)]
+		draw_circle(spark, 3.4, Color(1.0, 0.5, 0.45, 0.18))
+		draw_circle(spark, 1.7, Color(1.0, 0.8, 0.74, 0.92))
 	for n in _nodes:
 		var pos: Vector2 = n["p"] * size
 		var hot: bool = n["hot"]

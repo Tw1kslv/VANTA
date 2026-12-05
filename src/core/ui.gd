@@ -4,8 +4,8 @@ extends RefCounted
 # Neutral graphite surfaces. One hue is reserved per role so selection,
 # status and per-app branding never read as the same thing.
 const TEXT := Color("#eceff5")
-const TEXT_DIM := Color("#aab1bf")
-const TEXT_FAINT := Color("#7c8394")
+const TEXT_DIM := Color("#b6bdcb")
+const TEXT_FAINT := Color("#8b93a5")
 # Interactive: selection, active tab, focus ring, links.
 const ACCENT := Color("#8b9dff")
 # Surfaces, bottom to top.
@@ -31,6 +31,7 @@ const SERIES := [Color("#8b9dff"), Color("#5cd79a"), Color("#ffc25c"), Color("#f
 static var _wallpaper: Texture2D = null
 static var _ui_font: Font = null
 static var _mono_font: Font = null
+static var _bold_font: Font = null
 
 static func font() -> Font:
 	if _ui_font == null:
@@ -45,6 +46,15 @@ static func mono() -> Font:
 		f.font_names = PackedStringArray(["Cascadia Mono", "Consolas", "JetBrains Mono", "DejaVu Sans Mono"])
 		_mono_font = f
 	return _mono_font
+
+# Titles and section headers use a heavier weight than body copy.
+static func bold_font() -> Font:
+	if _bold_font == null:
+		var fv := FontVariation.new()
+		fv.base_font = font()
+		fv.variation_embolden = 0.55
+		_bold_font = fv
+	return _bold_font
 
 static func box(bg: Color, radius: int = 10, border: Color = Color(0, 0, 0, 0), border_width: int = 1, shadow: int = 0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -63,7 +73,7 @@ static func box(bg: Color, radius: int = 10, border: Color = Color(0, 0, 0, 0), 
 static func theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = font()
-	t.default_font_size = 14
+	t.default_font_size = 15
 	t.set_stylebox("panel", "Panel", box(PANEL, 10, STROKE))
 	t.set_stylebox("panel", "PanelContainer", box(PANEL, 10, STROKE))
 	t.set_color("font_color", "Label", TEXT)
@@ -71,12 +81,25 @@ static func theme() -> Theme:
 	t.set_constant("separation", "VBoxContainer", 8)
 	return t
 
-static func label(text: String, size: int = 14, color: Color = TEXT) -> Label:
+static func label(text: String, size: int = 15, color: Color = TEXT) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	return l
+
+static func strong(text: String, size: int = 15, color: Color = TEXT) -> Label:
+	var l := label(text, size, color)
+	l.add_theme_font_override("font", bold_font())
+	return l
+
+# Deep, soft elevation for floating shell surfaces (start menu, panels, menus).
+static func floating(bg: Color, radius: int = 14, border: Color = Color(1, 1, 1, 0.1), shadow: int = 44) -> StyleBoxFlat:
+	var sb := box(bg, radius, border, 1, 0)
+	sb.shadow_color = Color(0, 0, 0, 0.68)
+	sb.shadow_size = shadow
+	sb.shadow_offset = Vector2(0, 18)
+	return sb
 
 static func dim(text: String, size: int = 12) -> Label:
 	return label(text, size, TEXT_DIM)
@@ -125,14 +148,17 @@ static func wallpaper() -> Texture2D:
 	var img := Image.create_empty(w, h, false, Image.FORMAT_RGB8)
 	for y in range(h):
 		var v := float(y) / float(h - 1)
-		var row := Color("#0a0c11").lerp(Color("#141821"), smoothstep(0.0, 1.0, v))
+		var row := Color("#090b10").lerp(Color("#171d29"), smoothstep(0.0, 1.0, v))
 		for x in range(w):
 			img.set_pixel(x, y, row)
+	# Richer, higher-contrast bloom field so translucent surfaces read as glass.
 	var blooms := [
-		[Vector2(0.66, 0.52), 0.40, Color("#241f38")],
-		[Vector2(0.30, 0.72), 0.36, Color("#10282a")],
-		[Vector2(0.48, 0.28), 0.30, Color("#2a2118")],
-		[Vector2(0.84, 0.82), 0.26, Color("#161b25")],
+		[Vector2(0.64, 0.44), 0.46, Color("#2b2352")],
+		[Vector2(0.28, 0.76), 0.44, Color("#0f333a")],
+		[Vector2(0.48, 0.24), 0.34, Color("#3a2a1a")],
+		[Vector2(0.86, 0.80), 0.30, Color("#1b2233")],
+		[Vector2(0.14, 0.20), 0.34, Color("#1b2a4e")],
+		[Vector2(0.74, 0.90), 0.30, Color("#40213c")],
 	]
 	for b in blooms:
 		var center: Vector2 = b[0]
@@ -143,8 +169,15 @@ static func wallpaper() -> Texture2D:
 				var uv := Vector2(float(x) / float(w), float(y) / float(h))
 				var d := uv.distance_to(center) / radius
 				if d < 1.0:
-					var a := pow(1.0 - d, 1.7) * 0.55
+					var a := pow(1.0 - d, 1.7) * 0.62
 					img.set_pixel(x, y, img.get_pixel(x, y).lerp(col, a))
+	# Vignette keeps the centre brighter and the taskbar edges calmer.
+	for y in range(h):
+		for x in range(w):
+			var edge := maxf(absf(float(x) / float(w) - 0.5), absf(float(y) / float(h) - 0.5))
+			var darken := smoothstep(0.34, 0.78, edge) * 0.38
+			if darken > 0.0:
+				img.set_pixel(x, y, img.get_pixel(x, y).darkened(darken))
 	img.resize(1920, 1080, Image.INTERPOLATE_CUBIC)
 	_wallpaper = ImageTexture.create_from_image(img)
 	return _wallpaper

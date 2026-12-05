@@ -20,6 +20,8 @@ var open_args: Dictionary = {}
 
 var _frame: Panel
 var _grip: Control = null
+var _icon: Control = null
+var _title: Label = null
 var _active := false
 var _restore_pos := Vector2.ZERO
 var _restore_size := Vector2.ZERO
@@ -28,7 +30,8 @@ func configure(app: Dictionary, body: Control) -> void:
 	app_id = String(app["id"])
 	app_name = String(app["name"])
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(540, 340)
+	var floor_size: Vector2i = app.get("min", Vector2i(540, 340))
+	custom_minimum_size = Vector2(floor_size.x, floor_size.y)
 	clip_contents = true
 	_frame = Panel.new()
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -54,12 +57,14 @@ func configure(app: Dictionary, body: Control) -> void:
 	margin.add_child(row)
 	var ic := UiIcon.new(String(app["icon"]), 15, app["tint"])
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_icon = ic
 	row.add_child(ic)
-	var title := Ui.label(app_name, 12, Ui.TEXT_DIM)
+	var title := Ui.strong(app_name, 13, Ui.TEXT_DIM)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_title = title
 	row.add_child(title)
 	var caps := HBoxContainer.new()
 	caps.add_theme_constant_override("separation", 2)
@@ -143,14 +148,25 @@ func _gui_input(event: InputEvent) -> void:
 func _apply_frame() -> void:
 	if _frame == null:
 		return
-	var bg := Color("#0d1524") if _active else Color("#101319")
-	var edge := Color("#4a5a7a") if _active else Color("#3c4353")
+	var bg := Color("#0c1119") if _active else Color("#0e1218")
+	var edge := Color("#5b6f99") if _active else Color("#353c4c")
 	# A maximized window fills the screen, so its frame is square: the rounded
 	# corner would leave a dead notch where the close button sits.
 	if maximized:
 		_frame.add_theme_stylebox_override("panel", Ui.box(bg, 0, edge, 0, 0))
 	else:
-		_frame.add_theme_stylebox_override("panel", Ui.box(bg, 10, edge, 1, 28 if _active else 18))
+		var sb := Ui.box(bg, 10, edge, 1, 0)
+		# A soft drop shadow lifts the window off the wallpaper, and the active
+		# window carries a deeper one so focus reads at a glance.
+		sb.shadow_color = Color(0, 0, 0, 0.62 if _active else 0.42)
+		sb.shadow_size = 32 if _active else 16
+		sb.shadow_offset = Vector2(0, 16 if _active else 8)
+		_frame.add_theme_stylebox_override("panel", sb)
+	# Focused title text is bright; an unfocused window recedes.
+	if _title != null:
+		_title.add_theme_color_override("font_color", Ui.TEXT if _active else Ui.TEXT_FAINT)
+	if _icon != null:
+		_icon.modulate = Color(1, 1, 1, 1.0 if _active else 0.6)
 	if _grip != null:
 		_grip.visible = not maximized
 
