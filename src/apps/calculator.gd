@@ -11,7 +11,7 @@ const KEYS := [
 	["4", "5", "6", "×"],
 	["1", "2", "3", "−"],
 	["0", ".", "^", "+"],
-	["(", ")", "√", "%"],
+	["(", ")", "ln", "abs"],
 ]
 
 const FUNCS := ["sqrt", "abs", "round", "floor", "ceil", "ln", "log", "sin", "cos", "tan"]
@@ -31,13 +31,18 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("separation", 0)
 	root.add_child(CyberUi.header("Calculator", "VANTA Calc · arithmetic, powers and roots", "calc", Color("#aeb5c6")))
+	# Keep the keypad a sensible width: stretched across a maximized window the
+	# keys become metre-wide bars.
+	var center := CenterContainer.new()
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(center)
 	var pad := MarginContainer.new()
-	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pad.custom_minimum_size = Vector2(560, 0)
 	pad.add_theme_constant_override("margin_left", 14)
 	pad.add_theme_constant_override("margin_right", 14)
 	pad.add_theme_constant_override("margin_top", 12)
 	pad.add_theme_constant_override("margin_bottom", 12)
-	root.add_child(pad)
+	center.add_child(pad)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	pad.add_child(v)
@@ -96,8 +101,14 @@ func _key(label: String) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(44, 40)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_override("font", Ui.mono())
-	b.add_theme_font_size_override("font_size", 16)
+	# ⌫ and √ are missing from most monospace faces, so those two keys use
+	# the UI font instead of drawing a fallback box.
+	if label == "⌫" or label == "√":
+		b.add_theme_font_override("font", Ui.font())
+		b.add_theme_font_size_override("font_size", 15)
+	else:
+		b.add_theme_font_override("font", Ui.mono())
+		b.add_theme_font_size_override("font_size", 16)
 	var tint := Ui.TEXT
 	if not label.is_valid_int() and label != ".":
 		tint = Ui.ACCENT if label == "=" else Color("#aeb5c6")
@@ -122,6 +133,8 @@ func _on_key(label: String) -> void:
 			_compute()
 		"√":
 			_display.text += "sqrt("
+		"ln", "abs":
+			_display.text += label + "("
 		"×":
 			_display.text += "*"
 		"÷":

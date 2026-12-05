@@ -19,6 +19,8 @@ var content: Control = null
 var open_args: Dictionary = {}
 
 var _frame: Panel
+var _grip: Control = null
+var _active := false
 var _restore_pos := Vector2.ZERO
 var _restore_size := Vector2.ZERO
 
@@ -29,7 +31,6 @@ func configure(app: Dictionary, body: Control) -> void:
 	custom_minimum_size = Vector2(540, 340)
 	clip_contents = true
 	_frame = Panel.new()
-	_frame.add_theme_stylebox_override("panel", Ui.box(Color("#101319"), 10, Color("#3c4353"), 1, 26))
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_frame)
 	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -78,6 +79,7 @@ func configure(app: Dictionary, body: Control) -> void:
 		host.add_child(body)
 		body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var grip := Control.new()
+	_grip = grip
 	grip.anchor_left = 1.0
 	grip.anchor_top = 1.0
 	grip.offset_left = -20
@@ -138,6 +140,20 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		focus_requested.emit(self)
 
+func _apply_frame() -> void:
+	if _frame == null:
+		return
+	var bg := Color("#0d1524") if _active else Color("#101319")
+	var edge := Color("#4a5a7a") if _active else Color("#3c4353")
+	# A maximized window fills the screen, so its frame is square: the rounded
+	# corner would leave a dead notch where the close button sits.
+	if maximized:
+		_frame.add_theme_stylebox_override("panel", Ui.box(bg, 0, edge, 0, 0))
+	else:
+		_frame.add_theme_stylebox_override("panel", Ui.box(bg, 10, edge, 1, 28 if _active else 18))
+	if _grip != null:
+		_grip.visible = not maximized
+
 func toggle_maximize() -> void:
 	if layer == null:
 		return
@@ -182,6 +198,7 @@ func snap_to(mode: String) -> void:
 	size = r.size
 	snap = mode
 	maximized = mode == "max"
+	_apply_frame()
 
 func unsnap() -> void:
 	if snap == "":
@@ -190,6 +207,7 @@ func unsnap() -> void:
 	size = _restore_size
 	snap = ""
 	maximized = false
+	_apply_frame()
 
 func resize_to(new_size: Vector2) -> void:
 	var limit := Vector2(2000, 1400)
@@ -198,9 +216,5 @@ func resize_to(new_size: Vector2) -> void:
 	size = new_size.clamp(custom_minimum_size, limit)
 
 func set_active(on: bool) -> void:
-	if _frame == null:
-		return
-	if on:
-		_frame.add_theme_stylebox_override("panel", Ui.box(Color("#0d1524"), 10, Color("#4a5a7a"), 1, 28))
-	else:
-		_frame.add_theme_stylebox_override("panel", Ui.box(Color("#101319"), 10, Color("#3c4353"), 1, 18))
+	_active = on
+	_apply_frame()

@@ -232,3 +232,115 @@ func _open_attachment(path: String) -> void:
 		layer.open("explorer", {"path": path})
 	else:
 		layer.open("viewer", {"path": path})
+
+func _open_compose(to_address: String = "", subject: String = "") -> void:
+	_compose_open = true
+	_compose_to = to_address
+	_compose_subject = subject
+	_compose_body = ""
+	_refresh_reader()
+
+func _cancel_compose() -> void:
+	_compose_open = false
+	_compose_to = ""
+	_compose_subject = ""
+	_compose_body = ""
+	_refresh_reader()
+
+func _on_compose_to(text: String) -> void:
+	_compose_to = text
+
+func _on_compose_subject(text: String) -> void:
+	_compose_subject = text
+
+func _on_compose_body() -> void:
+	if _compose_body_edit != null:
+		_compose_body = _compose_body_edit.text
+
+func _send_compose() -> void:
+	var to := _compose_to.strip_edges()
+	if _compose_to_edit != null:
+		to = _compose_to_edit.text.strip_edges()
+	var subject := _compose_subject.strip_edges()
+	if _compose_subject_edit != null:
+		subject = _compose_subject_edit.text.strip_edges()
+	var body := _compose_body
+	if _compose_body_edit != null:
+		body = _compose_body_edit.text
+	if to == "" or body.strip_edges() == "":
+		OSState.notify("A message needs a recipient and a body.")
+		return
+	if not OSState.send_mail(to, subject, body):
+		OSState.notify("The message could not be sent.")
+		return
+	_compose_open = false
+	_compose_to = ""
+	_compose_subject = ""
+	_compose_body = ""
+	if not OSState.mail.is_empty():
+		_selected = String(OSState.mail[0]["id"])
+	_refresh_list()
+	_refresh_reader()
+
+func _compose_field(placeholder: String, value: String) -> LineEdit:
+	var e := LineEdit.new()
+	e.placeholder_text = placeholder
+	e.text = value
+	e.custom_minimum_size = Vector2(0, 30)
+	e.add_theme_font_size_override("font_size", 11)
+	e.add_theme_color_override("font_color", Ui.TEXT)
+	e.add_theme_color_override("caret_color", Ui.ACCENT)
+	e.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.05), 8, Color(1, 1, 1, 0.09)))
+	e.add_theme_stylebox_override("focus", Ui.box(Color(1, 1, 1, 0.07), 8, Ui.ACCENT))
+	return e
+
+func _compose_card() -> Control:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", Ui.box(CARD, 10, LINE))
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 14)
+	m.add_theme_constant_override("margin_right", 14)
+	m.add_theme_constant_override("margin_top", 12)
+	m.add_theme_constant_override("margin_bottom", 12)
+	card.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	m.add_child(v)
+	v.add_child(Ui.label("NEW MESSAGE", 9, DIM))
+	_compose_to_edit = _compose_field("To: name@vanta.security", _compose_to)
+	_compose_to_edit.text_changed.connect(_on_compose_to)
+	v.add_child(_compose_to_edit)
+	_compose_subject_edit = _compose_field("Subject", _compose_subject)
+	_compose_subject_edit.text_changed.connect(_on_compose_subject)
+	v.add_child(_compose_subject_edit)
+	_compose_body_edit = TextEdit.new()
+	_compose_body_edit.placeholder_text = "Write the message. It is delivered inside the simulation."
+	_compose_body_edit.custom_minimum_size = Vector2(0, 120)
+	_compose_body_edit.text = _compose_body
+	_compose_body_edit.add_theme_font_override("font", Ui.font())
+	_compose_body_edit.add_theme_font_size_override("font_size", 12)
+	_compose_body_edit.add_theme_color_override("font_color", Ui.TEXT)
+	_compose_body_edit.add_theme_color_override("caret_color", Ui.ACCENT)
+	_compose_body_edit.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.04), 8, Color(1, 1, 1, 0.08)))
+	_compose_body_edit.add_theme_stylebox_override("focus", Ui.box(Color(1, 1, 1, 0.06), 8, Ui.ACCENT))
+	_compose_body_edit.text_changed.connect(_on_compose_body)
+	v.add_child(_compose_body_edit)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	v.add_child(actions)
+	var send := Button.new()
+	send.text = "Send"
+	send.focus_mode = Control.FOCUS_NONE
+	send.custom_minimum_size = Vector2(88, 30)
+	send.add_theme_font_size_override("font_size", 11)
+	send.add_theme_color_override("font_color", Ui.DEEP)
+	send.add_theme_stylebox_override("normal", Ui.box(Ui.ACCENT, 8))
+	send.add_theme_stylebox_override("hover", Ui.box(Ui.ACCENT.lightened(0.12), 8))
+	send.add_theme_stylebox_override("pressed", Ui.box(Ui.ACCENT.darkened(0.12), 8))
+	send.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	send.pressed.connect(_send_compose)
+	actions.add_child(send)
+	var cancel := Ui.flat_button("Discard", 11)
+	cancel.pressed.connect(_cancel_compose)
+	actions.add_child(cancel)
+	return card

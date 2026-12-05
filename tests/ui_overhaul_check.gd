@@ -21,6 +21,11 @@ func _ready() -> void:
 	add_child(main)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	# Earlier runs persist their windows to the session, so start from a clean desktop.
+	for stale in main.windows.get_windows():
+		main.windows.close(stale)
+	await get_tree().process_frame
+	OSState.window_session = []
 	_check(main.start_menu.z_index > 90, "start menu above window band")
 	_check(main.quick_panel.z_index > 90, "quick panel above window band")
 	_check(main.task_view.z_index > 90, "task view above window band")
@@ -45,12 +50,34 @@ func _ready() -> void:
 	main.windows.switch_desktop(1)
 	_check(main.windows.remove_desktop(1), "desktop removal accepted")
 	_check(main.windows.desktop_count() == 2, "desktop count dropped")
-	_check(main.windows.get_windows().size() == 2, "windows survived desktop removal")
+	var live: int = main.windows.get_windows().size()
+	if live != 2:
+		print("windows after desktop removal: " + str(live))
+	_check(live == 2, "windows survived desktop removal")
 	_check(int(moved.desktop) < main.windows.desktop_count(), "moved window landed on a live desktop")
 	_check(main.windows.current_desktop == 0, "active desktop clamped")
 	main.windows.switch_desktop(0)
 	_check(main.windows.remove_desktop(0) and main.windows.desktop_count() == 1, "can close down to one desktop")
 	_check(not main.windows.remove_desktop(0), "last desktop cannot be closed")
+	_check(load("res://src/apps/mail.gd") != null, "mail script parses")
+	var mail = load("res://src/apps/mail.gd").new()
+	add_child(mail)
+	await get_tree().process_frame
+	_check(mail.get_child_count() > 0, "mail app builds its layout")
+	mail._open_compose("priya.nair@vanta.security", "Re: scope")
+	await get_tree().process_frame
+	_check(mail._compose_open, "mail compose opens")
+	mail._compose_body_edit.text = "Scope confirmed; report follows."
+	mail._send_compose()
+	await get_tree().process_frame
+	_check(not mail._compose_open, "mail compose closes after send")
+	_check(OSState.mail[0]["from"] == OSState.user_name + " (you)", "sent mail lands in the mailbox")
+	w2.snap_to("max")
+	var frame_box = w2._frame.get_theme_stylebox("panel") as StyleBoxFlat
+	_check(w2.maximized and frame_box != null and frame_box.corner_radius_top_right == 0, "maximized window has square corners")
+	w2.unsnap()
+	frame_box = w2._frame.get_theme_stylebox("panel") as StyleBoxFlat
+	_check(not w2.maximized and frame_box != null and frame_box.corner_radius_top_right == 10, "restored window rounds its corners")
 	var calc = load("res://src/apps/calculator.gd").new()
 	add_child(calc)
 	await get_tree().process_frame

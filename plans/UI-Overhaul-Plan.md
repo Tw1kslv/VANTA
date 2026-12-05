@@ -202,3 +202,24 @@ Received 2026-12-05 (files live in `screenshots/`).
 | 10 | `ui-10-soc-overview.png` | Dense dashboard where only the charts carry any colour |
 | 11 | `ui-11-calculator.png` | Keypad collapsed into a narrow strip at the left of the panel |
 | 12 | — | Tier 2 and Tier 3 screens still missing (`ui-12` … `ui-48`) |
+
+Received 2026-12-05, second round (per-app captures, copied from the repo root).
+The old `ui-NN` files are deleted; these replace them.
+
+| File | What it showed | What changed |
+|------|----------------|---------------|
+| `start-menu-ontop.png` | Start menu above the Settings window | fixed (no change this round) |
+| `task-view-ontop.png` | Task View above the windows, per-desktop close controls | fixed (no change this round) |
+| `quick-settings.png` | Quick settings panel opens from the tray clock | fixed (no change this round) |
+| `dekstop.png` | Desktop icons select/deselect correctly | fixed (no change this round) |
+| `File explorer.png` | Chrome reads well; maximized close button sat in the rounded corner | window frame is square when maximized, so the close button is clickable |
+| `soc-sentinel.png`, `settings.png` | Same rounded corner on a full-screen window | as above, and the resize grip is hidden while maximized |
+| `calculator.png` | Keypad stretched edge-to-edge on a wide window; `√` drew as `v` | keypad capped at 560 px and centred; `⌫`/`√` use the UI font; `ln`/`abs` replace the duplicate `%` key |
+| `browser.png`, `company-portal.png`, `notes.png`, `photos.png`, `terminal.png`, `task-manager.png`, `career.png`, `report.png`, `archive-manager.png`, `hash-calculator.png`, `log-analyzer.png`, `network-scanner.png`, `packet-analyzer.png`, `vulnerability-scanner.png`, `team-chat.png`, `task-board.png` | Layout and palette read correctly | no changes yet; per-screen polish is still open |
+
+Also fixed this round: `Mail` failed to load (`_open_compose` / `_compose_card` were
+referenced but never written), so the app was missing from the shell. The compose
+card, send and discard paths now exist and `send_mail` records the message.
+
+The harness gained checks for the mail script, the compose flow, and the square
+maximized frame; `FAILS=0` over the whole run.
