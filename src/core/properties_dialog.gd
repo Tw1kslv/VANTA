@@ -31,7 +31,7 @@ func build(node: Dictionary) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	z_index = 4096
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.03, 0.06, 0.6)
+	shade.color = Color(0.024, 0.027, 0.034, 0.6)
 	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	shade.gui_input.connect(_on_shade_input)
 	add_child(shade)
@@ -41,7 +41,7 @@ func build(node: Dictionary) -> void:
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", Ui.box(Color("#111a2b"), 12, Color(1, 1, 1, 0.1), 1, 36))
+	panel.add_theme_stylebox_override("panel", Ui.box(Color("#1a1e29"), 12, Color(1, 1, 1, 0.1), 1, 36))
 	panel.custom_minimum_size = Vector2(470, 0)
 	center.add_child(panel)
 	var margin := MarginContainer.new()
@@ -57,7 +57,7 @@ func build(node: Dictionary) -> void:
 	head.add_theme_constant_override("separation", 10)
 	v.add_child(head)
 	var is_folder: bool = String(node.get("type", "file")) == "folder"
-	var icon := UiIcon.new("folder" if is_folder else "file", 18, Color("#ffc65c") if is_folder else Color("#a7b4d2"))
+	var icon := UiIcon.new("folder" if is_folder else "file", 18, Color("#ffc65c") if is_folder else Color("#b2b9c8"))
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(icon)
 	var title := Ui.label(String(node.get("name", "Item")) + " Properties", 14, Ui.TEXT)

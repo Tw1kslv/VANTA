@@ -20,7 +20,7 @@ static func is_file(data: Variant) -> bool:
 
 static func preview(name: String, kind: String, tint: Color) -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Ui.box(Color(0.055, 0.085, 0.15, 0.96), 8, Ui.STROKE))
+	p.add_theme_stylebox_override("panel", Ui.box(Color(0.09, 0.097, 0.117, 0.97), 8, Ui.STROKE))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.modulate.a = 0.94
 	var m := MarginContainer.new()

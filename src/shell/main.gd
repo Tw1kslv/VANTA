@@ -104,20 +104,20 @@ func _build_desktop_icons() -> void:
 	add_child(grid)
 	grid.position = Vector2(14, 14)
 	var defs := [
-		["This PC", "monitor", Color("#9fb6d8"), "thispc"],
-		["Recycle Bin", "bin", Color("#9fb6d8"), "bin"],
+		["This PC", "monitor", Color("#b6bdcb"), "thispc"],
+		["Recycle Bin", "bin", Color("#b6bdcb"), "bin"],
 		["File Explorer", "folder", Color("#ffc65c"), "explorer"],
-		["Browser", "browser", Color("#5ec8ff"), "browser"],
-		["SOC Sentinel", "shield", Color("#5ec8ff"), "soc"],
-		["Terminal", "terminal", Color("#c3cee6"), "terminal"],
-		["Network Scanner", "wifi", Color("#5ec8ff"), "netscan"],
+		["Browser", "browser", Color("#62c8ff"), "browser"],
+		["SOC Sentinel", "shield", Color("#8b9dff"), "soc"],
+		["Terminal", "terminal", Color("#cbd1dc"), "terminal"],
+		["Network Scanner", "wifi", Color("#4cc9f0"), "netscan"],
 		["Vulnerability Scanner", "bug", Color("#ff9f6e"), "vulnscan"],
 		["Career", "user", Color("#ffd98a"), "career"],
 		["Notes", "notes", Color("#ffd98a"), "notes"],
-		["Calculator", "calc", Color("#9fb2d6"), "calc"],
+		["Calculator", "calc", Color("#aeb5c6"), "calc"],
 		["Photos", "image", Color("#ff9ad5"), "photos"],
-		["Archive Manager", "bin", Color("#c8b48a"), "archive"],
-		["Settings", "gear", Color("#a7b4d2"), "settings"],
+		["Archive Manager", "archive", Color("#c8b48a"), "archive"],
+		["Settings", "gear", Color("#b2b9c8"), "settings"],
 		["Report", "notes", Color("#5cd79a"), "report"],
 	]
 	for d in defs:
@@ -128,7 +128,7 @@ func _build_desktop_icons() -> void:
 
 func _build_taskbar() -> void:
 	var bar := Panel.new()
-	bar.add_theme_stylebox_override("panel", Ui.box(Color(0.035, 0.05, 0.09, 0.92), 0, Color(1, 1, 1, 0.05)))
+	bar.add_theme_stylebox_override("panel", Ui.box(Color(0.055, 0.06, 0.073, 0.94), 0, Color(1, 1, 1, 0.05)))
 	add_child(bar)
 	bar.anchor_right = 1.0
 	bar.anchor_top = 1.0
@@ -236,21 +236,29 @@ func _build_taskbar() -> void:
 	tray_icons.add_child(volume_icon)
 	tray_icons.add_child(Ui.icon("battery", 17, Ui.TEXT_DIM))
 	var clock_box := VBoxContainer.new()
-	clock_box.add_theme_constant_override("separation", -2)
+	clock_box.add_theme_constant_override("separation", 0)
 	clock_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(clock_box)
+	var clock_top := HBoxContainer.new()
+	clock_top.add_theme_constant_override("separation", 8)
+	clock_top.alignment = BoxContainer.ALIGNMENT_END
+	clock_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clock_box.add_child(clock_top)
+	shift_label = Ui.label("", 9, Ui.TEXT_FAINT)
+	shift_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	clock_top.add_child(shift_label)
 	clock_label = Ui.label("", 12, Ui.TEXT)
-	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	clock_box.add_child(clock_label)
-	date_label = Ui.label("", 11, Ui.TEXT_DIM)
-	date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	clock_box.add_child(date_label)
-	shift_label = Ui.label("", 10, Ui.TEXT_FAINT)
-	shift_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	clock_box.add_child(shift_label)
+	clock_top.add_child(clock_label)
+	var clock_bottom := HBoxContainer.new()
+	clock_bottom.add_theme_constant_override("separation", 8)
+	clock_bottom.alignment = BoxContainer.ALIGNMENT_END
+	clock_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clock_box.add_child(clock_bottom)
 	desktop_label = Ui.label("", 9, Ui.TEXT_FAINT)
-	desktop_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	clock_box.add_child(desktop_label)
+	desktop_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	clock_bottom.add_child(desktop_label)
+	date_label = Ui.label("", 10, Ui.TEXT_DIM)
+	clock_bottom.add_child(date_label)
 	_refresh_taskbar()
 
 func _start_clock() -> void:
@@ -405,7 +413,7 @@ func _app_for(app_id: String) -> Dictionary:
 
 func _build_quick_settings() -> void:
 	quick_panel = Panel.new()
-	quick_panel.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.13, 0.97), 14, Color(1, 1, 1, 0.08), 1, 30))
+	quick_panel.add_theme_stylebox_override("panel", Ui.box(Color(0.075, 0.081, 0.099, 0.985), 14, Color(1, 1, 1, 0.08), 1, 30))
 	add_child(quick_panel)
 	quick_panel.anchor_left = 1.0
 	quick_panel.anchor_right = 1.0
@@ -692,7 +700,7 @@ func _build_jump_menu() -> void:
 	jump_menu = PopupMenu.new()
 	jump_menu.add_theme_font_override("font", Ui.font())
 	jump_menu.add_theme_font_size_override("font_size", 12)
-	jump_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.13, 0.98), 8, Color(1, 1, 1, 0.1), 1, 24))
+	jump_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.075, 0.081, 0.099, 0.985), 8, Color(1, 1, 1, 0.1), 1, 24))
 	jump_menu.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
 	jump_menu.id_pressed.connect(_on_jump_pressed)
 	add_child(jump_menu)
@@ -765,7 +773,7 @@ func _close_window(win) -> void:
 
 func _build_start_menu() -> void:
 	start_menu = Panel.new()
-	start_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.13, 0.97), 14, Color(1, 1, 1, 0.08), 1, 30))
+	start_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.075, 0.081, 0.099, 0.985), 14, Color(1, 1, 1, 0.08), 1, 30))
 	add_child(start_menu)
 	start_menu.anchor_left = 0.5
 	start_menu.anchor_right = 0.5
@@ -1065,16 +1073,16 @@ func _file_result_icon(name: String) -> Array:
 		"png", "jpg", "jpeg":
 			return ["image", Color("#ff9ad5")]
 		"zip":
-			return ["bin", Color("#c8b48a")]
+			return ["archive", Color("#c8b48a")]
 		"csv":
 			return ["calc", Color("#5cd79a")]
 		"json":
 			return ["code", Color("#ffc25c")]
 		"txt", "log":
-			return ["notes", Color("#a7b4d2")]
+			return ["notes", Color("#b2b9c8")]
 		"md":
-			return ["notes", Color("#5ec8ff")]
-	return ["file", Color("#a7b4d2")]
+			return ["notes", Color("#8b9dff")]
+	return ["file", Color("#b2b9c8")]
 
 func _search_notes(needle: String) -> int:
 	var hits: Array = []
@@ -1104,7 +1112,7 @@ func _search_pages(needle: String) -> int:
 	for hit in hits:
 		var url := String(hit[0])
 		var page: Dictionary = hit[1]
-		_result_row("browser", Color("#5ec8ff"), String(page.get("title", url)), _website_name(String(page.get("site", ""))) + " · " + url, _open_page.bind(url))
+		_result_row("browser", Color("#8b9dff"), String(page.get("title", url)), _website_name(String(page.get("site", ""))) + " · " + url, _open_page.bind(url))
 	return hits.size()
 
 func _website_name(site: String) -> String:

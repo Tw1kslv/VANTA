@@ -1,7 +1,7 @@
 class_name NotificationCenter
 extends Panel
 
-const DIM := Color("#8494b0")
+const DIM := Color("#a6adbb")
 
 var _list: VBoxContainer
 var _jobs_box: VBoxContainer
@@ -15,7 +15,7 @@ var _job_rows: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("focus_blocker")
-	add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.13, 0.98), 14, Color(1, 1, 1, 0.08), 1, 30))
+	add_theme_stylebox_override("panel", Ui.box(Color(0.075, 0.081, 0.099, 0.985), 14, Color(1, 1, 1, 0.08), 1, 30))
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

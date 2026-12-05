@@ -1,10 +1,10 @@
 class_name NetworkScannerApp
 extends Control
 
-const BG := Color("#0a1120")
-const SIDE := Color("#070d19")
-const LINE := Color("#1d2a41")
-const DIM := Color("#8494b0")
+const BG := Color("#0d1017")
+const SIDE := Color("#0a0c11")
+const LINE := Color("#2b3140")
+const DIM := Color("#a6adbb")
 
 var _subnet := "10.20.4.0/24"
 var _selected_ip := ""

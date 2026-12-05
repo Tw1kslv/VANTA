@@ -1,7 +1,7 @@
 class_name TaskView
 extends Control
 
-const DIM := Color("#8494b0")
+const DIM := Color("#a6adbb")
 
 class DesktopColumn extends PanelContainer:
 	var index := 0
@@ -38,7 +38,7 @@ func _ready() -> void:
 	add_to_group("focus_blocker")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(0.015, 0.03, 0.06, 0.82)
+	dim.color = Color(0.02, 0.022, 0.028, 0.86)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.gui_input.connect(_on_dim_input)
 	add_child(dim)
@@ -204,9 +204,9 @@ func _window_card(w) -> Control:
 	b.custom_minimum_size = Vector2(0, 62)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.mouse_filter = Control.MOUSE_FILTER_PASS
-	b.add_theme_stylebox_override("normal", Ui.box(Color(0.06, 0.09, 0.16), 8, Color(1, 1, 1, 0.08)))
-	b.add_theme_stylebox_override("hover", Ui.box(Color(0.08, 0.12, 0.2), 8, Color(1, 1, 1, 0.18)))
-	b.add_theme_stylebox_override("pressed", Ui.box(Color(0.1, 0.14, 0.22), 8, Ui.ACCENT))
+	b.add_theme_stylebox_override("normal", Ui.box(Color(0.09, 0.097, 0.117), 8, Color(1, 1, 1, 0.08)))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(0.12, 0.129, 0.152), 8, Color(1, 1, 1, 0.18)))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(0.15, 0.16, 0.185), 8, Ui.ACCENT))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(_focus.bind(w))
 	var m := MarginContainer.new()

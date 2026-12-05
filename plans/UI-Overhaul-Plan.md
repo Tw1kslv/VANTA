@@ -1,6 +1,6 @@
 # VANTA UI Overhaul Plan
 
-Status: **awaiting screenshots** — no code changes made yet.
+Status: **in progress** — screenshots received in `screenshots/`, steps 1–4 of the fix order are in.
 Created: 2026-12-05
 
 Decisions already made in conversation:
@@ -10,7 +10,9 @@ Decisions already made in conversation:
 3. The Start menu must always render above application windows.
 4. A selected desktop icon must lose its highlight when the user clicks anywhere else.
 
-Nothing in this document has been implemented.
+Progress (2026-12-05): layering, icon selection, Task View desktop closing, the
+calculator keypad, the tray hit area, the taskbar clock stack, the palette and the
+icon set have been changed. Per-screen polish is what is left.
 
 ---
 
@@ -90,7 +92,7 @@ If a screen is hard to reach, skip it — items 1–10 are the ones that block t
 
 ---
 
-## 2. Observations recorded from the code (not yet fixed)
+## 2. Observations recorded from the code
 
 ### 2.1 Shell popups render behind windows
 
@@ -148,14 +150,35 @@ large they actually render.
 
 ---
 
+## 2.6 What the first screenshot round showed (all fixed unless noted)
+
+- Start menu, notifications, Task View and toasts all drew **under** window `z_index` 20+.
+- Task View had no per-desktop close control; only windows could be closed.
+- Desktop icons stayed highlighted after clicking the desktop, a window or the taskbar.
+- Calculator keys collapsed into a ~16 px strip at the left of the panel (GridContainer
+  columns sized to the buttons' minimum width). The keypad also had no `)` key, so
+  `√` could never be closed.
+- Quick settings never opened: the tray button had `custom_minimum_size.x = 0`, so the
+  icon row painted outside the only clickable rect and the click fell through to the taskbar.
+- The taskbar clock stacked four labels (clock, date, shift, desktop) in a 42 px row, so
+  the date line was clipped by the taskbar edge.
+- Shortcut labels sat at 11 px on a 90 px tile and wrapped into the row below.
+- `ui-09` still shows a window opened past the right edge; opening a large app while
+  another is cascaded is worth another look.
+
+---
+
 ## 3. Fix order (after screenshots)
 
-1. Layering fix (2.1) — smallest, independent, unblocks every other screenshot session.
-2. Desktop selection fix (2.2).
-3. Palette/token pass (2.3): `ui.gd` roles + `cyber_ui.gd` status mapping + per-app accents.
-4. Icon set (2.4).
-5. Screen-by-screen polish for the screens that still look wrong in new screenshots:
-   Start menu, taskbar, SOC Sentinel, File Explorer, Mail, Settings.
+1. Layering fix (2.1) — **done** (`Z_OVERLAY` / `Z_TASK_VIEW` / `Z_INDUCTION` / `Z_TOASTS`
+   band above the window band, with window `z_index` renumbered at 90).
+2. Desktop selection fix (2.2) — **done** (any left click and `Escape` clear the group).
+3. Palette/token pass (2.3) — **done**: graphite surfaces, indigo interactive accent,
+   separate status and severity colours, per-app brand tints, neutral wallpaper.
+4. Icon set (2.4) — **partly done**: distinct `file` / `notes` / `code` / `archive` /
+   `portal` glyphs and heavier strokes; a full 16/20/32 px redraw is still open.
+5. Screen-by-screen polish (2.5) — **open**: Start menu, taskbar, SOC Sentinel,
+   File Explorer, Mail, Settings, window chrome.
 
 Each step is committed and pushed separately.
 
@@ -163,5 +186,19 @@ Each step is committed and pushed separately.
 
 ## 4. Screenshot log
 
-| Received | File | Notes |
-|----------|------|-------|
+Received 2026-12-05 (files live in `screenshots/`).
+
+| # | File | Notes from the image |
+|---|------|----------------------|
+| 1 | `ui-01-desktop.png` | Flat blue wallpaper bloom, single-tint icons, date line clipped by the taskbar |
+| 2 | `ui-02-desktop-selected.png` | SOC Sentinel stays highlighted after a click on empty desktop — bug confirmed |
+| 3 | `ui-03-start-pinned.png` | Start menu opens **behind** the SOC window — layering bug confirmed |
+| 4 | `ui-04-start-all-apps.png` | Grid scrolls; last row clipped; placeholder tiles repeat the sheet glyph |
+| 5 | `ui-05-start-search.png` | Result list cut mid-row at the panel edge, panel mostly empty space |
+| 6 | `ui-06-quick-settings.txt` | Capture failed. Author note: "Doesn't open if you are talking about the bottom right corner stuff." — tray hit area bug |
+| 7 | `ui-07-notifications.png` | Readable layout, but flat navy with the same accent for everything |
+| 8 | `ui-08-task-view.png`, `ui-08-task-view-overlayed.png` | Desktop icons and windows draw **over** Task View; no way to close a desktop |
+| 9 | `ui-09-window-chrome.png` | Two windows; the SOC window overflows the right screen edge |
+| 10 | `ui-10-soc-overview.png` | Dense dashboard where only the charts carry any colour |
+| 11 | `ui-11-calculator.png` | Keypad collapsed into a narrow strip at the left of the panel |
+| 12 | — | Tier 2 and Tier 3 screens still missing (`ui-12` … `ui-48`) |

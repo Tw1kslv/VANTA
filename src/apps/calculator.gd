@@ -1,9 +1,9 @@
 class_name CalculatorApp
 extends Control
 
-const BG := Color("#0a1120")
-const LINE := Color("#1d2a41")
-const DIM := Color("#8494b0")
+const BG := Color("#0d1017")
+const LINE := Color("#2b3140")
+const DIM := Color("#a6adbb")
 
 const KEYS := [
 	["C", "⌫", "%", "√"],
@@ -30,7 +30,7 @@ func _ready() -> void:
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("separation", 0)
-	root.add_child(CyberUi.header("Calculator", "VANTA Calc · arithmetic, powers and roots", "calc", Color("#9fb2d6")))
+	root.add_child(CyberUi.header("Calculator", "VANTA Calc · arithmetic, powers and roots", "calc", Color("#aeb5c6")))
 	var pad := MarginContainer.new()
 	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pad.add_theme_constant_override("margin_left", 14)
@@ -68,7 +68,7 @@ func _ready() -> void:
 	for row in KEYS:
 		for label in row:
 			grid.add_child(_key(String(label)))
-	var equals := CyberUi.action_button("=", Color("#9fb2d6"))
+	var equals := CyberUi.action_button("=", Color("#aeb5c6"))
 	equals.custom_minimum_size = Vector2(0, 34)
 	equals.pressed.connect(_on_key.bind("="))
 	v.add_child(equals)
@@ -100,7 +100,7 @@ func _key(label: String) -> Button:
 	b.add_theme_font_size_override("font_size", 16)
 	var tint := Ui.TEXT
 	if not label.is_valid_int() and label != ".":
-		tint = Ui.ACCENT if label == "=" else Color("#9fb2d6")
+		tint = Ui.ACCENT if label == "=" else Color("#aeb5c6")
 	b.add_theme_color_override("font_color", tint)
 	b.add_theme_color_override("font_hover_color", Ui.TEXT)
 	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.05), 8, Color(1, 1, 1, 0.08)))

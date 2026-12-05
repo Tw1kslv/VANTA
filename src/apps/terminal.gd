@@ -4,8 +4,8 @@ extends Control
 const HEAD := Color("#0b1220")
 const PROMPT := Color("#5cd79a")
 const ERR := Color("#ff8080")
-const OUT := Color("#d6deee")
-const FAINT := Color("#7b88a3")
+const OUT := Color("#e6e9f0")
+const FAINT := Color("#858c9b")
 
 var cwd := "/"
 

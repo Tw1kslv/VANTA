@@ -1,11 +1,11 @@
 class_name SocSentinel
 extends Control
 
-const BG := Color("#0a1120")
-const SIDE := Color("#070d19")
-const CARD := Color("#0f1828")
-const LINE := Color("#1d2a41")
-const DIM := Color("#8494b0")
+const BG := Color("#0d1017")
+const SIDE := Color("#0a0c11")
+const CARD := Color("#161a24")
+const LINE := Color("#2b3140")
+const DIM := Color("#a6adbb")
 
 func _ready() -> void:
 	var bg := ColorRect.new()
@@ -172,7 +172,7 @@ func _main() -> Control:
 
 func _topbar() -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Ui.box(Color("#0b1322"), 0, LINE))
+	p.add_theme_stylebox_override("panel", Ui.box(Color("#12151e"), 0, LINE))
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 16)
 	m.add_theme_constant_override("margin_right", 16)
@@ -222,7 +222,7 @@ func _kpi_row() -> Control:
 		["TOTAL ALERTS", str(int(stats["total"])), "Last 24 hours", false, Color("#ff6b6b"), 11],
 		["CRITICAL ALERTS", str(int(stats["critical"])), "Needs triage", false, Color("#ffa94d"), 21],
 		["OPEN INCIDENTS", str(OSState.open_incidents()), "Assigned to you", false, Color("#b197fc"), 32],
-		["ASSETS MONITORED", str(OSState.hosts.size()), "Discovered hosts", true, Color("#5ec8ff"), 43],
+		["ASSETS MONITORED", str(OSState.hosts.size()), "Discovered hosts", true, Color("#8b9dff"), 43],
 		["THREATS BLOCKED", str(OSState.blocked_threats()), "Blocked by controls", true, Color("#5cd79a"), 54],
 	]
 	for d in defs:
@@ -397,7 +397,7 @@ func _status_panel() -> Control:
 
 func _ticker() -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Ui.box(Color("#0b1322"), 8, LINE))
+	p.add_theme_stylebox_override("panel", Ui.box(Color("#12151e"), 8, LINE))
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 12)
 	m.add_theme_constant_override("margin_right", 12)

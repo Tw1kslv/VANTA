@@ -708,26 +708,26 @@ func _query_matches(hay: String, query: String) -> bool:
 func _build_apps() -> void:
 	apps = [
 		{"id": "explorer", "name": "File Explorer", "icon": "folder", "tint": Color("#ffc65c"), "size": Vector2i(1040, 660)},
-		{"id": "terminal", "name": "Terminal", "icon": "terminal", "tint": Color("#c3cee6"), "size": Vector2i(920, 560)},
+		{"id": "terminal", "name": "Terminal", "icon": "terminal", "tint": Color("#cbd1dc"), "size": Vector2i(920, 560)},
 		{"id": "taskmgr", "name": "Task Manager", "icon": "monitor", "tint": Color("#7fd4a8"), "size": Vector2i(960, 640)},
 		{"id": "mail", "name": "Mail", "icon": "mail", "tint": Color("#8ab4ff"), "size": Vector2i(1020, 640)},
-		{"id": "portal", "name": "Company Portal", "icon": "shield", "tint": Color("#b197fc"), "size": Vector2i(1140, 700)},
-		{"id": "taskboard", "name": "Task Board", "icon": "notes", "tint": Color("#5ec8ff"), "size": Vector2i(1100, 680)},
+		{"id": "portal", "name": "Company Portal", "icon": "portal", "tint": Color("#b197fc"), "size": Vector2i(1140, 700)},
+		{"id": "taskboard", "name": "Task Board", "icon": "notes", "tint": Color("#4ec9b0"), "size": Vector2i(1100, 680)},
 		{"id": "chat", "name": "Team Chat", "icon": "notes", "tint": Color("#ff9ad5"), "size": Vector2i(1000, 640)},
-		{"id": "netscan", "name": "Network Scanner", "icon": "wifi", "tint": Color("#5ec8ff"), "size": Vector2i(1180, 720)},
+		{"id": "netscan", "name": "Network Scanner", "icon": "wifi", "tint": Color("#4cc9f0"), "size": Vector2i(1180, 720)},
 		{"id": "packets", "name": "Packet Analyzer", "icon": "activity", "tint": Color("#7fd4a8"), "size": Vector2i(1200, 740)},
 		{"id": "vulnscan", "name": "Vulnerability Scanner", "icon": "bug", "tint": Color("#ff9f6e"), "size": Vector2i(1180, 720)},
-		{"id": "logs", "name": "Log Analyzer", "icon": "notes", "tint": Color("#c3cee6"), "size": Vector2i(1180, 720)},
+		{"id": "logs", "name": "Log Analyzer", "icon": "notes", "tint": Color("#cbd1dc"), "size": Vector2i(1180, 720)},
 		{"id": "hashes", "name": "Hash Calculator", "icon": "hash", "tint": Color("#b197fc"), "size": Vector2i(920, 640)},
 		{"id": "report", "name": "Assessment Report", "icon": "notes", "tint": Color("#5cd79a"), "size": Vector2i(1180, 720)},
 		{"id": "career", "name": "Career", "icon": "user", "tint": Color("#ffd98a"), "size": Vector2i(1180, 760)},
-		{"id": "browser", "name": "Browser", "icon": "browser", "tint": Color("#5ec8ff"), "size": Vector2i(1260, 760)},
-		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#5ec8ff"), "size": Vector2i(1260, 780)},
+		{"id": "browser", "name": "Browser", "icon": "browser", "tint": Color("#62c8ff"), "size": Vector2i(1260, 760)},
+		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#8b9dff"), "size": Vector2i(1260, 780)},
 		{"id": "notes", "name": "Notes", "icon": "notes", "tint": Color("#ffd98a"), "size": Vector2i(1040, 680)},
-		{"id": "calc", "name": "Calculator", "icon": "calc", "tint": Color("#9fb2d6"), "size": Vector2i(760, 700)},
+		{"id": "calc", "name": "Calculator", "icon": "calc", "tint": Color("#aeb5c6"), "size": Vector2i(760, 700)},
 		{"id": "photos", "name": "Photos", "icon": "image", "tint": Color("#ff9ad5"), "size": Vector2i(1180, 720)},
-		{"id": "archive", "name": "Archive Manager", "icon": "bin", "tint": Color("#c8b48a"), "size": Vector2i(1120, 680)},
-		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#a7b4d2"), "size": Vector2i(940, 640)},
+		{"id": "archive", "name": "Archive Manager", "icon": "archive", "tint": Color("#c8b48a"), "size": Vector2i(1120, 680)},
+		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#b2b9c8"), "size": Vector2i(940, 640)},
 	]
 	placeholder_apps = [
 		{"id": "calendar", "name": "Calendar", "icon": "grid", "tint": Color("#8ab4ff")},
@@ -1365,7 +1365,7 @@ func sample_processes() -> Array:
 			if not is_instance_valid(w):
 				continue
 			var app := _app_by_id(String(w.app_id))
-			var tint := Color("#5ec8ff")
+			var tint := Color("#8b9dff")
 			var icon := "monitor"
 			if not app.is_empty():
 				tint = app["tint"]
@@ -2080,7 +2080,7 @@ func _build_career() -> void:
 			"ladder": ["Junior Penetration Tester", "Penetration Tester", "Senior Penetration Tester", "Lead Penetration Tester", "Principal Consultant"]},
 		{"id": "redteam", "name": "Red Team Operations", "team": "Red Team", "icon": "activity", "tint": Color("#ff6b6b"), "summary": "Emulate adversaries inside authorised environments and measure what the defenders actually catch.",
 			"ladder": ["Red Team Operator", "Red Team Specialist", "Senior Red Team Operator", "Red Team Lead", "Principal Adversary"]},
-		{"id": "blue", "name": "Security Operations", "team": "Security Operations", "icon": "shield", "tint": Color("#5ec8ff"), "summary": "Triage alerts, investigate real activity and keep the SOC queue honest through the night.",
+		{"id": "blue", "name": "Security Operations", "team": "Security Operations", "icon": "shield", "tint": Color("#8b9dff"), "summary": "Triage alerts, investigate real activity and keep the SOC queue honest through the night.",
 			"ladder": ["SOC Analyst · Tier 1", "SOC Analyst · Tier 2", "Senior SOC Analyst", "SOC Shift Lead", "Detection Engineer"]},
 		{"id": "threat", "name": "Threat Hunting", "team": "Threat Intelligence", "icon": "search", "tint": Color("#b197fc"), "summary": "Hunt for the activity the alerts never fired on and chart how an adversary really operates.",
 			"ladder": ["Threat Intelligence Analyst", "Threat Hunter", "Senior Threat Hunter", "Hunt Team Lead", "Principal Threat Hunter"]},
@@ -2391,7 +2391,7 @@ func _build_web() -> void:
 	_web_ready = true
 	_build_career()
 	web_sites = [
-		{"id": "acme", "name": "ACME Corporation", "url": "acme.example", "icon": "browser", "tint": Color("#5ec8ff"), "tag": "Public website", "home": "acme/home", "note": "Client website and public information."},
+		{"id": "acme", "name": "ACME Corporation", "url": "acme.example", "icon": "browser", "tint": Color("#8b9dff"), "tag": "Public website", "home": "acme/home", "note": "Client website and public information."},
 		{"id": "intranet", "name": "VANTA Intranet", "url": "intranet.vanta.local", "icon": "shield", "tint": Color("#b197fc"), "tag": "Internal", "home": "intranet/home", "note": "Knowledge base, policies and people."},
 		{"id": "techforum", "name": "TechForum", "url": "techforum.example", "icon": "notes", "tint": Color("#ff9f6e"), "tag": "Community", "home": "techforum/home", "note": "Public discussion board."},
 		{"id": "devhub", "name": "DevHub", "url": "devhub.example", "icon": "code", "tint": Color("#5cd79a"), "tag": "Public website", "home": "devhub/home", "note": "Public code and issue tracker."},

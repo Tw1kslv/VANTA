@@ -1,10 +1,10 @@
 class_name BrowserApp
 extends Control
 
-const BG := Color("#0a1120")
-const SIDE := Color("#070d19")
-const LINE := Color("#1d2a41")
-const DIM := Color("#8494b0")
+const BG := Color("#0d1017")
+const SIDE := Color("#0a0c11")
+const LINE := Color("#2b3140")
+const DIM := Color("#a6adbb")
 
 var initial_page := ""
 
@@ -58,7 +58,7 @@ func _build() -> void:
 	_page_box.add_theme_constant_override("separation", 10)
 	pad.add_child(_page_box)
 	var footer := PanelContainer.new()
-	footer.add_theme_stylebox_override("panel", Ui.box(Color("#0b1322"), 0, LINE))
+	footer.add_theme_stylebox_override("panel", Ui.box(Color("#12151e"), 0, LINE))
 	root.add_child(footer)
 	var fm := MarginContainer.new()
 	fm.add_theme_constant_override("margin_left", 14)

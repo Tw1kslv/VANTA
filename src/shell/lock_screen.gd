@@ -26,7 +26,7 @@ func setup(end_of_shift: bool) -> void:
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.04, 0.08, 0.72)
+	shade.color = Color(0.024, 0.027, 0.034, 0.72)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

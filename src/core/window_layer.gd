@@ -188,7 +188,7 @@ func _describe(app_id: String) -> Dictionary:
 		if String(a["id"]) == app_id:
 			return a
 	if app_id == "viewer":
-		return {"id": "viewer", "name": "Text Viewer", "icon": "file", "tint": Color("#a7b4d2"), "size": Vector2i(920, 620)}
+		return {"id": "viewer", "name": "Text Viewer", "icon": "file", "tint": Color("#b2b9c8"), "size": Vector2i(920, 620)}
 	return {}
 
 func _make_content(app_id: String, args: Dictionary):

@@ -30,7 +30,7 @@ func build(title: String, message: String, confirm_text: String, danger: bool) -
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	z_index = 4096
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.03, 0.06, 0.6)
+	shade.color = Color(0.024, 0.027, 0.034, 0.6)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -39,7 +39,7 @@ func build(title: String, message: String, confirm_text: String, danger: bool) -
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", Ui.box(Color("#111a2b"), 12, Color(1, 1, 1, 0.1), 1, 36))
+	panel.add_theme_stylebox_override("panel", Ui.box(Color("#1a1e29"), 12, Color(1, 1, 1, 0.1), 1, 36))
 	panel.custom_minimum_size = Vector2(430, 0)
 	center.add_child(panel)
 	var margin := MarginContainer.new()

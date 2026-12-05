@@ -1,13 +1,13 @@
 class_name CyberUi
 extends RefCounted
 
-const LINE := Color("#1d2a41")
-const CARD := Color("#0f1828")
-const DIM := Color("#8494b0")
+const LINE := Color("#2b3140")
+const CARD := Color("#161a24")
+const DIM := Color("#a6adbb")
 
 static func header(title: String, subtitle: String, icon_kind: String, tint: Color) -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Ui.box(Color("#0b1322"), 0, LINE))
+	p.add_theme_stylebox_override("panel", Ui.box(Color("#12151e"), 0, LINE))
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 16)
 	m.add_theme_constant_override("margin_right", 16)
@@ -54,25 +54,16 @@ static func mono_label(text: String, size: int = 11, color: Color = Ui.TEXT) -> 
 	return l
 
 static func severity_color(text: String) -> Color:
-	match text:
-		"Critical":
-			return Ui.DANGER
-		"High":
-			return Color("#ffa94d")
-		"Medium":
-			return Color("#f7ce63")
-		"Low":
-			return Ui.ACCENT
-	return DIM
+	return Ui.SEVERITY.get(text, DIM)
 
 static func level_color(text: String) -> Color:
 	match text:
 		"Critical", "Error":
 			return Ui.DANGER
 		"Warning":
-			return Color("#ffa94d")
+			return Ui.WARN
 		"Information", "Info":
-			return Ui.ACCENT
+			return Ui.INFO
 	return DIM
 
 static func action_button(text: String, tint: Color) -> Button:

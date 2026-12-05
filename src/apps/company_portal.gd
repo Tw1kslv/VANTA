@@ -1,10 +1,10 @@
 class_name CompanyPortalApp
 extends Control
 
-const BG := Color("#0a1120")
-const CARD := Color("#0f1828")
-const LINE := Color("#1d2a41")
-const DIM := Color("#8494b0")
+const BG := Color("#0d1017")
+const CARD := Color("#161a24")
+const LINE := Color("#2b3140")
+const DIM := Color("#a6adbb")
 
 var _content: VBoxContainer
 
@@ -39,7 +39,7 @@ func _ready() -> void:
 
 func _header() -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Ui.box(Color("#0b1322"), 0, LINE))
+	p.add_theme_stylebox_override("panel", Ui.box(Color("#12151e"), 0, LINE))
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 16)
 	m.add_theme_constant_override("margin_right", 16)

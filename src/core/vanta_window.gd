@@ -29,7 +29,7 @@ func configure(app: Dictionary, body: Control) -> void:
 	custom_minimum_size = Vector2(540, 340)
 	clip_contents = true
 	_frame = Panel.new()
-	_frame.add_theme_stylebox_override("panel", Ui.box(Color("#0c1422"), 10, Color("#2a3752"), 1, 26))
+	_frame.add_theme_stylebox_override("panel", Ui.box(Color("#101319"), 10, Color("#3c4353"), 1, 26))
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_frame)
 	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -201,6 +201,6 @@ func set_active(on: bool) -> void:
 	if _frame == null:
 		return
 	if on:
-		_frame.add_theme_stylebox_override("panel", Ui.box(Color("#0d1524"), 10, Color("#3d6ea8"), 1, 28))
+		_frame.add_theme_stylebox_override("panel", Ui.box(Color("#0d1524"), 10, Color("#4a5a7a"), 1, 28))
 	else:
-		_frame.add_theme_stylebox_override("panel", Ui.box(Color("#0c1422"), 10, Color("#2a3752"), 1, 18))
+		_frame.add_theme_stylebox_override("panel", Ui.box(Color("#101319"), 10, Color("#3c4353"), 1, 18))

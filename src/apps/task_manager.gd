@@ -1,10 +1,10 @@
 class_name TaskManagerApp
 extends Control
 
-const BG := Color("#0a1120")
-const CARD := Color("#0f1828")
-const LINE := Color("#1d2a41")
-const DIM := Color("#8494b0")
+const BG := Color("#0d1017")
+const CARD := Color("#161a24")
+const LINE := Color("#2b3140")
+const DIM := Color("#a6adbb")
 
 var _tab := "processes"
 var _body: VBoxContainer
@@ -63,7 +63,7 @@ func _series(count: int) -> Array:
 
 func _top() -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Ui.box(Color("#0b1322"), 0, LINE))
+	p.add_theme_stylebox_override("panel", Ui.box(Color("#12151e"), 0, LINE))
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 14)
 	m.add_theme_constant_override("margin_right", 14)
@@ -335,7 +335,7 @@ func _build_performance() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	_body.add_child(grid)
 	var defs := [
-		["CPU", "cpu", Color("#5ec8ff"), "16 logical processors · Intel Core i7-13700H"],
+		["CPU", "cpu", Color("#8b9dff"), "16 logical processors · Intel Core i7-13700H"],
 		["Memory", "ram", Color("#b197fc"), "32.0 GB installed"],
 		["Disk 0 (C:)", "disk", Color("#5cd79a"), "NVMe SSD · 1.0 TB"],
 		["Network", "net", Color("#ffc25c"), "Ethernet · Intel I219-V"],

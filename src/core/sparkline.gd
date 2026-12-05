@@ -2,9 +2,9 @@ class_name Sparkline
 extends Control
 
 var values := PackedFloat32Array()
-var tint := Color("#5ec8ff")
+var tint := Color("#8b9dff")
 
-func _init(data: Array = [], color: Color = Color("#5ec8ff")) -> void:
+func _init(data: Array = [], color: Color = Color("#8b9dff")) -> void:
 	tint = color
 	values = PackedFloat32Array()
 	for v in data:

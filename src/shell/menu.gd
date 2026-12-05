@@ -32,7 +32,7 @@ func _build() -> void:
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.04, 0.08, 0.45)
+	shade.color = Color(0.024, 0.027, 0.034, 0.45)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -165,7 +165,7 @@ func _page_options() -> void:
 	body.add_child(Ui.label("Settings for the client itself, not for the simulated workstation.", 11, Ui.TEXT_DIM))
 	body.add_child(Ui.gap(6))
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", Ui.box(Color("#101828"), 10, Ui.STROKE))
+	panel.add_theme_stylebox_override("panel", Ui.box(Color("#151923"), 10, Ui.STROKE))
 	body.add_child(panel)
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 16)

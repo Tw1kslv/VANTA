@@ -1,9 +1,9 @@
 class_name NotesApp
 extends Control
 
-const BG := Color("#0a1120")
-const LINE := Color("#1d2a41")
-const DIM := Color("#8494b0")
+const BG := Color("#0d1017")
+const LINE := Color("#2b3140")
+const DIM := Color("#a6adbb")
 
 var _list: VBoxContainer
 var _title: LineEdit
@@ -57,7 +57,7 @@ func _first_id() -> String:
 
 func _sidebar() -> Control:
 	var side := PanelContainer.new()
-	side.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.125), 0, Color(1, 1, 1, 0.05)))
+	side.add_theme_stylebox_override("panel", Ui.box(Color(0.085, 0.092, 0.112), 0, Color(1, 1, 1, 0.05)))
 	side.custom_minimum_size = Vector2(280, 0)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 10)

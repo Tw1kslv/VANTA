@@ -1,9 +1,9 @@
 class_name LogAnalyzerApp
 extends Control
 
-const BG := Color("#0a1120")
-const LINE := Color("#1d2a41")
-const DIM := Color("#8494b0")
+const BG := Color("#0d1017")
+const LINE := Color("#2b3140")
+const DIM := Color("#a6adbb")
 
 var _source := "All"
 var _search := ""
@@ -29,7 +29,7 @@ func _build() -> void:
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("separation", 0)
-	root.add_child(CyberUi.header("Log Analyzer", "VANTA LogScope · Windows events and application logs", "notes", Color("#c3cee6")))
+	root.add_child(CyberUi.header("Log Analyzer", "VANTA LogScope · Windows events and application logs", "notes", Color("#cbd1dc")))
 	var pad := MarginContainer.new()
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL

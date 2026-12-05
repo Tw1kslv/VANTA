@@ -14,7 +14,7 @@ var _skip: Button
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var card := Panel.new()
-	card.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.13, 0.98), 14, Color(1, 1, 1, 0.1), 1, 30))
+	card.add_theme_stylebox_override("panel", Ui.box(Color(0.075, 0.081, 0.099, 0.985), 14, Color(1, 1, 1, 0.1), 1, 30))
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(card)
 	card.anchor_left = 1.0

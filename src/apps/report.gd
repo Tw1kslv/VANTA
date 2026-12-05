@@ -1,9 +1,9 @@
 class_name ReportApp
 extends Control
 
-const BG := Color("#0a1120")
-const LINE := Color("#1d2a41")
-const DIM := Color("#8494b0")
+const BG := Color("#0d1017")
+const LINE := Color("#2b3140")
+const DIM := Color("#a6adbb")
 const GOOD := Color("#5cd79a")
 
 func _ready() -> void:
@@ -135,7 +135,7 @@ func _document_card() -> Control:
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 8)
 	v.add_child(buttons)
-	var open_doc := CyberUi.action_button("Open document", Color("#5ec8ff"))
+	var open_doc := CyberUi.action_button("Open document", Color("#8b9dff"))
 	open_doc.custom_minimum_size = Vector2(0, 30)
 	open_doc.pressed.connect(_open_path.bind(path))
 	buttons.add_child(open_doc)

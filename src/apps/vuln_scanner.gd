@@ -1,9 +1,9 @@
 class_name VulnScannerApp
 extends Control
 
-const BG := Color("#0a1120")
-const LINE := Color("#1d2a41")
-const DIM := Color("#8494b0")
+const BG := Color("#0d1017")
+const LINE := Color("#2b3140")
+const DIM := Color("#a6adbb")
 
 var _selected := 0
 var _last_scan := "not run yet"

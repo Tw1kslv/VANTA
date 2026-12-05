@@ -1,17 +1,32 @@
 class_name Ui
 extends RefCounted
 
-const TEXT := Color("#e9eefb")
-const TEXT_DIM := Color("#9aa6c2")
-const TEXT_FAINT := Color("#6d7994")
-const ACCENT := Color("#5ec8ff")
-const DEEP := Color("#070c18")
-const PANEL := Color("#101828")
-const PANEL_SOFT := Color("#162034")
-const STROKE := Color("#28334c")
+# Neutral graphite surfaces. One hue is reserved per role so selection,
+# status and per-app branding never read as the same thing.
+const TEXT := Color("#eceff5")
+const TEXT_DIM := Color("#aab1bf")
+const TEXT_FAINT := Color("#7c8394")
+# Interactive: selection, active tab, focus ring, links.
+const ACCENT := Color("#8b9dff")
+# Surfaces, bottom to top.
+const DEEP := Color("#0a0c11")
+const BG := Color("#0d1017")
+const PANEL := Color("#151923")
+const PANEL_SOFT := Color("#1d222d")
+const LINE := Color("#2b3140")
+const STROKE := Color("#353b4a")
+# Status. Never used as decoration.
 const OK := Color("#5cd79a")
+const INFO := Color("#6fb2ff")
 const WARN := Color("#ffc25c")
 const DANGER := Color("#ff6b6b")
+const SEVERITY := {
+	"Critical": Color("#ff5f5f"),
+	"High": Color("#ff9d4d"),
+	"Medium": Color("#f0c65c"),
+	"Low": Color("#6fb2ff"),
+}
+const SERIES := [Color("#8b9dff"), Color("#5cd79a"), Color("#ffc25c"), Color("#ff7a7a"), Color("#b78cff"), Color("#4cc9f0")]
 
 static var _wallpaper: Texture2D = null
 static var _ui_font: Font = null
@@ -110,14 +125,14 @@ static func wallpaper() -> Texture2D:
 	var img := Image.create_empty(w, h, false, Image.FORMAT_RGB8)
 	for y in range(h):
 		var v := float(y) / float(h - 1)
-		var row := Color("#07101f").lerp(Color("#0b1c39"), smoothstep(0.0, 1.0, v))
+		var row := Color("#0a0c11").lerp(Color("#141821"), smoothstep(0.0, 1.0, v))
 		for x in range(w):
 			img.set_pixel(x, y, row)
 	var blooms := [
-		[Vector2(0.64, 0.56), 0.36, Color("#1c5fc4")],
-		[Vector2(0.50, 0.44), 0.22, Color("#2f93dd")],
-		[Vector2(0.34, 0.75), 0.31, Color("#12376f")],
-		[Vector2(0.80, 0.80), 0.24, Color("#0e2a55")],
+		[Vector2(0.66, 0.52), 0.40, Color("#241f38")],
+		[Vector2(0.30, 0.72), 0.36, Color("#10282a")],
+		[Vector2(0.48, 0.28), 0.30, Color("#2a2118")],
+		[Vector2(0.84, 0.82), 0.26, Color("#161b25")],
 	]
 	for b in blooms:
 		var center: Vector2 = b[0]
@@ -128,7 +143,7 @@ static func wallpaper() -> Texture2D:
 				var uv := Vector2(float(x) / float(w), float(y) / float(h))
 				var d := uv.distance_to(center) / radius
 				if d < 1.0:
-					var a := pow(1.0 - d, 1.7) * 0.6
+					var a := pow(1.0 - d, 1.7) * 0.55
 					img.set_pixel(x, y, img.get_pixel(x, y).lerp(col, a))
 	img.resize(1920, 1080, Image.INTERPOLATE_CUBIC)
 	_wallpaper = ImageTexture.create_from_image(img)

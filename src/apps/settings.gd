@@ -151,7 +151,7 @@ func _heading(title: String, subtitle: String) -> void:
 
 func _panel(title: String) -> VBoxContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Ui.box(Color("#101828"), 10, Ui.STROKE))
+	p.add_theme_stylebox_override("panel", Ui.box(Color("#151923"), 10, Ui.STROKE))
 	_content.add_child(p)
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 16)

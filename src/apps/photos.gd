@@ -1,9 +1,9 @@
 class_name PhotosApp
 extends Control
 
-const BG := Color("#0a1120")
-const LINE := Color("#1d2a41")
-const DIM := Color("#8494b0")
+const BG := Color("#0d1017")
+const LINE := Color("#2b3140")
+const DIM := Color("#a6adbb")
 
 var initial_path := ""
 
@@ -75,7 +75,7 @@ func _library() -> Control:
 
 func _panel() -> Control:
 	var side := PanelContainer.new()
-	side.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.125), 0, Color(1, 1, 1, 0.05)))
+	side.add_theme_stylebox_override("panel", Ui.box(Color(0.085, 0.092, 0.112), 0, Color(1, 1, 1, 0.05)))
 	side.custom_minimum_size = Vector2(340, 0)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 14)
@@ -111,7 +111,7 @@ func _panel() -> Control:
 	_favorite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_favorite.pressed.connect(_on_favorite)
 	actions.add_child(_favorite)
-	var open := CyberUi.action_button("Show in folder", Color("#5ec8ff"))
+	var open := CyberUi.action_button("Show in folder", Color("#8b9dff"))
 	open.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	open.pressed.connect(_on_show_in_folder)
 	actions.add_child(open)

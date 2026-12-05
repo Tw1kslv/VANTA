@@ -35,7 +35,7 @@ func _build() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("separation", 0)
 	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", Ui.box(Color(0.06, 0.09, 0.15), 0, Color(1, 1, 1, 0.05)))
+	bar.add_theme_stylebox_override("panel", Ui.box(Color(0.088, 0.094, 0.112), 0, Color(1, 1, 1, 0.05)))
 	root.add_child(bar)
 	var bm := MarginContainer.new()
 	bm.add_theme_constant_override("margin_left", 10)
@@ -84,7 +84,7 @@ func _build() -> void:
 	body.add_theme_constant_override("separation", 0)
 	root.add_child(body)
 	var side := PanelContainer.new()
-	side.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.125), 0))
+	side.add_theme_stylebox_override("panel", Ui.box(Color(0.085, 0.092, 0.112), 0))
 	side.custom_minimum_size = Vector2(SIDE_W, 0)
 	body.add_child(side)
 	var sm := MarginContainer.new()
@@ -124,7 +124,7 @@ func _build() -> void:
 	_grid.add_theme_constant_override("v_separation", 2)
 	cm.add_child(_grid)
 	var status := PanelContainer.new()
-	status.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.125), 0, Color(1, 1, 1, 0.05)))
+	status.add_theme_stylebox_override("panel", Ui.box(Color(0.085, 0.092, 0.112), 0, Color(1, 1, 1, 0.05)))
 	root.add_child(status)
 	var stm := MarginContainer.new()
 	stm.add_theme_constant_override("margin_left", 12)
@@ -137,7 +137,7 @@ func _build() -> void:
 	_menu = PopupMenu.new()
 	_menu.add_theme_font_override("font", Ui.font())
 	_menu.add_theme_font_size_override("font_size", 12)
-	_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.05, 0.075, 0.13, 0.98), 8, Color(1, 1, 1, 0.1), 1, 24))
+	_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.075, 0.081, 0.099, 0.985), 8, Color(1, 1, 1, 0.1), 1, 24))
 	_menu.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
 	_menu.id_pressed.connect(_on_menu_pressed)
 	add_child(_menu)
@@ -438,16 +438,16 @@ func _file_icon(name: String) -> Array:
 		"csv":
 			return ["calc", Color("#5cd79a")]
 		"txt", "log":
-			return ["notes", Color("#a7b4d2")]
+			return ["notes", Color("#b2b9c8")]
 		"md":
-			return ["notes", Color("#5ec8ff")]
+			return ["notes", Color("#8b9dff")]
 		"json":
 			return ["code", Color("#ffc25c")]
 		"png", "jpg", "jpeg":
 			return ["image", Color("#ff9ad5")]
 		"zip":
 			return ["bin", Color("#c8b48a")]
-	return ["file", Color("#a7b4d2")]
+	return ["file", Color("#b2b9c8")]
 
 func _activate(node: Dictionary) -> void:
 	if node["type"] == "folder":

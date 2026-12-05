@@ -16,7 +16,7 @@ func _draw() -> void:
 	if s <= 0.0:
 		return
 	var o := (size - Vector2(s, s)) * 0.5
-	var lw := maxf(1.0, s * 0.08)
+	var lw := maxf(1.5, s * 0.09)
 	var c := o + Vector2(s, s) * 0.5
 	match kind:
 		"folder":
@@ -54,16 +54,48 @@ func _draw() -> void:
 			draw_line(Vector2(o.x + s * 0.18, o.y + s * 0.36), Vector2(o.x + s * 0.36, o.y + s * 0.5), tint, lw)
 			draw_line(Vector2(o.x + s * 0.18, o.y + s * 0.64), Vector2(o.x + s * 0.36, o.y + s * 0.5), tint, lw)
 			draw_line(Vector2(o.x + s * 0.46, o.y + s * 0.64), Vector2(o.x + s * 0.72, o.y + s * 0.64), tint, lw)
-		"file", "notes", "code":
-			draw_rect(Rect2(o.x + s * 0.16, o.y + s * 0.03, s * 0.68, s * 0.94), Color(tint.r, tint.g, tint.b, 0.2))
+		"file":
+			draw_rect(Rect2(o.x + s * 0.16, o.y + s * 0.03, s * 0.68, s * 0.94), Color(tint.r, tint.g, tint.b, 0.26), false, lw * 0.9)
 			draw_colored_polygon(PackedVector2Array([
-				o + Vector2(s * 0.62, s * 0.03),
-				o + Vector2(s * 0.84, s * 0.25),
-				o + Vector2(s * 0.62, s * 0.25),
-			]), Color(tint.r, tint.g, tint.b, 0.45))
+				o + Vector2(s * 0.6, s * 0.03),
+				o + Vector2(s * 0.84, s * 0.27),
+				o + Vector2(s * 0.6, s * 0.27),
+			]), tint)
+		"notes":
+			draw_rect(Rect2(o.x + s * 0.16, o.y + s * 0.03, s * 0.68, s * 0.94), Color(tint.r, tint.g, tint.b, 0.26))
+			draw_colored_polygon(PackedVector2Array([
+				o + Vector2(s * 0.6, s * 0.03),
+				o + Vector2(s * 0.84, s * 0.27),
+				o + Vector2(s * 0.6, s * 0.27),
+			]), Color(tint.r, tint.g, tint.b, 0.55))
 			for i in range(3):
 				var y := o.y + s * (0.45 + 0.15 * float(i))
 				draw_line(Vector2(o.x + s * 0.28, y), Vector2(o.x + s * 0.72, y), tint, lw)
+		"code":
+			draw_polyline(PackedVector2Array([
+				o + Vector2(s * 0.34, s * 0.2),
+				o + Vector2(s * 0.1, s * 0.5),
+				o + Vector2(s * 0.34, s * 0.8),
+			]), tint, lw * 1.2, true)
+			draw_polyline(PackedVector2Array([
+				o + Vector2(s * 0.66, s * 0.2),
+				o + Vector2(s * 0.9, s * 0.5),
+				o + Vector2(s * 0.66, s * 0.8),
+			]), tint, lw * 1.2, true)
+			draw_line(Vector2(o.x + s * 0.58, o.y + s * 0.18), Vector2(o.x + s * 0.42, o.y + s * 0.82), tint, lw * 1.2)
+		"archive":
+			draw_rect(Rect2(o.x + s * 0.08, o.y + s * 0.3, s * 0.84, s * 0.6), Color(tint.r, tint.g, tint.b, 0.28))
+			draw_rect(Rect2(o.x + s * 0.04, o.y + s * 0.16, s * 0.92, s * 0.15), tint)
+			draw_rect(Rect2(o.x + s * 0.36, o.y + s * 0.54, s * 0.28, s * 0.1), tint)
+		"portal":
+			draw_colored_polygon(PackedVector2Array([
+				o + Vector2(s * 0.5, s * 0.06),
+				o + Vector2(s * 0.94, s * 0.28),
+				o + Vector2(s * 0.06, s * 0.28),
+			]), tint)
+			for i in range(3):
+				draw_rect(Rect2(o.x + s * (0.16 + 0.28 * float(i)), o.y + s * 0.37, s * 0.14, s * 0.44), Color(tint.r, tint.g, tint.b, 0.85))
+			draw_rect(Rect2(o.x + s * 0.06, o.y + s * 0.84, s * 0.88, s * 0.1), tint)
 		"image":
 			draw_rect(Rect2(o.x + s * 0.06, o.y + s * 0.14, s * 0.88, s * 0.72), Color(tint.r, tint.g, tint.b, 0.2))
 			draw_circle(o + Vector2(s * 0.32, s * 0.36), s * 0.09, tint)

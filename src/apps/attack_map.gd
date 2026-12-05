@@ -36,6 +36,6 @@ func _draw() -> void:
 	for n in _nodes:
 		var pos: Vector2 = n["p"] * size
 		var hot: bool = n["hot"]
-		var col := Color("#ff6b6b") if hot else Color("#5ec8ff")
+		var col := Color("#ff6b6b") if hot else Color("#8b9dff")
 		draw_circle(pos, 7.0 if hot else 4.0, Color(col.r, col.g, col.b, 0.14))
 		draw_circle(pos, 2.6 if hot else 1.8, col)

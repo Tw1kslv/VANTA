@@ -25,6 +25,6 @@ func _ready() -> void:
 	text.add_theme_font_override("font", Ui.mono())
 	text.add_theme_font_size_override("font_size", 12)
 	text.add_theme_color_override("font_color", Ui.TEXT)
-	text.add_theme_stylebox_override("normal", Ui.box(Color(0.04, 0.06, 0.1), 0))
+	text.add_theme_stylebox_override("normal", Ui.box(Color(0.06, 0.064, 0.076), 0))
 	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(text)
