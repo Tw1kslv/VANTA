@@ -36,6 +36,10 @@ func _ready() -> void:
 	root.add_child(body)
 	body.add_child(_sidebar())
 	body.add_child(_detail())
+	var drop := DropTarget.new()
+	drop.setup("Drop a file or folder to pack a new ZIP")
+	drop.dropped.connect(_on_file_dropped)
+	add_child(drop)
 	_refresh_folders()
 	_refresh()
 	if initial_archive != "":
@@ -218,6 +222,14 @@ func _show_selected() -> void:
 		row.add_child(l)
 		row.add_child(CyberUi.table_label("" if bool(entry["dir"]) else _bytes_text(int(entry["bytes"])), 90, 10, DIM))
 		row.add_child(CyberUi.table_label("folder" if bool(entry["dir"]) else name.get_extension(), 70, 10, DIM))
+
+func _on_file_dropped(path: String) -> void:
+	var message := OSState.create_archive_of(path)
+	_status.text = message
+	if message.begins_with("Created"):
+		_selected = message.substr(8).split(" with ")[0]
+		_refresh()
+	OSState.notify(message)
 
 func _select(file: String) -> void:
 	_selected = file

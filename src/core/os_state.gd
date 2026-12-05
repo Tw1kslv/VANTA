@@ -8,6 +8,9 @@ signal career_changed
 signal settings_changed
 signal session_started
 signal shift_ended
+signal notifications_changed
+signal jobs_changed
+signal induction_changed
 
 var user_name := "Alex Johnson"
 var user_role := "Security Analyst · Tier 1"
@@ -53,11 +56,189 @@ var photo_favorites: Dictionary = {}
 var pinned_apps: Array = []
 var window_session: Array = []
 
+var notification_log: Array = []
+var notification_seq := 0
+var unread_notifications := 0
+
+var jobs: Array = []
+
+var desktop_names: Array = ["Desktop 1"]
+var desktop_index := 0
+
+var induction_steps: Dictionary = {}
+var induction_done := false
+var induction_dismissed := false
+
+const JOB_CATALOG := [
+	{"id": "endpoint_sync", "title": "Endpoint sync", "detail": "Pull the latest sensor policy from VANTA cloud", "seconds": 18.0},
+	{"id": "disk_check", "title": "Disk integrity check", "detail": "Verify system and evidence files", "seconds": 26.0},
+	{"id": "log_index", "title": "Log index rebuild", "detail": "Re-index local event logs for the analyzer", "seconds": 12.0},
+]
+
+const INDUCTION_STEPS := [
+	{"key": "start", "title": "Find everything in the Start menu", "hint": "Open the VANTA logo to search every app, file and web page.", "app": "start"},
+	{"key": "portal", "title": "Read the assignment", "hint": "Company Portal holds the client, the scope and your role.", "app": "portal"},
+	{"key": "taskboard", "title": "Check the task board", "hint": "Task Board tracks every objective for the engagement.", "app": "taskboard"},
+	{"key": "terminal", "title": "Touch the file system", "hint": "Open Terminal and run help. Every app shares one file system.", "app": "terminal"},
+	{"key": "report", "title": "See where findings go", "hint": "Report is the document and bundle you deliver to the client.", "app": "report"},
+]
+
 var _root: Dictionary = {}
 
 func notify(message: String) -> void:
+	_record_notification("", message, "")
 	if notifications:
 		toast.emit(message)
+
+func push_notification(title: String, body: String, source: String = "") -> void:
+	_record_notification(title, body, source)
+	if not notifications:
+		return
+	if title == "":
+		toast.emit(body)
+	else:
+		toast.emit(title + " · " + body)
+
+func _record_notification(title: String, body: String, source: String) -> void:
+	notification_seq += 1
+	notification_log.push_front({
+		"id": notification_seq,
+		"title": title,
+		"body": body,
+		"source": source,
+		"when": sim_clock_text(),
+	})
+	if notification_log.size() > 40:
+		notification_log.pop_back()
+	unread_notifications = mini(unread_notifications + 1, 99)
+	notifications_changed.emit()
+
+func mark_notifications_read() -> void:
+	if unread_notifications == 0:
+		return
+	unread_notifications = 0
+	notifications_changed.emit()
+
+func clear_notifications() -> void:
+	if notification_log.is_empty() and unread_notifications == 0:
+		return
+	notification_log = []
+	unread_notifications = 0
+	notifications_changed.emit()
+
+func start_job(id: String) -> bool:
+	for raw in JOB_CATALOG:
+		if String(raw["id"]) != id:
+			continue
+		var kept: Array = []
+		for j in jobs:
+			if String(j["id"]) != id:
+				kept.append(j)
+		jobs = kept
+		jobs.append({
+			"id": id,
+			"title": String(raw["title"]),
+			"detail": String(raw["detail"]),
+			"duration": float(raw["seconds"]),
+			"elapsed": 0.0,
+			"status": "Running",
+		})
+		jobs_changed.emit()
+		return true
+	return false
+
+func job_by_id(id: String) -> Dictionary:
+	for j in jobs:
+		if String(j["id"]) == id:
+			return j
+	return {}
+
+func running_jobs() -> Array:
+	var out: Array = []
+	for j in jobs:
+		if String(j["status"]) == "Running":
+			out.append(j)
+	return out
+
+func job_progress(job: Dictionary) -> float:
+	var total := maxf(float(job.get("duration", 1.0)), 0.1)
+	return clampf(float(job.get("elapsed", 0.0)) / total, 0.0, 1.0)
+
+func cancel_job(id: String) -> void:
+	var job := job_by_id(id)
+	if job.is_empty() or String(job["status"]) != "Running":
+		return
+	job["status"] = "Cancelled"
+	jobs_changed.emit()
+
+func clear_completed_jobs() -> void:
+	var kept: Array = []
+	for j in jobs:
+		if String(j["status"]) == "Running":
+			kept.append(j)
+	if kept.size() == jobs.size():
+		return
+	jobs = kept
+	jobs_changed.emit()
+
+func tick_jobs(delta: float) -> void:
+	if jobs.is_empty():
+		return
+	var finished: Array = []
+	for j in jobs:
+		if String(j["status"]) != "Running":
+			continue
+		var total := maxf(float(j["duration"]), 0.1)
+		var elapsed := minf(float(j["elapsed"]) + delta, total)
+		j["elapsed"] = elapsed
+		if elapsed >= total:
+			j["status"] = "Complete"
+			finished.append(j)
+	if finished.is_empty():
+		return
+	for j in finished:
+		push_notification(String(j["title"]) + " complete", String(j["detail"]) + " · took " + duration_text(float(j["duration"])), "Background jobs")
+	jobs_changed.emit()
+
+func duration_text(seconds: float) -> String:
+	var total := maxi(int(round(seconds)), 1)
+	if total < 60:
+		return "%ds" % total
+	return "%dm %02ds" % [total / 60, total % 60]
+
+func induction_step(key: String) -> void:
+	if induction_done or induction_steps.has(key):
+		return
+	var known := false
+	for step in INDUCTION_STEPS:
+		if String(step["key"]) == key:
+			known = true
+			break
+	if not known:
+		return
+	induction_steps[key] = true
+	if induction_steps.size() >= INDUCTION_STEPS.size():
+		induction_done = true
+	induction_changed.emit()
+
+func induction_progress() -> int:
+	return induction_steps.size()
+
+func induction_total() -> int:
+	return INDUCTION_STEPS.size()
+
+func should_show_induction() -> bool:
+	return session_ready and not induction_done and not induction_dismissed
+
+func dismiss_induction() -> void:
+	if induction_dismissed:
+		return
+	induction_dismissed = true
+	induction_changed.emit()
+
+func reopen_induction() -> void:
+	induction_dismissed = false
+	induction_changed.emit()
 
 func _ready() -> void:
 	_build_apps()
@@ -2752,6 +2933,15 @@ func _reset_session() -> void:
 	photo_favorites = {}
 	pinned_apps = ["explorer", "browser", "soc"]
 	window_session = []
+	notification_log = []
+	notification_seq = 0
+	unread_notifications = 0
+	jobs = []
+	desktop_names = ["Desktop 1"]
+	desktop_index = 0
+	induction_steps = {}
+	induction_done = false
+	induction_dismissed = false
 	startup_disabled = {}
 	env_vars = {}
 	_root = {}
@@ -2799,6 +2989,10 @@ func _capture_windows() -> Array:
 	var layer = tree.get_first_node_in_group("window_layer")
 	if layer != null and layer.has_method("capture_session"):
 		window_session = layer.capture_session()
+		var names = layer.get("desktops")
+		if typeof(names) == TYPE_ARRAY and not (names as Array).is_empty():
+			desktop_names = (names as Array).duplicate()
+		desktop_index = int(layer.get("current_desktop"))
 	return window_session
 
 func is_pinned(app_id: String) -> bool:
@@ -2905,6 +3099,12 @@ func _payload() -> Dictionary:
 		"photo_favorites": photo_favorites,
 		"pinned": pinned_apps.duplicate(),
 		"windows": _capture_windows(),
+		"desktops": desktop_names.duplicate(),
+		"desktop": desktop_index,
+		"notifications_log": notification_log.duplicate(true),
+		"notifications_unread": unread_notifications,
+		"jobs": jobs.duplicate(true),
+		"induction": {"steps": induction_steps.duplicate(true), "done": induction_done, "dismissed": induction_dismissed},
 	}
 
 func _apply_saved(data: Dictionary) -> void:
@@ -3054,6 +3254,29 @@ func _apply_saved(data: Dictionary) -> void:
 			if String(copy.get("app", "")) != "":
 				entries.append(copy)
 		window_session = entries
+	var new_log = data.get("notifications_log")
+	if typeof(new_log) == TYPE_ARRAY:
+		var saved_log: Array = (new_log as Array).duplicate(true)
+		if saved_log.size() > 40:
+			saved_log = saved_log.slice(0, 40)
+		notification_log = saved_log
+	unread_notifications = clampi(int(data.get("notifications_unread", 0)), 0, 99)
+	var saved_jobs = data.get("jobs")
+	if typeof(saved_jobs) == TYPE_ARRAY:
+		jobs = (saved_jobs as Array).duplicate(true)
+	var names = data.get("desktops")
+	if typeof(names) == TYPE_ARRAY:
+		var saved_names: Array = (names as Array).duplicate()
+		if not saved_names.is_empty():
+			desktop_names = saved_names
+	desktop_index = maxi(0, int(data.get("desktop", 0)))
+	var induction = data.get("induction")
+	if typeof(induction) == TYPE_DICTIONARY:
+		var saved_induction: Dictionary = induction
+		var saved_steps = saved_induction.get("steps")
+		induction_steps = (saved_steps as Dictionary).duplicate(true) if typeof(saved_steps) == TYPE_DICTIONARY else {}
+		induction_done = bool(saved_induction.get("done", false))
+		induction_dismissed = bool(saved_induction.get("dismissed", false))
 	var sh = data.get("shift")
 	if typeof(sh) == TYPE_DICTIONARY:
 		var saved_shift: Dictionary = sh

@@ -7,6 +7,9 @@ const TASKBAR := 56.0
 const SNAP_EDGE := 34.0
 const SNAP_CORNER := 190.0
 
+var desktops: Array = ["Desktop 1"]
+var current_desktop := 0
+
 var _windows: Array = []
 var _active = null
 var _z := 20
@@ -38,6 +41,63 @@ func get_windows() -> Array:
 func get_active():
 	return _active
 
+func get_windows_on(desktop: int) -> Array:
+	var out: Array = []
+	for w in _windows:
+		if is_instance_valid(w) and w.desktop == desktop:
+			out.append(w)
+	return out
+
+func desktop_count() -> int:
+	return desktops.size()
+
+func set_desktops(names: Array, index: int) -> void:
+	desktops = []
+	for raw in names:
+		var name := String(raw).strip_edges()
+		if name != "":
+			desktops.append(name)
+		if desktops.size() >= 6:
+			break
+	if desktops.is_empty():
+		desktops = ["Desktop 1"]
+	current_desktop = clampi(index, 0, desktops.size() - 1)
+
+func switch_desktop(index: int) -> void:
+	if index < 0 or index >= desktops.size():
+		return
+	current_desktop = index
+	for w in _windows:
+		if not is_instance_valid(w):
+			continue
+		w.visible = not w.minimized and w.desktop == index
+	_pick_active()
+	windows_changed.emit()
+
+func add_desktop() -> int:
+	if desktops.size() >= 6:
+		return current_desktop
+	desktops.append("Desktop %d" % (desktops.size() + 1))
+	switch_desktop(desktops.size() - 1)
+	return current_desktop
+
+func move_window_to_desktop(win, index: int) -> void:
+	if win == null or not is_instance_valid(win):
+		return
+	if index < 0 or index >= desktops.size():
+		return
+	win.desktop = index
+	win.visible = not win.minimized and index == current_desktop
+	if index == current_desktop:
+		_z += 1
+		win.z_index = _z
+		if _active != null and _active != win and is_instance_valid(_active):
+			_active.set_active(false)
+		_active = win
+		win.set_active(true)
+	_pick_active()
+	windows_changed.emit()
+
 func set_focus_suspended(on: bool) -> void:
 	_focus_suspended = on
 
@@ -62,6 +122,7 @@ func open(app_id: String, args: Dictionary = {}):
 	win.closed.connect(_on_close)
 	win.configure(app, content)
 	win.open_args = args.duplicate(true)
+	win.desktop = current_desktop
 	add_child(win)
 	var target: Vector2 = app["size"]
 	target.x = minf(target.x, maxf(640.0, size.x - 120.0))
@@ -75,6 +136,13 @@ func open(app_id: String, args: Dictionary = {}):
 	_windows.append(win)
 	bring_to_front(win)
 	windows_changed.emit()
+	match app_id:
+		"portal":
+			OSState.induction_step("portal")
+		"taskboard":
+			OSState.induction_step("taskboard")
+		"report":
+			OSState.induction_step("report")
 	return win
 
 func _describe(app_id: String) -> Dictionary:
@@ -160,7 +228,8 @@ func capture_session() -> Array:
 			"w": w.size.x,
 			"h": w.size.y,
 			"snap": w.snap,
-			"min": not w.visible,
+			"desk": w.desktop,
+			"min": w.minimized,
 			"active": w == _active,
 		})
 	return out
@@ -195,6 +264,9 @@ func restore_session(entries: Array) -> void:
 		var snap := String(data.get("snap", ""))
 		if snap != "":
 			win.snap_to(snap)
+		win.desktop = clampi(int(data.get("desk", 0)), 0, desktops.size() - 1)
+		if win.desktop != current_desktop:
+			win.visible = false
 		if bool(data.get("min", false)):
 			_on_minimize(win)
 		if bool(data.get("active", false)):
@@ -205,6 +277,12 @@ func restore_session(entries: Array) -> void:
 func bring_to_front(win) -> void:
 	if win == null or not is_instance_valid(win):
 		return
+	if win.desktop != current_desktop:
+		win.visible = not win.minimized
+		current_desktop = clampi(win.desktop, 0, desktops.size() - 1)
+		for w in _windows:
+			if is_instance_valid(w):
+				w.visible = not w.minimized and w.desktop == current_desktop
 	var was = _active
 	_z += 1
 	win.z_index = _z
@@ -221,6 +299,13 @@ func bring_to_front(win) -> void:
 func restore(win) -> void:
 	if win == null or not is_instance_valid(win):
 		return
+	win.minimized = false
+	if win.desktop != current_desktop:
+		win.desktop = clampi(win.desktop, 0, desktops.size() - 1)
+		current_desktop = win.desktop
+		for w in _windows:
+			if is_instance_valid(w):
+				w.visible = not w.minimized and w.desktop == current_desktop
 	win.visible = true
 	bring_to_front(win)
 	windows_changed.emit()
@@ -365,6 +450,7 @@ func _hide_preview() -> void:
 func _on_minimize(win) -> void:
 	if win == null or not is_instance_valid(win):
 		return
+	win.minimized = true
 	win.visible = false
 	if _active == win:
 		_pick_active()
@@ -386,7 +472,7 @@ func _pick_active() -> void:
 	_active = null
 	for i in range(_windows.size() - 1, -1, -1):
 		var w = _windows[i]
-		if is_instance_valid(w) and w.visible:
+		if is_instance_valid(w) and w.visible and w.desktop == current_desktop:
 			_active = w
 			break
 	for w in _windows:

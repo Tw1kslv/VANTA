@@ -36,6 +36,10 @@ func _ready() -> void:
 	root.add_child(body)
 	body.add_child(_library())
 	body.add_child(_panel())
+	var drop := DropTarget.new()
+	drop.setup("Drop an image from /Pictures to open it")
+	drop.dropped.connect(_on_file_dropped)
+	add_child(drop)
 	_selected = initial_path
 	_refresh()
 
@@ -198,6 +202,17 @@ func _show_selected(photos: Array) -> void:
 	]
 	_caption.text = String(photo["caption"])
 	_favorite.text = "Remove favorite" if bool(photo["favorite"]) else "Favorite"
+
+func _on_file_dropped(path: String) -> void:
+	var ext := path.get_extension().to_lower()
+	if ext not in ["png", "jpg", "jpeg"]:
+		OSState.notify("Photos only accepts images.")
+		return
+	if not path.begins_with("/Pictures/"):
+		OSState.notify("That image is outside /Pictures. Move it there with File Explorer first.")
+		return
+	_selected = path
+	_refresh()
 
 func _select(path: String) -> void:
 	_selected = path

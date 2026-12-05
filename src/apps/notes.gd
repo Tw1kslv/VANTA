@@ -37,6 +37,10 @@ func _ready() -> void:
 	_save_timer.wait_time = 0.8
 	_save_timer.timeout.connect(_flush)
 	add_child(_save_timer)
+	var drop := DropTarget.new()
+	drop.setup("Drop a text file to insert its contents")
+	drop.dropped.connect(_on_file_dropped)
+	add_child(drop)
 	if initial_note != "" and not OSState.note_by_id(initial_note).is_empty():
 		_select(initial_note)
 	else:
@@ -171,6 +175,22 @@ func _select(id: String) -> void:
 	else:
 		_status.text = "Edited " + String(note["updated"]) + " · saved automatically"
 	_refresh_list()
+
+func _on_file_dropped(path: String) -> void:
+	if _current == "" or _body == null or not is_instance_valid(_body):
+		return
+	var ext := path.get_extension().to_lower()
+	var insert := ""
+	if ext in ["txt", "md", "log", "json", "csv", "conf", "xml", "yaml", "yml"]:
+		insert = OSState.read_file(path)
+	else:
+		insert = "[" + path + "]"
+	if insert == "":
+		OSState.notify("That file is empty.")
+		return
+	_body.insert_text_at_caret(insert)
+	_body.grab_focus()
+	_on_text_changed()
 
 func _on_new() -> void:
 	var id := OSState.new_note()

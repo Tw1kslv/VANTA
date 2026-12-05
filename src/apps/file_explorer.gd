@@ -176,6 +176,7 @@ func _side_row(text: String, kind: String, path: String) -> Button:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(l)
 	b.pressed.connect(_navigate.bind(path, true))
+	b.set_drag_forwarding(Callable(), _can_drop_into.bind(path), _drop_into_path.bind(path))
 	return b
 
 func _navigate(path: String, record: bool) -> void:
@@ -271,7 +272,46 @@ func _item_button(node: Dictionary) -> Button:
 	v.add_child(l)
 	b.pressed.connect(_activate.bind(node))
 	b.gui_input.connect(_on_item_input.bind(node))
+	b.set_drag_forwarding(_drag_item.bind(node), _can_drop_item.bind(node), _drop_item.bind(node))
 	return b
+
+func _drag_item(_at: Vector2, node: Dictionary) -> Variant:
+	var icon: Array = _file_icon(String(node["name"]) if String(node["type"]) == "file" else "")
+	set_drag_preview(DragPayload.preview(String(node["name"]), String(icon[0]), icon[1]))
+	return DragPayload.make(String(node["path"]))
+
+func _can_drop_item(_at: Vector2, data: Variant, node: Dictionary) -> bool:
+	if String(node["type"]) != "folder":
+		return false
+	var path := DragPayload.path_from(data)
+	return path != "" and path != String(node["path"]) and String(node["path"]) != "/Recycle Bin"
+
+func _drop_item(_at: Vector2, data: Variant, node: Dictionary) -> void:
+	_drop_into(DragPayload.path_from(data), String(node["path"]), String(node["name"]))
+
+func _can_drop_into(_at: Vector2, data: Variant, path: String) -> bool:
+	return DragPayload.path_from(data) != "" and path != "/Recycle Bin"
+
+func _drop_into_path(_at: Vector2, data: Variant, path: String) -> void:
+	var node := OSState.resolve(path)
+	_drop_into(DragPayload.path_from(data), path, String(node.get("name", path.get_file())))
+
+func _drop_into(path: String, folder: String, folder_name: String) -> void:
+	if path == "":
+		return
+	if path == folder or folder.begins_with(path + "/"):
+		OSState.notify("A folder can't be moved inside itself.")
+		return
+	if OSState.parent_path(path) == folder:
+		return
+	var name := path.get_file()
+	var target := ("/" if folder == "/" else folder + "/") + name
+	if OSState.move_item(path, target):
+		OSState.notify("Moved " + name + " into " + folder_name + ".")
+		OSState.save_if_changed()
+		_refresh()
+	else:
+		OSState.notify("Couldn't move " + name + " there. That folder already has one.")
 
 func _on_item_input(event: InputEvent, node: Dictionary) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:

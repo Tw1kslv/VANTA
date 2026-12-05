@@ -21,6 +21,14 @@ var results_scroll: ScrollContainer
 var search_results: VBoxContainer
 var search_box: LineEdit
 var tray_button: Button
+var bell_button: Button
+var bell_badge: PanelContainer
+var bell_badge_label: Label
+var task_button: Button
+var desktop_label: Label
+var notification_center: NotificationCenter
+var induction: Induction
+var task_view: TaskView
 var quick_panel: Panel
 var quick_night: Button
 var quick_notify: Button
@@ -56,15 +64,23 @@ func _ready() -> void:
 	_build_start_menu()
 	_build_toasts()
 	OSState.toast.connect(_toast)
+	OSState.notifications_changed.connect(_on_notifications_changed)
 	OSState.settings_changed.connect(_apply_display)
 	OSState.shift_ended.connect(_on_shift_ended)
 	_start_clock()
 	_build_display_layer()
 	_apply_display()
+	_build_notification_center()
+	_build_induction()
 	_build_quick_settings()
 	_build_jump_menu()
+	_build_task_view()
+	windows.set_desktops(OSState.desktop_names, OSState.desktop_index)
 	if not OSState.window_session.is_empty():
 		windows.restore_session(OSState.window_session)
+	_refresh_taskbar()
+	_refresh_notification_badge()
+	_show_induction_if_needed()
 	_start_autosave()
 
 func _build_background() -> void:
@@ -139,6 +155,20 @@ func _build_taskbar() -> void:
 	start_button.add_child(sicon)
 	start_button.pressed.connect(_toggle_start)
 	row.add_child(start_button)
+	task_button = Button.new()
+	task_button.flat = true
+	task_button.focus_mode = Control.FOCUS_NONE
+	task_button.tooltip_text = "Task View (Win + Tab)"
+	task_button.custom_minimum_size = Vector2(42, 42)
+	task_button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	task_button.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 8))
+	task_button.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.16), 8))
+	task_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var ticon := UiIcon.new("grid", 16, Ui.TEXT_DIM)
+	ticon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	task_button.add_child(ticon)
+	task_button.pressed.connect(_toggle_task_view)
+	row.add_child(task_button)
 	running_box = HBoxContainer.new()
 	running_box.add_theme_constant_override("separation", 4)
 	running_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -147,6 +177,37 @@ func _build_taskbar() -> void:
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(fill)
+	bell_button = Button.new()
+	bell_button.flat = true
+	bell_button.focus_mode = Control.FOCUS_NONE
+	bell_button.tooltip_text = "Notification center"
+	bell_button.custom_minimum_size = Vector2(34, 34)
+	bell_button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	bell_button.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
+	bell_button.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.16), 6))
+	bell_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var bell_icon := UiIcon.new("bell", 15, Ui.TEXT_DIM)
+	bell_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bell_button.add_child(bell_icon)
+	bell_badge = PanelContainer.new()
+	bell_badge.add_theme_stylebox_override("panel", Ui.box(Ui.ACCENT, 7))
+	bell_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bell_badge.anchor_left = 1.0
+	bell_badge.anchor_right = 1.0
+	bell_badge.anchor_top = 0.0
+	bell_badge.anchor_bottom = 0.0
+	bell_badge.offset_left = -16
+	bell_badge.offset_right = -1
+	bell_badge.offset_top = 1
+	bell_badge.offset_bottom = 13
+	bell_button.add_child(bell_badge)
+	bell_badge_label = Ui.label("0", 9, Color("#06101c"))
+	bell_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bell_badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bell_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bell_badge.add_child(bell_badge_label)
+	bell_button.pressed.connect(_toggle_notifications)
+	row.add_child(bell_button)
 	tray_button = Button.new()
 	tray_button.flat = true
 	tray_button.focus_mode = Control.FOCUS_NONE
@@ -183,6 +244,9 @@ func _build_taskbar() -> void:
 	shift_label = Ui.label("", 10, Ui.TEXT_FAINT)
 	shift_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	clock_box.add_child(shift_label)
+	desktop_label = Ui.label("", 9, Ui.TEXT_FAINT)
+	desktop_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	clock_box.add_child(desktop_label)
 	_refresh_taskbar()
 
 func _start_clock() -> void:
@@ -227,8 +291,11 @@ func _refresh_taskbar() -> void:
 		running_box.remove_child(c)
 		c.queue_free()
 	var active = windows.get_active()
+	var current := int(windows.current_desktop)
 	var running := {}
 	for w in windows.get_windows():
+		if w.desktop != current:
+			continue
 		running[w.app_id] = true
 	for pin in OSState.pinned_apps:
 		var app_id := String(pin)
@@ -238,7 +305,14 @@ func _refresh_taskbar() -> void:
 		if pinned != null:
 			running_box.add_child(pinned)
 	for w in windows.get_windows():
+		if w.desktop != current:
+			continue
 		running_box.add_child(_window_button(w, active))
+	if desktop_label != null:
+		if windows.desktop_count() > 1:
+			desktop_label.text = "Desktop %d of %d" % [current + 1, windows.desktop_count()]
+		else:
+			desktop_label.text = ""
 
 func _window_button(w, active) -> Button:
 	var b := Button.new()
@@ -376,6 +450,11 @@ func _build_quick_settings() -> void:
 	all_settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	all_settings.pressed.connect(_open_settings_from_quick)
 	foot.add_child(all_settings)
+	var tour := Ui.flat_button("First-day tour", 11)
+	tour.custom_minimum_size = Vector2(0, 32)
+	tour.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tour.pressed.connect(_open_induction_from_quick)
+	foot.add_child(tour)
 	var lock_now := Ui.flat_button("Lock", 11)
 	lock_now.custom_minimum_size = Vector2(72, 32)
 	lock_now.pressed.connect(_lock_from_quick)
@@ -480,6 +559,8 @@ func _toggle_quick() -> void:
 func _set_quick(on: bool) -> void:
 	if on:
 		_set_start(false)
+		if notification_center != null:
+			notification_center.visible = false
 	_quick_open = on
 	if quick_panel != null:
 		quick_panel.visible = on
@@ -495,6 +576,100 @@ func _open_settings_from_quick() -> void:
 func _lock_from_quick() -> void:
 	_set_quick(false)
 	lock()
+
+func _open_induction_from_quick() -> void:
+	_set_quick(false)
+	OSState.reopen_induction()
+	_show_induction_if_needed()
+
+func _build_notification_center() -> void:
+	notification_center = NotificationCenter.new()
+	notification_center.name = "Notifications"
+	add_child(notification_center)
+	notification_center.anchor_left = 1.0
+	notification_center.anchor_right = 1.0
+	notification_center.anchor_top = 1.0
+	notification_center.anchor_bottom = 1.0
+	notification_center.offset_left = -392
+	notification_center.offset_right = -16
+	notification_center.offset_top = -(TASKBAR_H + 452.0)
+	notification_center.offset_bottom = -(TASKBAR_H + 10.0)
+	notification_center.visible = false
+
+func _toggle_notifications() -> void:
+	if notification_center == null:
+		return
+	var on := not notification_center.visible
+	if on:
+		_set_start(false)
+		_set_quick(false)
+		_close_task_view()
+		OSState.mark_notifications_read()
+		notification_center.visible = true
+	else:
+		notification_center.visible = false
+
+func _on_notifications_changed() -> void:
+	_refresh_notification_badge()
+
+func _refresh_notification_badge() -> void:
+	if bell_badge == null or bell_badge_label == null:
+		return
+	var count := OSState.unread_notifications
+	bell_badge.visible = count > 0
+	bell_badge_label.text = "9+" if count > 9 else str(count)
+
+func _build_induction() -> void:
+	induction = Induction.new()
+	induction.name = "Induction"
+	add_child(induction)
+	induction.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	induction.launch_app.connect(_on_induction_launch)
+	induction.dismissed.connect(_on_induction_dismissed)
+	induction.visible = false
+
+func _show_induction_if_needed() -> void:
+	if induction == null:
+		return
+	if OSState.should_show_induction():
+		induction.show_induction()
+	else:
+		induction.visible = false
+
+func _on_induction_launch(app_id: String) -> void:
+	if app_id == "start":
+		_set_start(true)
+		OSState.induction_step("start")
+		return
+	launch(app_id)
+
+func _on_induction_dismissed() -> void:
+	if induction != null:
+		induction.visible = false
+
+func _build_task_view() -> void:
+	task_view = TaskView.new()
+	task_view.name = "TaskView"
+	task_view.setup(windows)
+	add_child(task_view)
+	task_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	task_view.visible = false
+
+func _toggle_task_view() -> void:
+	if task_view == null:
+		return
+	if task_view.visible:
+		task_view.close_view()
+		return
+	_set_start(false)
+	_set_quick(false)
+	if notification_center != null:
+		notification_center.visible = false
+	task_view.show_view()
+
+func _close_task_view() -> void:
+	if task_view != null:
+		task_view.close_view()
 
 func _build_jump_menu() -> void:
 	jump_menu = PopupMenu.new()
@@ -771,10 +946,14 @@ func _open_file(path: String) -> void:
 
 func _toggle_start() -> void:
 	_set_start(not _start_open)
+	if _start_open:
+		OSState.induction_step("start")
 
 func _set_start(on: bool) -> void:
 	if on:
 		_set_quick(false)
+		if notification_center != null:
+			notification_center.visible = false
 	_start_open = on
 	if start_menu != null:
 		start_menu.visible = on
@@ -1041,6 +1220,26 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	_idle = 0.0
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_TAB and (event.meta_pressed or (event.ctrl_pressed and event.alt_pressed)):
+			_toggle_task_view()
+			get_viewport().set_input_as_handled()
+			return
+		if event.ctrl_pressed and event.alt_pressed and (event.keycode == KEY_LEFT or event.keycode == KEY_RIGHT):
+			if windows != null:
+				var step := -1 if event.keycode == KEY_LEFT else 1
+				windows.switch_desktop(int(windows.current_desktop) + step)
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_ESCAPE and task_view != null and task_view.visible:
+			task_view.close_view()
+			get_viewport().set_input_as_handled()
+			return
+	if notification_center != null and notification_center.visible:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			var mp := get_global_mouse_position()
+			if not notification_center.get_global_rect().has_point(mp) and not bell_button.get_global_rect().has_point(mp):
+				notification_center.visible = false
 	if not (_start_open or _quick_open):
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -1094,6 +1293,12 @@ func lock(end_of_shift: bool = false) -> void:
 			lock_layer.finish_shift()
 		return
 	_set_start(false)
+	_set_quick(false)
+	if notification_center != null:
+		notification_center.visible = false
+	_close_task_view()
+	if induction != null:
+		induction.visible = false
 	if is_inside_tree():
 		get_viewport().gui_release_focus()
 	lock_layer = LockScreen.new()
@@ -1112,6 +1317,7 @@ func _on_unlocked() -> void:
 		lock_layer.queue_free()
 		lock_layer = null
 	_idle = 0.0
+	_show_induction_if_needed()
 
 func _on_shift_ended() -> void:
 	OSState.save_game()
@@ -1120,6 +1326,7 @@ func _on_shift_ended() -> void:
 func _process(delta: float) -> void:
 	if lock_layer == null:
 		_idle += delta
+		OSState.tick_jobs(delta)
 		if _idle >= IDLE_LOCK_SECONDS:
 			lock()
 	OSState.tick_shift(delta)

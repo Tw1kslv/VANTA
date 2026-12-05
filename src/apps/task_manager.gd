@@ -77,7 +77,7 @@ func _top() -> Control:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 2)
 	row.add_child(tabs)
-	for def in [["Processes", "processes"], ["Performance", "performance"], ["Startup", "startup"], ["Services", "services"]]:
+	for def in [["Processes", "processes"], ["Performance", "performance"], ["Jobs", "jobs"], ["Startup", "startup"], ["Services", "services"]]:
 		var b := _tab_button(String(def[0]))
 		b.pressed.connect(show_tab.bind(String(def[1])))
 		tabs.add_child(b)
@@ -123,6 +123,8 @@ func show_tab(name: String) -> void:
 			_build_processes()
 		"performance":
 			_build_performance()
+		"jobs":
+			_build_jobs()
 		"startup":
 			_build_startup()
 		"services":
@@ -395,6 +397,80 @@ func _refresh_perf() -> void:
 			if key == "cpu":
 				_perf[key]["value"].add_theme_color_override("font_color", Ui.ACCENT)
 
+func _build_jobs() -> void:
+	var v := _panel("Background maintenance")
+	v.add_child(Ui.label("Jobs run while you keep working. Finished jobs report to the notification center.", 10, DIM))
+	for raw in OSState.JOB_CATALOG:
+		v.add_child(_job_row(raw))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	v.add_child(foot)
+	var hint := Ui.label("Progress updates live · closing the window does not stop a job.", 9, DIM)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(hint)
+	var clear := Ui.flat_button("Clear completed", 10)
+	clear.custom_minimum_size = Vector2(0, 24)
+	clear.pressed.connect(_clear_jobs)
+	foot.add_child(clear)
+
+func _job_row(raw: Dictionary) -> Control:
+	var id := String(raw["id"])
+	var job := OSState.job_by_id(id)
+	var running := not job.is_empty() and String(job["status"]) == "Running"
+	var complete := not job.is_empty() and String(job["status"]) == "Complete"
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	col.add_child(Ui.label(String(raw["title"]), 11, Ui.TEXT))
+	col.add_child(Ui.label(String(raw["detail"]), 9, DIM))
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, 7)
+	bar.show_percentage = false
+	bar.max_value = 100.0
+	bar.value = OSState.job_progress(job) * 100.0 if not job.is_empty() else 0.0
+	bar.add_theme_stylebox_override("background", Ui.box(Color(1, 1, 1, 0.08), 3))
+	bar.add_theme_stylebox_override("fill", Ui.box(Ui.OK if complete else Ui.ACCENT, 3))
+	col.add_child(bar)
+	var status := "Not run"
+	if running:
+		status = "%d%% · %s left" % [int(OSState.job_progress(job) * 100.0), OSState.duration_text(float(job["duration"]) - float(job["elapsed"]))]
+	elif complete:
+		status = "Complete · " + OSState.duration_text(float(job["duration"]))
+	elif not job.is_empty():
+		status = String(job["status"])
+	row.add_child(_cell(status, 120, false, HORIZONTAL_ALIGNMENT_RIGHT, Ui.OK if complete else (Ui.ACCENT if running else DIM), 10))
+	var button := Ui.flat_button("Stop" if running else ("Run again" if complete else "Run"), 10)
+	button.custom_minimum_size = Vector2(88, 26)
+	if running:
+		button.pressed.connect(_stop_job.bind(id))
+	else:
+		button.pressed.connect(_run_job.bind(id))
+	row.add_child(button)
+	return row
+
+func _run_job(id: String) -> void:
+	OSState.start_job(id)
+	_refresh_jobs()
+
+func _stop_job(id: String) -> void:
+	OSState.cancel_job(id)
+	_refresh_jobs()
+
+func _clear_jobs() -> void:
+	OSState.clear_completed_jobs()
+	_refresh_jobs()
+
+func _refresh_jobs() -> void:
+	if _tab != "jobs":
+		return
+	for c in _body.get_children():
+		_body.remove_child(c)
+		c.queue_free()
+	_build_jobs()
+
 func _build_startup() -> void:
 	var v := _panel("Startup applications")
 	v.add_child(Ui.label("Applications the system launches when " + OSState.user_name + " signs in.", 10, DIM))
@@ -480,3 +556,5 @@ func _tick() -> void:
 		"performance":
 			_push_perf()
 			_refresh_perf()
+		"jobs":
+			_refresh_jobs()

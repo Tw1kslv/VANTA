@@ -89,6 +89,10 @@ func _ready() -> void:
 	_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_scroll.add_child(_log)
 	v.add_child(_input_row())
+	var drop := DropTarget.new()
+	drop.setup("Drop a file to insert its path")
+	drop.dropped.connect(_on_file_dropped)
+	add_child(drop)
 	_boot()
 	_entry.call_deferred("grab_focus")
 
@@ -186,11 +190,22 @@ func _on_submit(text: String) -> void:
 		_history.append(cmd)
 		_history_at = _history.size()
 		_execute(cmd)
+		OSState.induction_step("terminal")
 	_update_prompt()
 	_scroll_to_end()
 
 func run(command: String) -> void:
 	_on_submit(command)
+
+func _on_file_dropped(path: String) -> void:
+	if _entry == null or not is_instance_valid(_entry):
+		return
+	var insert := path
+	if insert.contains(" "):
+		insert = "\"" + insert + "\""
+	_entry.text = insert
+	_entry.caret_column = insert.length()
+	_entry.grab_focus()
 
 func _execute(line: String) -> void:
 	var stages := line.split("|", true)

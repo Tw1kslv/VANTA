@@ -273,6 +273,10 @@ func _page_system() -> void:
 		["Restore or minimize", "Alt + Down"],
 		["Snap to a corner", "Drag the window into a corner"],
 		["Pull a snapped window out", "Drag its title bar away from the edge"],
+		["Task View", "Win + Tab, or the grid button in the taskbar"],
+		["Move a window to another desktop", "Drag its card in Task View"],
+		["Switch desktop", "Ctrl + Alt + Left / Right"],
+		["Move a file between apps", "Drag it from File Explorer onto Terminal, Notes or Archive Manager"],
 	])
 
 func _page_display() -> void:
