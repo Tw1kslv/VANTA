@@ -1,0 +1,167 @@
+# VANTA UI Overhaul Plan
+
+Status: **awaiting screenshots** — no code changes made yet.
+Created: 2026-12-05
+
+Decisions already made in conversation:
+
+1. The theme is not readable because one blue accent is used for everything.
+2. The icon set looks bad in most places.
+3. The Start menu must always render above application windows.
+4. A selected desktop icon must lose its highlight when the user clicks anywhere else.
+
+Nothing in this document has been implemented.
+
+---
+
+## 1. Screenshots to capture
+
+### How to capture
+
+- Full-screen captures (whole desktop, taskbar included), native window size, no scaling or cropping.
+- PNG, in `plans/`, named `ui-NN-slug.png` (for example `ui-03-start-pinned.png`).
+- If a screen needs a specific state, the "How to get there" column says exactly what to do.
+- Tier 1 is the minimum needed to commit to a palette and an icon system. Tier 2 and Tier 3 can arrive later.
+
+### Tier 1 — required before any redesign
+
+| # | File | Screen | How to get there | Why it matters |
+|---|------|--------|------------------|----------------|
+| 1 | `ui-01-desktop.png` | Desktop, nothing open | Boot to the desktop | Wallpaper, icon grid, taskbar baseline |
+| 2 | `ui-02-desktop-selected.png` | Desktop icon selected | Single-click "SOC Sentinel", then click empty desktop | Proves the sticky-selection bug |
+| 3 | `ui-03-start-pinned.png` | Start menu, Pinned | Open the Start menu with one app window open behind it | Proves the layering bug + start menu visuals |
+| 4 | `ui-04-start-all-apps.png` | Start menu, All apps | Start → "All apps >" | Full app tile grid, placeholder apps |
+| 5 | `ui-05-start-search.png` | Start menu search | Start → type `acme` (or `scan`) | Result rows, section headers, icon sizes |
+| 6 | `ui-06-quick-settings.png` | Quick settings | Tray area (wifi/volume/battery) | Toggle and slider styling |
+| 7 | `ui-07-notifications.png` | Notification center with 3+ items | Bell icon after a few toasts | Notification typography and grouping |
+| 8 | `ui-08-task-view.png` | Task View with 3+ windows | Task View button on the taskbar | Window thumbnails, close buttons, desktop strip |
+| 9 | `ui-09-window-chrome.png` | Two windows open, one active, one inactive | Open SOC Sentinel + File Explorer, click between them | Title bar, traffic buttons, active/inactive contrast |
+| 10 | `ui-10-soc-overview.png` | SOC Sentinel, Overview | Desktop → SOC Sentinel | Dense dashboard: the app that exposes the blue-on-blue problem most |
+
+### Tier 2 — application screens
+
+| # | File | Screen | How to get there |
+|---|------|--------|------------------|
+| 11 | `ui-11-explorer-root.png` | File Explorer at `/` | Desktop → This PC |
+| 12 | `ui-12-explorer-folder.png` | File Explorer in a client folder | `/Documents/Clients/ACME` |
+| 13 | `ui-13-explorer-context.png` | File Explorer right-click menu | Right-click a file (Rename / Delete / Properties) |
+| 14 | `ui-14-explorer-newfolder.png` | New folder prompt | Explorer toolbar → New folder |
+| 15 | `ui-15-properties.png` | Properties dialog | Right-click a file → Properties |
+| 16 | `ui-16-terminal.png` | Terminal after a few commands | Terminal → `ls`, `pwd`, `whoami`, `cat README.txt` |
+| 17 | `ui-17-mail-inbox.png` | Mail inbox | Mail |
+| 18 | `ui-18-mail-message.png` | Mail with a message open | Click any inbox row |
+| 19 | `ui-19-mail-compose.png` | Mail compose/reply panel | Select a message → Reply, or New message |
+| 20 | `ui-20-report-findings.png` | Assessment Report with findings | Report |
+| 21 | `ui-21-career.png` | Career | Desktop → Career |
+| 22 | `ui-22-portal.png` | Company Portal landing | Desktop → start menu (portal is not on the desktop) |
+| 23 | `ui-23-taskboard.png` | Task Board with an active job | Start menu → Task Board |
+| 24 | `ui-24-chat.png` | Team Chat channel | Start menu → Team Chat |
+| 25 | `ui-25-browser.png` | Browser on a site page | Desktop → Browser, open a page |
+| 26 | `ui-26-settings-system.png` | Settings → System | Desktop → Settings |
+| 27 | `ui-27-settings-installed.png` | Settings → Installed apps | Settings sidebar → Installed apps |
+| 28 | `ui-28-notes.png` | Notes, list + open note | Desktop → Notes |
+| 29 | `ui-29-netscan.png` | Network Scanner with results | Desktop → Network Scanner → Scan |
+| 30 | `ui-30-vulnscan.png` | Vulnerability Scanner with results | Desktop → Vulnerability Scanner → Scan |
+| 31 | `ui-31-packets.png` | Packet Analyzer with capture | Start menu → Packet Analyzer |
+| 32 | `ui-32-logs.png` | Log Analyzer table | Start menu → Log Analyzer |
+| 33 | `ui-33-hashes.png` | Hash Calculator after a hash | Start menu → Hash Calculator |
+| 34 | `ui-34-photos.png` | Photos grid + one image open | Desktop → Photos |
+| 35 | `ui-35-archive.png` | Archive Manager with a ZIP open | Desktop → Archive Manager |
+| 36 | `ui-36-calc.png` | Calculator | Desktop → Calculator |
+| 37 | `ui-37-taskmgr.png` | Task Manager process list | Start menu → Task Manager |
+| 38 | `ui-38-viewer.png` | Text Viewer with a long file | Open any `.md`/`.log` file |
+
+### Tier 3 — states and edge cases (only if cheap)
+
+| # | File | Screen | How to get there |
+|---|------|--------|------------------|
+| 39 | `ui-39-lock.png` | Lock screen | `Ctrl+L` (from any app except Terminal) |
+| 40 | `ui-40-induction.png` | First-day tour overlay | Quick settings → First-day tour |
+| 41 | `ui-41-toast.png` | Toast stack | Trigger 2–3 notifications (scan, report submit) |
+| 42 | `ui-42-jumplist.png` | Taskbar right-click jump list | Right-click the File Explorer taskbar entry |
+| 43 | `ui-43-soc-alerts.png` | SOC Sentinel, Alerts tab | SOC Sentinel → Alerts |
+| 44 | `ui-44-soc-incidents.png` | SOC Sentinel, Incidents tab | SOC Sentinel → Incidents |
+| 45 | `ui-45-soc-playbooks.png` | SOC Sentinel, Playbooks tab | SOC Sentinel → Playbooks |
+| 46 | `ui-46-settings-sound.png` | Settings → Sound (sliders + mute) | Settings → Sound |
+| 47 | `ui-47-confirm.png` | Sign-out confirmation | Start → power button |
+| 48 | `ui-48-crowded.png` | Three windows, one snapped | Snap a window left, leave two floating |
+
+If a screen is hard to reach, skip it — items 1–10 are the ones that block the redesign.
+
+---
+
+## 2. Observations recorded from the code (not yet fixed)
+
+### 2.1 Shell popups render behind windows
+
+`src/core/window_layer.gd` raises every window to `z_index` 20, 21, 22…, while the shell
+overlays (`start_menu`, `quick_panel`, `notification_center`, `task_view`, `induction`,
+`toasts` in `src/shell/main.gd`) sit at the default `z_index` 0. They are later siblings, but
+a window with a higher `z_index` still draws above them.
+
+Fix direction: one explicit "shell overlay" z band above the window band (dialogs already use
+4096; lock screen 512), so Start, Quick settings, notifications, Task View and toasts are
+always on top. The Start menu should close when a window is focused, but it must never be
+buried while open.
+
+### 2.2 Desktop icon selection is sticky
+
+`src/shell/desktop_icon.gd` clears selection only from inside another icon's click handler
+(`get_tree().call_group("desktop_icons", "clear_selection")`). Clicking the desktop, taskbar,
+Start menu or a window leaves the icon highlighted.
+
+Fix direction: a click anywhere outside the icon grid (desktop background, taskbar, Start
+menu, any window) clears the selection, plus `Escape`.
+
+### 2.3 One blue for everything
+
+`src/core/ui.gd` defines a single `ACCENT` (`#5ec8ff`) and the whole surface palette is navy
+(`DEEP`, `PANEL`, `PANEL_SOFT`, `STROKE`), and the wallpaper bloom is blue. `Ui.ACCENT` is
+referenced 30+ times across 31 files: links, selected rows, active tabs, buttons, charts,
+badges, progress, focus rings. `src/apps/cyber_ui.gd` adds severity colors on top of the same
+blue, so "informational" and "selected" and "interactive" all read the same.
+
+Fix direction: semantic roles instead of one color — a brand/selection accent, a small set of
+per-app accent families (the tints already exist in `OSState.apps`), reserved status colors
+(ok/warn/danger) that never double as decoration, and neutral surfaces with a clear elevation
+ladder. Charts get their own palette.
+
+### 2.4 Icons are single-tint line art
+
+`src/core/ui_icon.gd` draws ~40 glyph kinds with one flat tint per icon. At 11–18 px
+(taskbar, tabs, list rows) most of them collapse into unreadable shapes, and several
+unrelated concepts share a silhouette (`notes` = `file` = `code` = one paper sheet;
+`bin` used for both Recycle Bin and Archive Manager; `shield` for SOC Sentinel, Company
+Portal and the tray).
+
+Fix direction: a real icon set with fills, two-tone shading and distinct silhouettes per
+concept, consistent 16/20/32 px grid, plus distinct app icons that differ from in-row action
+icons. Decide between bundled SVGs and a richer code-drawn set once the screenshots show how
+large they actually render.
+
+### 2.5 To confirm from screenshots
+
+- Contrast and font-size of secondary text (`Ui.TEXT_FAINT` on navy).
+- Whether dense tables (SOC, log analyzer, packet analyzer) are scannable.
+- Spacing rhythm and section headers inside app bodies.
+- Window chrome proportions and title bar height.
+
+---
+
+## 3. Fix order (after screenshots)
+
+1. Layering fix (2.1) — smallest, independent, unblocks every other screenshot session.
+2. Desktop selection fix (2.2).
+3. Palette/token pass (2.3): `ui.gd` roles + `cyber_ui.gd` status mapping + per-app accents.
+4. Icon set (2.4).
+5. Screen-by-screen polish for the screens that still look wrong in new screenshots:
+   Start menu, taskbar, SOC Sentinel, File Explorer, Mail, Settings.
+
+Each step is committed and pushed separately.
+
+---
+
+## 4. Screenshot log
+
+| Received | File | Notes |
+|----------|------|-------|
