@@ -373,23 +373,17 @@ func _page_storage() -> void:
 	_toggle_row(v, "Remove temporary files automatically", "Runs when disk space is low", true, _on_noop)
 
 func _page_datetime() -> void:
-	var d := Time.get_datetime_dict_from_system()
-	var tz := Time.get_time_zone_from_system()
-	var zone := String(tz.get("name", "Local time"))
-	if zone == "":
-		zone = "Local time"
-	var bias := int(tz.get("bias", 0))
-	var sign_txt := "+" if bias >= 0 else "-"
-	var offset := int(abs(bias)) / 60
-	_heading("Date & time", "The clock follows the host system.")
+	_heading("Date & time", "One clock for the whole workstation, advanced by the shift.")
 	_card("Date & time", [
-		["Date", "%02d/%02d/%04d" % [int(d["month"]), int(d["day"]), int(d["year"])]],
-		["Time", "%02d:%02d:%02d" % [int(d["hour"]), int(d["minute"]), int(d["second"])]],
-		["Time zone", "%s (UTC%s%d)" % [zone, sign_txt, offset]],
-		["24-hour clock", "On"],
+		["Date", OSState.sim_date_text()],
+		["Time", OSState.sim_seconds_text()],
+		["Time zone", "VANTA local (UTC-05:00)"],
+		["Clock source", "Shift clock · Day %d" % OSState.shift_day],
 	])
 	var v := _panel("Time synchronisation")
-	_toggle_row(v, "Set time automatically", "Synchronise with time.vanta.local", true, _on_noop)
+	_key_value(v, "Server", "time.vanta.local")
+	_key_value(v, "Last sync", OSState.sim_long_stamp())
+	_key_value(v, "Next sync", "When the shift clock advances")
 
 func _page_environment() -> void:
 	_heading("Environment", "Variables available to the terminal and installed applications.")

@@ -80,6 +80,8 @@ func _describe(app_id: String) -> Dictionary:
 	for a in OSState.apps:
 		if String(a["id"]) == app_id:
 			return a
+	if app_id == "viewer":
+		return {"id": "viewer", "name": "Text Viewer", "icon": "file", "tint": Color("#a7b4d2"), "size": Vector2i(920, 620)}
 	return {}
 
 func _make_content(app_id: String, args: Dictionary):
@@ -93,7 +95,9 @@ func _make_content(app_id: String, args: Dictionary):
 		"settings":
 			return load("res://src/apps/settings.gd").new()
 		"notes":
-			return load("res://src/apps/notes.gd").new()
+			var nt = load("res://src/apps/notes.gd").new()
+			nt.initial_note = String(args.get("note", ""))
+			return nt
 		"calc":
 			return load("res://src/apps/calculator.gd").new()
 		"photos":

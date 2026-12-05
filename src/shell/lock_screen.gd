@@ -82,7 +82,7 @@ func _tick() -> void:
 	if _clock == null:
 		return
 	_clock.text = OSState.shift_clock_text()
-	var now := Time.get_datetime_dict_from_system()
+	var now := OSState.sim_datetime()
 	var weekday: int = clampi(int(now["weekday"]), 0, 6)
 	var month: int = clampi(int(now["month"]) - 1, 0, 11)
 	_date.text = "%s, %s %d" % [String(WEEKDAYS[weekday]), String(MONTHS[month]), int(now["day"])]

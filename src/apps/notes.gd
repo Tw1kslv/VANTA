@@ -9,6 +9,8 @@ var _list: VBoxContainer
 var _title: LineEdit
 var _body: TextEdit
 var _status: Label
+var initial_note := ""
+
 var _current := ""
 var _loading := false
 var _save_timer: Timer
@@ -35,7 +37,10 @@ func _ready() -> void:
 	_save_timer.wait_time = 0.8
 	_save_timer.timeout.connect(_flush)
 	add_child(_save_timer)
-	_select(_first_id())
+	if initial_note != "" and not OSState.note_by_id(initial_note).is_empty():
+		_select(initial_note)
+	else:
+		_select(_first_id())
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_EXIT_TREE:

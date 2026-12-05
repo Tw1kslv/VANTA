@@ -15,6 +15,15 @@ var toasts: VBoxContainer
 var display_dim: ColorRect
 var display_warm: ColorRect
 var volume_icon: UiIcon
+var start_body: VBoxContainer
+var body_scroll: ScrollContainer
+var results_scroll: ScrollContainer
+var search_results: VBoxContainer
+var search_box: LineEdit
+
+var _search_actions: Array = []
+var _all_apps := false
+var _more_recent := false
 
 var _start_open := false
 var _idle := 0.0
@@ -149,15 +158,14 @@ func _start_clock() -> void:
 	add_child(t)
 
 func _update_clock() -> void:
-	var now := Time.get_time_dict_from_system()
+	var now := OSState.sim_datetime()
 	var hour := int(now["hour"])
 	var h := hour % 12
 	if h == 0:
 		h = 12
 	var suffix := "AM" if hour < 12 else "PM"
 	clock_label.text = "%d:%02d %s" % [h, int(now["minute"]), suffix]
-	var d := Time.get_date_dict_from_system()
-	date_label.text = "%d/%d/%d" % [int(d["month"]), int(d["day"]), int(d["year"])]
+	date_label.text = OSState.sim_date_text()
 	_refresh_shift()
 
 func _refresh_shift() -> void:
@@ -243,35 +251,28 @@ func _build_start_menu() -> void:
 	search.add_theme_font_size_override("font_size", 13)
 	search.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.1)))
 	search.add_theme_stylebox_override("focus", Ui.box(Color(1, 1, 1, 0.09), 8, Ui.ACCENT))
+	search_box = search
 	search.text_submitted.connect(_on_search)
+	search.text_changed.connect(_on_search_changed)
 	v.add_child(search)
-	var head := HBoxContainer.new()
-	v.add_child(head)
-	var pinned := Ui.label("Pinned", 13, Ui.TEXT_DIM)
-	pinned.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(pinned)
-	var all := Ui.flat_button("All apps  >", 12)
-	all.pressed.connect(_on_all_apps)
-	head.add_child(all)
-	var grid := GridContainer.new()
-	grid.columns = 6
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	v.add_child(grid)
-	for app in OSState.apps:
-		grid.add_child(_app_tile(app, true))
-	for app in OSState.placeholder_apps:
-		grid.add_child(_app_tile(app, false))
-	var rhead := HBoxContainer.new()
-	v.add_child(rhead)
-	var rec := Ui.label("Recommended", 13, Ui.TEXT_DIM)
-	rec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rhead.add_child(rec)
-	var more := Ui.flat_button("More  >", 12)
-	more.pressed.connect(_on_more)
-	rhead.add_child(more)
-	for item in _recent_files():
-		v.add_child(_recent_row(item))
+	body_scroll = ScrollContainer.new()
+	body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(body_scroll)
+	start_body = VBoxContainer.new()
+	start_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_body.add_theme_constant_override("separation", 10)
+	body_scroll.add_child(start_body)
+	results_scroll = ScrollContainer.new()
+	results_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	results_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	results_scroll.visible = false
+	v.add_child(results_scroll)
+	search_results = VBoxContainer.new()
+	search_results.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	search_results.add_theme_constant_override("separation", 4)
+	results_scroll.add_child(search_results)
+	_fill_start_body()
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -326,15 +327,57 @@ func _app_tile(app: Dictionary, installed: bool) -> Button:
 	b.pressed.connect(_launch_and_close.bind(String(app["id"])))
 	return b
 
-func _recent_files() -> Array:
+func _fill_start_body() -> void:
+	for c in start_body.get_children():
+		start_body.remove_child(c)
+		c.queue_free()
+	var head := HBoxContainer.new()
+	start_body.add_child(head)
+	var title := Ui.label("All apps" if _all_apps else "Pinned", 13, Ui.TEXT_DIM)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var toggle := Ui.flat_button("Pinned  <" if _all_apps else "All apps  >", 12)
+	toggle.pressed.connect(_on_all_apps)
+	head.add_child(toggle)
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	start_body.add_child(grid)
+	for app in OSState.apps:
+		grid.add_child(_app_tile(app, true))
+	if _all_apps:
+		for app in OSState.placeholder_apps:
+			grid.add_child(_app_tile(app, false))
+	var rhead := HBoxContainer.new()
+	start_body.add_child(rhead)
+	var rec := Ui.label("Recent files", 13, Ui.TEXT_DIM)
+	rec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rhead.add_child(rec)
+	var more := Ui.flat_button("Less  ^" if _more_recent else "More  >", 12)
+	more.pressed.connect(_on_more)
+	rhead.add_child(more)
+	var shown := 0
+	for item in _recent_files(10 if _more_recent else 3):
+		start_body.add_child(_recent_row(item))
+		shown += 1
+	if shown == 0:
+		start_body.add_child(Ui.label("No files opened yet — try File Explorer.", 10, Ui.TEXT_FAINT))
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	start_body.add_child(fill)
+
+func _recent_files(limit: int = 3) -> Array:
 	var out: Array = []
 	for path in ["/Documents/Clients/ACME", "/Desktop", "/Downloads"]:
 		for item in OSState.children_of(path):
 			if item["type"] == "file":
 				out.append(item)
-			if out.size() >= 4:
+			if out.size() >= limit:
 				return out
 	return out
+
 
 func _recent_row(item: Dictionary) -> Button:
 	var b := Ui.flat_button("", 12)
@@ -369,7 +412,13 @@ func _recent_row(item: Dictionary) -> Button:
 
 func _open_file(path: String) -> void:
 	_set_start(false)
-	windows.open("viewer", {"path": path})
+	match path.get_extension().to_lower():
+		"png", "jpg", "jpeg":
+			windows.open("photos", {"path": path})
+		"zip":
+			windows.open("archive", {"archive": path.get_file()})
+		_:
+			windows.open("viewer", {"path": path})
 
 func _toggle_start() -> void:
 	_set_start(not _start_open)
@@ -381,14 +430,185 @@ func _set_start(on: bool) -> void:
 	if windows != null:
 		windows.set_focus_suspended(on)
 
-func _on_search(_text: String) -> void:
-	OSState.notify("Search isn't wired up yet.")
+func _on_search(text: String) -> void:
+	if text.strip_edges() == "":
+		return
+	_fill_search(text.strip_edges())
+	_set_searching(true)
+	if not _search_actions.is_empty():
+		_run_result(_search_actions[0])
+
+func _on_search_changed(text: String) -> void:
+	if text.strip_edges() == "":
+		_set_searching(false)
+		return
+	_fill_search(text.strip_edges())
+	_set_searching(true)
+
+func _set_searching(on: bool) -> void:
+	if body_scroll != null:
+		body_scroll.visible = not on
+	if results_scroll != null:
+		results_scroll.visible = on
+
+func _fill_search(query: String) -> void:
+	for c in search_results.get_children():
+		search_results.remove_child(c)
+		c.queue_free()
+	_search_actions = []
+	var needle := query.to_lower()
+	var total := 0
+	total += _search_apps(needle)
+	total += _search_files(needle)
+	total += _search_notes(needle)
+	total += _search_pages(needle)
+	if total == 0:
+		search_results.add_child(Ui.label("No results for \"" + query + "\".", 11, Ui.TEXT_DIM))
+		search_results.add_child(Ui.label("Search covers apps, files, notes and web pages.", 10, Ui.TEXT_FAINT))
+
+func _search_section(title: String, count: int) -> void:
+	if count <= 0:
+		return
+	var head := HBoxContainer.new()
+	search_results.add_child(head)
+	var l := Ui.label(title, 10, Ui.TEXT_FAINT)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(l)
+	head.add_child(Ui.label(str(count), 10, Ui.TEXT_FAINT))
+
+func _search_apps(needle: String) -> int:
+	var hits: Array = []
+	for app in OSState.apps:
+		if String(app["name"]).to_lower().contains(needle):
+			hits.append(app)
+	_search_section("Apps", hits.size())
+	for app in hits:
+		_result_row(String(app["icon"]), app["tint"], String(app["name"]), "Application", launch.bind(String(app["id"])))
+	var misses: Array = []
+	for app in OSState.placeholder_apps:
+		if String(app["name"]).to_lower().contains(needle):
+			misses.append(app)
+	_search_section("Not installed", misses.size())
+	for app in misses:
+		_result_row(String(app["icon"]), Ui.TEXT_FAINT, String(app["name"]), "Not installed on this workstation", _notify_missing.bind(String(app["name"])))
+	return hits.size() + misses.size()
+
+func _search_files(needle: String) -> int:
+	var hits: Array = []
+	for node in OSState.all_files():
+		var name := String(node["name"])
+		var content := String(node.get("content", ""))
+		if name.to_lower().contains(needle) or content.to_lower().contains(needle):
+			hits.append(node)
+		if hits.size() >= 8:
+			break
+	_search_section("Files", hits.size())
+	for node in hits:
+		var path := String(node["path"])
+		var icon := _file_result_icon(String(node["name"]))
+		_result_row(icon[0], icon[1], String(node["name"]), OSState.parent_path(path).replace("/", "  ›  "), _open_file.bind(path))
+	return hits.size()
+
+func _file_result_icon(name: String) -> Array:
+	var ext := name.get_extension().to_lower()
+	match ext:
+		"png", "jpg", "jpeg":
+			return ["image", Color("#ff9ad5")]
+		"zip":
+			return ["bin", Color("#c8b48a")]
+		"csv":
+			return ["calc", Color("#5cd79a")]
+		"json":
+			return ["code", Color("#ffc25c")]
+		"txt", "log":
+			return ["notes", Color("#a7b4d2")]
+		"md":
+			return ["notes", Color("#5ec8ff")]
+	return ["file", Color("#a7b4d2")]
+
+func _search_notes(needle: String) -> int:
+	var hits: Array = []
+	for note in OSState.notes:
+		if String(note["title"]).to_lower().contains(needle) or String(note["body"]).to_lower().contains(needle):
+			hits.append(note)
+		if hits.size() >= 5:
+			break
+	_search_section("Notes", hits.size())
+	for note in hits:
+		var id := String(note["id"])
+		var preview := String(note["body"]).strip_edges().replace("\n", " ")
+		if preview == "":
+			preview = "Note · edited " + String(note["updated"])
+		_result_row("notes", Color("#ffd98a"), String(note["title"]), preview, _open_note.bind(id))
+	return hits.size()
+
+func _search_pages(needle: String) -> int:
+	var hits: Array = []
+	for url in OSState.web_pages.keys():
+		var page: Dictionary = OSState.web_pages[url]
+		if String(page.get("title", "")).to_lower().contains(needle) or String(page.get("site", "")).to_lower().contains(needle):
+			hits.append([String(url), page])
+		if hits.size() >= 5:
+			break
+	_search_section("Web pages", hits.size())
+	for hit in hits:
+		var url := String(hit[0])
+		var page: Dictionary = hit[1]
+		_result_row("browser", Color("#5ec8ff"), String(page.get("title", url)), _website_name(String(page.get("site", ""))) + " · " + url, _open_page.bind(url))
+	return hits.size()
+
+func _website_name(site: String) -> String:
+	return String(OSState.web_site(site).get("name", site))
+
+func _result_row(kind: String, tint: Color, title: String, sub: String, action: Callable) -> void:
+	var b := Ui.flat_button("", 12)
+	b.custom_minimum_size = Vector2(0, 38)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(_run_result.bind(action))
+	var row := HBoxContainer.new()
+	b.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 6
+	row.offset_right = -6
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(UiIcon.new(kind, 16, tint))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -3)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(v)
+	var t := Ui.label(title, 11, Ui.TEXT)
+	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(t)
+	var s := Ui.label(sub, 9, Ui.TEXT_FAINT)
+	s.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(s)
+	search_results.add_child(b)
+	_search_actions.append(action)
+
+func _run_result(action: Callable) -> void:
+	_set_start(false)
+	action.call()
+
+func _open_note(id: String) -> void:
+	windows.open("notes", {"note": id})
+
+func _open_page(url: String) -> void:
+	windows.open("browser", {"page": url})
+
+func _notify_missing(name: String) -> void:
+	OSState.notify(name + " isn't installed yet.")
 
 func _on_all_apps() -> void:
-	OSState.notify("The all apps view isn't implemented yet.")
+	_all_apps = not _all_apps
+	_fill_start_body()
 
 func _on_more() -> void:
-	OSState.notify("There is nothing more to show yet.")
+	_more_recent = not _more_recent
+	_fill_start_body()
 
 func _on_power() -> void:
 	_set_start(false)

@@ -1021,12 +1021,10 @@ func _prompt_text() -> String:
 	return "PS " + _display(cwd) + ">"
 
 func _stamp() -> String:
-	var d := Time.get_datetime_dict_from_system()
-	return "%04d-%02d-%02d %02d:%02d" % [int(d["year"]), int(d["month"]), int(d["day"]), int(d["hour"]), int(d["minute"])]
+	return OSState.sim_long_stamp()
 
 func _date_text() -> String:
-	var d := Time.get_datetime_dict_from_system()
-	return "%02d/%02d/%04d %02d:%02d:%02d" % [int(d["month"]), int(d["day"]), int(d["year"]), int(d["hour"]), int(d["minute"]), int(d["second"])]
+	return OSState.sim_date_text() + " " + OSState.sim_seconds_text()
 
 func _step_history(dir: int) -> void:
 	if _history.is_empty():

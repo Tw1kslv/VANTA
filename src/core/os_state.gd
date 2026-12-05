@@ -555,8 +555,7 @@ func _note(id: String, title: String, body: String, updated: String = "") -> Dic
 	return {"id": id, "title": title, "body": body, "updated": updated if updated != "" else _stamp()}
 
 func _stamp() -> String:
-	var t := Time.get_time_dict_from_system()
-	return "%02d:%02d" % [int(t["hour"]), int(t["minute"])]
+	return sim_clock_text()
 
 func trim_notes() -> void:
 	notes.sort_custom(func(a, b): return String(a["updated"]) > String(b["updated"]))
@@ -623,6 +622,19 @@ func set_photo_favorite(path: String, favorite: bool) -> void:
 		photo_favorites[path] = true
 	else:
 		photo_favorites.erase(path)
+
+func all_files(path: String = "/") -> Array:
+	var out: Array = []
+	var node := resolve(path)
+	if node.is_empty():
+		return out
+	if node["type"] == "file":
+		out.append(node)
+		return out
+	for child in children_of(path):
+		for file in all_files(String(child["path"])):
+			out.append(file)
+	return out
 
 func all_folders(path: String = "/") -> Array:
 	var out: Array = []
@@ -2217,7 +2229,33 @@ const SHIFT_START_MIN := 9 * 60
 const SHIFT_LENGTH_MIN := 8 * 60
 const SHIFT_SECONDS_PER_MINUTE := 3.0
 const SHIFT_WARN_MIN := 60
+const SIM_YEAR := 2026
+const SIM_MONTH := 12
+const SIM_DAY := 8
 const SCALES := ["100%", "125%", "150%"]
+
+func sim_datetime() -> Dictionary:
+	var total := SHIFT_START_MIN + int(shift_minutes)
+	var day_offset := (shift_day - 1) + total / 1440
+	var minute_of_day := total % 1440
+	var base := Time.get_unix_time_from_datetime_dict({"year": SIM_YEAR, "month": SIM_MONTH, "day": SIM_DAY, "hour": 0, "minute": 0, "second": 0})
+	return Time.get_datetime_dict_from_unix_time(int(base) + day_offset * 86400 + minute_of_day * 60)
+
+func sim_clock_text() -> String:
+	var t := sim_datetime()
+	return "%02d:%02d" % [int(t["hour"]), int(t["minute"])]
+
+func sim_date_text() -> String:
+	var t := sim_datetime()
+	return "%d/%d/%d" % [int(t["month"]), int(t["day"]), int(t["year"])]
+
+func sim_long_stamp() -> String:
+	var t := sim_datetime()
+	return "%04d-%02d-%02d %02d:%02d" % [int(t["year"]), int(t["month"]), int(t["day"]), int(t["hour"]), int(t["minute"])]
+
+func sim_seconds_text() -> String:
+	var t := sim_datetime()
+	return "%02d:%02d:%02d" % [int(t["hour"]), int(t["minute"]), int(t["second"])]
 const ROLES := {
 	"Penetration Tester": "pentest",
 	"SOC Analyst": "blue",
@@ -2328,7 +2366,7 @@ func _build_remote_host(host: Dictionary) -> Dictionary:
 		var www := _remote_folder(_remote_folder(_remote_folder(root, "var"), "www"), "html")
 		if _remote_child(www, "index.html").is_empty():
 			_remote_file(www, "index.html", "<!doctype html>\n<title>%s</title>\n<h1>%s</h1>\n" % [String(host["hostname"]), String(host["hostname"])])
-	return {"root": root, "user": owner, "cwd": "/", "opened": Time.get_datetime_string_from_system(false, true)}
+	return {"root": root, "user": owner, "cwd": "/", "opened": sim_long_stamp()}
 
 func _host_serves_web(host: Dictionary) -> bool:
 	for p in host["ports"]:
@@ -2604,7 +2642,7 @@ func load_game() -> bool:
 func _payload() -> Dictionary:
 	return {
 		"version": SAVE_VERSION,
-		"saved_at": Time.get_datetime_string_from_system(false, true),
+		"saved_at": sim_long_stamp(),
 		"profile": {"name": user_name, "role": profile_role},
 		"settings": {
 			"volume": volume,
