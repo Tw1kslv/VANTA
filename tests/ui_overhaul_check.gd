@@ -172,6 +172,17 @@ func _ready() -> void:
 		_check(painted.size() > 0 and painted[painted.size() - 1] is RichTextLabel, "terminal colours its output")
 	_check(main.power_menu != null and main.power_menu.item_count == 5, "power menu offers lock, sleep, sign out and shut down")
 	_check(main.power_menu.get_item_text(0) == "Lock" and main.power_menu.get_item_text(4) == "Shut down", "power menu labels")
+	main._set_start(true)
+	await get_tree().process_frame
+	main._on_power()
+	await get_tree().process_frame
+	_check(main.start_menu.visible and main._start_open, "power button keeps the start menu open")
+	_check(main.power_menu.visible, "power button opens the flyout")
+	main._on_power()
+	await get_tree().process_frame
+	_check(not main.power_menu.visible and main.start_menu.visible, "pressing power again only closes the flyout")
+	main._set_start(false)
+	await get_tree().process_frame
 	main._sleep()
 	await get_tree().process_frame
 	_check(main._sleep_layer != null, "sleep covers the desktop")

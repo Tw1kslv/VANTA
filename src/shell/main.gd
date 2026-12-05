@@ -1219,7 +1219,14 @@ func _on_power_item(id: int) -> void:
 			_shut_down()
 
 func _on_power() -> void:
-	_set_start(false)
+	# The power button lives in the Start menu footer. Closing the menu here
+	# would take the button away with it, so the menu stays open behind the
+	# flyout and the button keeps toggling it.
+	if power_menu != null and power_menu.visible:
+		power_menu.hide()
+		return
+	if not _start_open:
+		_set_start(true)
 	_open_power_menu()
 
 func _sign_out() -> void:
