@@ -46,6 +46,11 @@ var event_log: Array = []
 var apps: Array = []
 var placeholder_apps: Array = []
 
+var notes: Array = []
+var note_seq := 0
+var calc_history: Array = []
+var photo_favorites: Dictionary = {}
+
 var _root: Dictionary = {}
 
 func notify(message: String) -> void:
@@ -524,14 +529,221 @@ func _build_apps() -> void:
 		{"id": "career", "name": "Career", "icon": "user", "tint": Color("#ffd98a"), "size": Vector2i(1180, 760)},
 		{"id": "browser", "name": "Browser", "icon": "browser", "tint": Color("#5ec8ff"), "size": Vector2i(1260, 760)},
 		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#5ec8ff"), "size": Vector2i(1260, 780)},
+		{"id": "notes", "name": "Notes", "icon": "notes", "tint": Color("#ffd98a"), "size": Vector2i(1040, 680)},
+		{"id": "calc", "name": "Calculator", "icon": "calc", "tint": Color("#9fb2d6"), "size": Vector2i(760, 700)},
+		{"id": "photos", "name": "Photos", "icon": "image", "tint": Color("#ff9ad5"), "size": Vector2i(1180, 720)},
+		{"id": "archive", "name": "Archive Manager", "icon": "bin", "tint": Color("#c8b48a"), "size": Vector2i(1120, 680)},
 		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#a7b4d2"), "size": Vector2i(940, 640)},
 	]
 	placeholder_apps = [
-		{"id": "notes", "name": "Notes", "icon": "notes", "tint": Color("#ffd98a")},
-		{"id": "calc", "name": "Calculator", "icon": "calc", "tint": Color("#9fb2d6")},
-		{"id": "photos", "name": "Photos", "icon": "image", "tint": Color("#ff9ad5")},
-		{"id": "archive", "name": "Archive Manager", "icon": "bin", "tint": Color("#c8b48a")},
+		{"id": "calendar", "name": "Calendar", "icon": "grid", "tint": Color("#8ab4ff")},
+		{"id": "reader", "name": "PDF Reader", "icon": "file", "tint": Color("#ff9f6e")},
+		{"id": "screenshot", "name": "Screenshot Utility", "icon": "image", "tint": Color("#7fd4a8")},
 	]
+
+func _build_notes() -> void:
+	notes = []
+	note_seq = 1
+	notes.append(_note("n1", "Shift handover", """- SOC queue is quiet; two low alerts still open
+- ACME evidence lives in /Documents/Clients/ACME/evidence
+- Hash everything before attaching it to the report
+- Handover note for the next analyst goes here
+""", "09:02"))
+	trim_notes()
+
+func _note(id: String, title: String, body: String, updated: String = "") -> Dictionary:
+	return {"id": id, "title": title, "body": body, "updated": updated if updated != "" else _stamp()}
+
+func _stamp() -> String:
+	var t := Time.get_time_dict_from_system()
+	return "%02d:%02d" % [int(t["hour"]), int(t["minute"])]
+
+func trim_notes() -> void:
+	notes.sort_custom(func(a, b): return String(a["updated"]) > String(b["updated"]))
+
+func note_by_id(id: String) -> Dictionary:
+	for n in notes:
+		if String(n["id"]) == id:
+			return n
+	return {}
+
+func new_note() -> String:
+	note_seq += 1
+	var id := "n" + str(note_seq)
+	notes.append(_note(id, "Untitled note", ""))
+	trim_notes()
+	return id
+
+func update_note(id: String, title: String, body: String) -> void:
+	for n in notes:
+		if String(n["id"]) == id:
+			n["title"] = title.strip_edges() if title.strip_edges() != "" else "Untitled note"
+			n["body"] = body
+			n["updated"] = _stamp()
+			trim_notes()
+			return
+
+func delete_note(id: String) -> bool:
+	for i in range(notes.size()):
+		if String(notes[i]["id"]) == id:
+			notes.remove_at(i)
+			return true
+	return false
+
+const PHOTO_META := {
+	"site_visit_01.png": {"taken": "2026-12-08 10:42", "camera": "Pixel 8 Pro", "location": "ACME HQ lobby", "caption": "Badge reader at the main entrance"},
+	"whiteboard_plan.png": {"taken": "2026-12-08 11:15", "camera": "Pixel 8 Pro", "location": "ACME war room", "caption": "Scope board from the kickoff meeting"},
+	"deck_front.jpg": {"taken": "2026-12-08 09:31", "camera": "Pixel 8 Pro", "location": "Visitor parking", "caption": "Building front desk, logged for the report"},
+	"rack_view.jpg": {"taken": "2026-12-08 13:04", "camera": "Pixel 8 Pro", "location": "ACME server room", "caption": "Top-of-rack switch and patch panel"},
+	"cert_expiry.png": {"taken": "2026-12-09 15:22", "camera": "Desktop capture", "location": "WKS-ANALYST-07", "caption": "Certificate details for acme-cert-01"},
+}
+
+func photos() -> Array:
+	var out: Array = []
+	for node in children_of("/Pictures"):
+		if node["type"] != "file":
+			continue
+		var name := String(node["name"])
+		var meta: Dictionary = PHOTO_META.get(name, {})
+		out.append({
+			"path": String(node["path"]),
+			"name": name,
+			"taken": String(meta.get("taken", "Unknown")),
+			"camera": String(meta.get("camera", "Unknown")),
+			"location": String(meta.get("location", "")),
+			"caption": String(meta.get("caption", "")),
+			"bytes": String(node.get("content", "")).length(),
+			"favorite": photo_favorites.has(String(node["path"])),
+		})
+	out.sort_custom(func(a, b): return String(a["taken"]) > String(b["taken"]))
+	return out
+
+func set_photo_favorite(path: String, favorite: bool) -> void:
+	if favorite:
+		photo_favorites[path] = true
+	else:
+		photo_favorites.erase(path)
+
+func all_folders(path: String = "/") -> Array:
+	var out: Array = []
+	var node := resolve(path)
+	if node.is_empty() or node["type"] != "folder":
+		return out
+	out.append(path)
+	for child in children_of(path):
+		if child["type"] == "folder":
+			for sub in all_folders(String(child["path"])):
+				out.append(sub)
+	return out
+
+const ARCHIVE_DIR := "user://archives"
+
+func archive_paths() -> Array:
+	var out: Array = []
+	if not DirAccess.dir_exists_absolute(ARCHIVE_DIR):
+		return out
+	for file in DirAccess.get_files_at(ARCHIVE_DIR):
+		if file.get_extension().to_lower() != "zip":
+			continue
+		out.append(file)
+	out.sort()
+	return out
+
+func archive_size(file: String) -> int:
+	var path := ARCHIVE_DIR.path_join(file)
+	return int(FileAccess.get_file_as_bytes(path).size()) if FileAccess.file_exists(path) else 0
+
+func archive_files_in(folder: String, base: String = "") -> Array:
+	var out: Array = []
+	var node := resolve(folder)
+	if node.is_empty() or node["type"] != "folder":
+		return out
+	for child in children_of(folder):
+		var name := String(child["name"])
+		var rel := name if base == "" else base + "/" + name
+		if child["type"] == "file":
+			out.append({"rel": rel, "content": String(child.get("content", ""))})
+		else:
+			for sub in archive_files_in(String(child["path"]), rel):
+				out.append(sub)
+	return out
+
+func create_archive(name: String, folder: String) -> String:
+	var clean := name.strip_edges().validate_filename()
+	if clean == "":
+		return "An archive needs a name."
+	if resolve(folder).is_empty():
+		return "That folder can't be packed."
+	var files := archive_files_in(folder)
+	if files.is_empty():
+		return "That folder is empty; there is nothing to pack."
+	DirAccess.make_dir_recursive_absolute(ARCHIVE_DIR)
+	var file_name := clean + ".zip"
+	var suffix := 1
+	while FileAccess.file_exists(ARCHIVE_DIR.path_join(file_name)):
+		suffix += 1
+		file_name = clean + "-" + str(suffix) + ".zip"
+	var pack := ZIPPacker.new()
+	if pack.open(ARCHIVE_DIR.path_join(file_name)) != OK:
+		return "The archive could not be written."
+	for item in files:
+		pack.start_file(String(item["rel"]))
+		pack.write_file(String(item["content"]).to_utf8_buffer())
+		pack.close_file()
+	pack.close()
+	return "Created " + file_name + " with " + str(files.size()) + " file" + ("" if files.size() == 1 else "s") + "."
+
+func archive_entries(file: String) -> Array:
+	var out: Array = []
+	var path := ARCHIVE_DIR.path_join(file)
+	if not FileAccess.file_exists(path):
+		return out
+	var reader := ZIPReader.new()
+	if reader.open(path) != OK:
+		return out
+	for entry in reader.get_files():
+		var is_dir: bool = entry.ends_with("/")
+		var size := 0 if is_dir else int(reader.read_file(entry).size())
+		out.append({"name": entry, "dir": is_dir, "bytes": size})
+	reader.close()
+	return out
+
+func extract_archive(file: String, target: String) -> String:
+	var path := ARCHIVE_DIR.path_join(file)
+	if not FileAccess.file_exists(path):
+		return "That archive is gone."
+	if resolve(target).is_empty() or resolve(target)["type"] != "folder":
+		return "That extraction folder doesn't exist."
+	var reader := ZIPReader.new()
+	if reader.open(path) != OK:
+		return "The archive could not be read."
+	var count := 0
+	for entry in reader.get_files():
+		var rel := entry.trim_prefix("/")
+		if rel == "":
+			continue
+		var is_dir: bool = entry.ends_with("/")
+		var parts := rel.trim_suffix("/").split("/", false)
+		var here := target
+		for i in range(parts.size() - 1):
+			here = here.path_join(String(parts[i]))
+			if resolve(here).is_empty():
+				make_folder(here.rsplit("/", true)[0], String(parts[i]))
+		if is_dir:
+			if resolve(here.path_join(String(parts[parts.size() - 1]))).is_empty():
+				make_folder(here, String(parts[parts.size() - 1]))
+			continue
+		var bytes := reader.read_file(entry)
+		write_file(here.path_join(String(parts[parts.size() - 1])), bytes.get_string_from_utf8())
+		count += 1
+	reader.close()
+	return "Extracted " + str(count) + " file" + ("" if count == 1 else "s") + " into " + target + "."
+
+func delete_archive(file: String) -> bool:
+	var path := ARCHIVE_DIR.path_join(file)
+	if not FileAccess.file_exists(path):
+		return false
+	return DirAccess.remove_absolute(path) == OK
 
 func _build_filesystem() -> void:
 	_root = {"name": "This PC", "type": "folder", "path": "/", "children": {}, "content": ""}
@@ -686,6 +898,12 @@ The final report links back to the files in this folder.
 2026-12-07T10:39:05Z  dns     query to known phishing domain
 2026-12-07T10:44:17Z  edr     unsigned binary blocked on WKS-ANALYST-07
 """)
+	var pictures := resolve("/Pictures")
+	_add_file(pictures, "site_visit_01.png", "Photo 2026-12-08 10:42 - ACME HQ lobby - badge reader at the main entrance")
+	_add_file(pictures, "whiteboard_plan.png", "Photo 2026-12-08 11:15 - ACME war room - scope board from the kickoff meeting")
+	_add_file(pictures, "deck_front.jpg", "Photo 2026-12-08 09:31 - visitor parking - building front desk, logged for the report")
+	_add_file(pictures, "rack_view.jpg", "Photo 2026-12-08 13:04 - ACME server room - top-of-rack switch and patch panel")
+	_add_file(pictures, "cert_expiry.png", "Capture 2026-12-09 15:22 - WKS-ANALYST-07 - certificate details for acme-cert-01")
 
 func resolve(path: String) -> Dictionary:
 	if path == "" or path == "/":
@@ -2236,6 +2454,7 @@ func _build_session_defaults() -> void:
 	_shift_accum = 0.0
 	_shift_warned = false
 	_build_apps()
+	_build_notes()
 	_build_env()
 	_build_processes()
 	_build_filesystem()
@@ -2290,6 +2509,10 @@ func _reset_session() -> void:
 	services = []
 	apps = []
 	placeholder_apps = []
+	notes = []
+	note_seq = 0
+	calc_history = []
+	photo_favorites = {}
 	startup_disabled = {}
 	env_vars = {}
 	_root = {}
@@ -2409,6 +2632,10 @@ func _payload() -> Dictionary:
 		"web_pages": web_pages,
 		"startup": startup_disabled,
 		"remote": remote_state,
+		"notes": notes,
+		"note_seq": note_seq,
+		"calc": calc_history,
+		"photo_favorites": photo_favorites,
 	}
 
 func _apply_saved(data: Dictionary) -> void:
@@ -2519,6 +2746,26 @@ func _apply_saved(data: Dictionary) -> void:
 			var copy: Dictionary = (entry as Dictionary).duplicate(true)
 			_repath(copy["root"])
 			remote_state[String(key)] = copy
+	var nt = data.get("notes")
+	if typeof(nt) == TYPE_ARRAY:
+		var saved_notes: Array = []
+		for n in nt:
+			if typeof(n) != TYPE_DICTIONARY:
+				continue
+			saved_notes.append((n as Dictionary).duplicate(true))
+		notes = saved_notes
+		note_seq = maxi(int(data.get("note_seq", notes.size())), notes.size())
+		trim_notes()
+	var calc_data = data.get("calc")
+	if typeof(calc_data) == TYPE_ARRAY:
+		var saved_calc: Array = []
+		for line in calc_data:
+			if typeof(line) == TYPE_STRING:
+				saved_calc.append(String(line))
+		calc_history = saved_calc
+	var pf = data.get("photo_favorites")
+	if typeof(pf) == TYPE_DICTIONARY:
+		photo_favorites = (pf as Dictionary).duplicate(true)
 	var sh = data.get("shift")
 	if typeof(sh) == TYPE_DICTIONARY:
 		var saved_shift: Dictionary = sh

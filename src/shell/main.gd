@@ -67,6 +67,10 @@ func _build_desktop_icons() -> void:
 		["Network Scanner", "wifi", Color("#5ec8ff"), "netscan"],
 		["Vulnerability Scanner", "bug", Color("#ff9f6e"), "vulnscan"],
 		["Career", "user", Color("#ffd98a"), "career"],
+		["Notes", "notes", Color("#ffd98a"), "notes"],
+		["Calculator", "calc", Color("#9fb2d6"), "calc"],
+		["Photos", "image", Color("#ff9ad5"), "photos"],
+		["Archive Manager", "bin", Color("#c8b48a"), "archive"],
 		["Settings", "gear", Color("#a7b4d2"), "settings"],
 		["Report", "notes", Color("#5cd79a"), "report"],
 	]
@@ -408,7 +412,7 @@ func launch(app_id: String) -> void:
 			windows.open("explorer", {"path": "/"})
 		"bin":
 			windows.open("explorer", {"path": "/Recycle Bin"})
-		"explorer", "soc", "settings", "terminal", "taskmgr", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes", "report", "career", "browser":
+		"explorer", "soc", "settings", "terminal", "taskmgr", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes", "report", "career", "browser", "notes", "calc", "photos", "archive":
 			windows.open(app_id)
 		_:
 			var name := app_id.capitalize()

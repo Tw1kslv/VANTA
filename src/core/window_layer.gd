@@ -92,6 +92,18 @@ func _make_content(app_id: String, args: Dictionary):
 			return load("res://src/apps/soc_sentinel.gd").new()
 		"settings":
 			return load("res://src/apps/settings.gd").new()
+		"notes":
+			return load("res://src/apps/notes.gd").new()
+		"calc":
+			return load("res://src/apps/calculator.gd").new()
+		"photos":
+			var ph = load("res://src/apps/photos.gd").new()
+			ph.initial_path = String(args.get("path", ""))
+			return ph
+		"archive":
+			var am = load("res://src/apps/archive_manager.gd").new()
+			am.initial_archive = String(args.get("archive", ""))
+			return am
 		"terminal":
 			return load("res://src/apps/terminal.gd").new()
 		"taskmgr":

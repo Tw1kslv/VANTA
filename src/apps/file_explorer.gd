@@ -275,8 +275,10 @@ func _file_icon(name: String) -> Array:
 			return ["notes", Color("#5ec8ff")]
 		"json":
 			return ["code", Color("#ffc25c")]
-		"png", "jpg":
+		"png", "jpg", "jpeg":
 			return ["image", Color("#ff9ad5")]
+		"zip":
+			return ["bin", Color("#c8b48a")]
 	return ["file", Color("#a7b4d2")]
 
 func _activate(node: Dictionary) -> void:
@@ -284,5 +286,12 @@ func _activate(node: Dictionary) -> void:
 		_navigate(String(node["path"]), true)
 		return
 	var layer = get_tree().get_first_node_in_group("window_layer")
-	if layer != null:
-		layer.open("viewer", {"path": String(node["path"])})
+	if layer == null:
+		return
+	match String(node["name"]).get_extension().to_lower():
+		"png", "jpg", "jpeg":
+			layer.open("photos", {"path": String(node["path"])})
+		"zip":
+			layer.open("archive", {"archive": String(node["name"])})
+		_:
+			layer.open("viewer", {"path": String(node["path"])})
