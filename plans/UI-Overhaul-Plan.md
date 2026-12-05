@@ -271,3 +271,33 @@ Second polish round, after the per-app screenshots.
 Headless harness extended with checks for width caps, the compact calculator window,
 badge removal, the deep Start menu shadow, attack-map arcs, taskbar pills and
 terminal rich-text output; `FAILS=0` (visuals still unverified without a display).
+
+## 6. Windows 11 taskbar, hover and fit (2026-12-05)
+
+Third polish round, after a Windows 11 taskbar reference capture and a SOC
+Sentinel follow-up.
+
+- **Taskbar, Windows 11 layout.** Start, Task View and the app icons are now one
+  centered group (`taskbar_center`, an `HBoxContainer` with center alignment and
+  symmetric edge fills), with the notification/tray/clock cluster pinned right.
+  Every taskbar entry is icon-only: no app names, no pin glyphs and no rounded
+  per-app tiles. A focused app gets a light overlay behind its icon; one that is
+  open but not focused (including minimized) gets a short white line underneath.
+  Pinned apps that aren't running are just icons, with no indicator at all.
+- **File Explorer hover.** One `HOVER` / `PRESSED` wash is shared by nav buttons,
+  breadcrumbs, sidebar rows and file/folder tiles (the tile also gets a hairline
+  border on hover), plus a pointing-hand cursor on every interactive row.
+- **Start menu fit.** The menu now measures its content (`_fit_start_menu`) and
+  sizes itself to it, so the scroll container is disabled whenever everything
+  fits; it only scrolls on short screens. This is recomputed on window resize and
+  whenever the pinned/all-apps view toggles.
+- **SOC attack map.** The map clips its glow (`clip_contents`), and each Bezier
+  control point is clamped inside the panel, so arcs can no longer bulge past the
+  card edge and look broken. The glow passes are a little thinner.
+
+Headless harness extended again (centered icon-only taskbar, focus overlay +
+background underline, Start menu scroll decision, Explorer hover, bounded attack-map
+arcs); `FAILS=0`. The SOC map and the taskbar were **not inspected visually**
+(no display in this VM). The right-click context menu was also not exercised: on a
+trackpad the gesture may simply not reach the game, and the change that makes it
+more reliable is that interactive rows now hand the event to the row itself.

@@ -2,6 +2,10 @@ class_name FileExplorer
 extends Control
 
 const SIDE_W := 200.0
+# One hover wash for every interactive row, so files, folders, breadcrumbs and
+# the sidebar all answer the mouse the same way.
+const HOVER := Color(1, 1, 1, 0.12)
+const PRESSED := Color(1, 1, 1, 0.2)
 
 var initial_path := "/"
 
@@ -148,9 +152,10 @@ func _nav(kind: String, tip: String) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.tooltip_text = tip
 	b.custom_minimum_size = Vector2(32, 30)
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
-	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.16), 6))
+	b.add_theme_stylebox_override("hover", Ui.box(HOVER, 7))
+	b.add_theme_stylebox_override("pressed", Ui.box(PRESSED, 7))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var ic := UiIcon.new(kind, 14, Ui.TEXT_DIM)
 	ic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -162,9 +167,10 @@ func _side_row(text: String, kind: String, path: String) -> Button:
 	b.flat = true
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 30)
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.07), 6))
-	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 6))
+	b.add_theme_stylebox_override("hover", Ui.box(HOVER, 7))
+	b.add_theme_stylebox_override("pressed", Ui.box(PRESSED, 7))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var row := HBoxContainer.new()
 	b.add_child(row)
@@ -245,6 +251,8 @@ func _build_crumbs() -> void:
 func _crumb(text: String, path: String) -> Button:
 	var b := Ui.flat_button(text, 12)
 	b.custom_minimum_size = Vector2(0, 26)
+	b.add_theme_stylebox_override("hover", Ui.box(HOVER, 6))
+	b.add_theme_stylebox_override("pressed", Ui.box(PRESSED, 6))
 	b.pressed.connect(_navigate.bind(path, true))
 	return b
 
@@ -253,9 +261,10 @@ func _item_button(node: Dictionary) -> Button:
 	b.flat = true
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(104, 94)
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.08), 8))
-	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.14), 8))
+	b.add_theme_stylebox_override("hover", Ui.box(HOVER, 8, Color(1, 1, 1, 0.18)))
+	b.add_theme_stylebox_override("pressed", Ui.box(PRESSED, 8))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var v := VBoxContainer.new()
 	b.add_child(v)

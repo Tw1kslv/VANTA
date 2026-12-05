@@ -11,6 +11,7 @@ var windows: WindowLayer
 var start_menu: Panel
 var start_button: Button
 var running_box: HBoxContainer
+var taskbar_center: HBoxContainer
 var clock_label: Label
 var date_label: Label
 var shift_label: Label
@@ -21,6 +22,7 @@ var display_warm: ColorRect
 var volume_icon: UiIcon
 var start_body: VBoxContainer
 var body_scroll: ScrollContainer
+var _start_v: VBoxContainer
 var results_scroll: ScrollContainer
 var search_results: VBoxContainer
 var search_box: LineEdit
@@ -69,6 +71,7 @@ func _ready() -> void:
 	windows.windows_changed.connect(_refresh_taskbar)
 	_build_taskbar()
 	_build_start_menu()
+	resized.connect(_fit_start_menu)
 	_build_toasts()
 	OSState.toast.connect(_toast)
 	OSState.notifications_changed.connect(_on_notifications_changed)
@@ -147,41 +150,32 @@ func _build_taskbar() -> void:
 	margin.add_theme_constant_override("margin_bottom", 7)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.add_child(margin)
+	# Windows 11 keeps Start, Task view and the app icons as one centered group,
+	# with the status cluster pinned to the right edge of the bar.
+	taskbar_center = HBoxContainer.new()
+	taskbar_center.name = "TaskbarCenter"
+	taskbar_center.anchor_right = 1.0
+	taskbar_center.anchor_bottom = 1.0
+	taskbar_center.offset_top = 7
+	taskbar_center.offset_bottom = -7
+	taskbar_center.alignment = BoxContainer.ALIGNMENT_CENTER
+	taskbar_center.add_theme_constant_override("separation", 2)
+	taskbar_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(taskbar_center)
+	start_button = _taskbar_icon_button("windows", 22, Ui.ACCENT, "Start")
+	start_button.pressed.connect(_toggle_start)
+	taskbar_center.add_child(start_button)
+	task_button = _taskbar_icon_button("grid", 18, Ui.TEXT_DIM, "Task View (Win + Tab)")
+	task_button.pressed.connect(_toggle_task_view)
+	taskbar_center.add_child(task_button)
+	running_box = HBoxContainer.new()
+	running_box.add_theme_constant_override("separation", 2)
+	running_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	taskbar_center.add_child(running_box)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(row)
-	start_button = Button.new()
-	start_button.flat = true
-	start_button.focus_mode = Control.FOCUS_NONE
-	start_button.custom_minimum_size = Vector2(44, 42)
-	start_button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	start_button.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 8))
-	start_button.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.16), 8))
-	start_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var sicon := UiIcon.new("windows", 18, Ui.ACCENT)
-	sicon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	start_button.add_child(sicon)
-	start_button.pressed.connect(_toggle_start)
-	row.add_child(start_button)
-	task_button = Button.new()
-	task_button.flat = true
-	task_button.focus_mode = Control.FOCUS_NONE
-	task_button.tooltip_text = "Task View (Win + Tab)"
-	task_button.custom_minimum_size = Vector2(42, 42)
-	task_button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	task_button.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 8))
-	task_button.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.16), 8))
-	task_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var ticon := UiIcon.new("grid", 16, Ui.TEXT_DIM)
-	ticon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	task_button.add_child(ticon)
-	task_button.pressed.connect(_toggle_task_view)
-	row.add_child(task_button)
-	running_box = HBoxContainer.new()
-	running_box.add_theme_constant_override("separation", 4)
-	running_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(running_box)
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -331,48 +325,46 @@ func _refresh_taskbar() -> void:
 		else:
 			desktop_label.text = ""
 
-func _window_button(w, active) -> Button:
+func _taskbar_icon_button(kind: String, px: int, tint: Color, tip: String) -> Button:
 	var b := Button.new()
 	b.flat = true
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(156, 42)
-	var lit: bool = w == active and w.visible
-	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.12 if lit else 0.05), 8))
-	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 8))
-	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.14), 8))
+	b.custom_minimum_size = Vector2(46, 42)
+	b.tooltip_text = tip
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.12), 7))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.18), 7))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.gui_input.connect(_on_window_button_input.bind(w))
-	var row := HBoxContainer.new()
-	b.add_child(row)
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 10
-	row.offset_right = -10
-	row.add_theme_constant_override("separation", 8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var holder := CenterContainer.new()
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(holder)
+	holder.add_child(UiIcon.new(kind, px, tint))
+	return b
+
+func _window_button(w, active) -> Button:
+	var lit: bool = w == active and w.visible
 	var app := _app_for(w.app_id)
-	row.add_child(UiIcon.new(String(app.get("icon", "folder")), 15, app.get("tint", Ui.TEXT_DIM)))
-	var l := Ui.label(w.app_name, 13, Ui.TEXT if w.visible else Ui.TEXT_FAINT)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	row.add_child(l)
-	if OSState.is_pinned(w.app_id):
-		row.add_child(UiIcon.new("pin", 11, Ui.TEXT_FAINT))
-	# The running-app pill sits under the tile exactly like a real taskbar: bright
-	# for the focused window, softer for one that is only running or minimized.
-	var pill := ColorRect.new()
-	var strength := 1.0 if lit else 0.45
-	pill.color = Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, strength)
-	pill.anchor_left = 0.5
-	pill.anchor_right = 0.5
-	pill.anchor_top = 1.0
-	pill.anchor_bottom = 1.0
-	pill.offset_left = -16
-	pill.offset_right = 16
-	pill.offset_top = -5
-	pill.offset_bottom = -3
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(pill)
+	var b := _taskbar_icon_button(String(app.get("icon", "folder")), 24, app.get("tint", Ui.TEXT_DIM), w.app_name)
+	# A focused app gets a light overlay behind its icon; one that is open but
+	# in the background (or minimized) gets a short white line underneath.
+	if lit:
+		b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.12), 7))
+		b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.15), 7))
+	else:
+		var line := Panel.new()
+		line.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.78), 2))
+		line.anchor_left = 0.5
+		line.anchor_right = 0.5
+		line.anchor_top = 1.0
+		line.anchor_bottom = 1.0
+		line.offset_left = -8
+		line.offset_right = 8
+		line.offset_top = -7
+		line.offset_bottom = -4
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(line)
+	b.gui_input.connect(_on_window_button_input.bind(w))
 	b.pressed.connect(windows.toggle_from_taskbar.bind(w))
 	return b
 
@@ -389,30 +381,11 @@ func _pinned_button(app_id: String) -> Button:
 	var app := _app_for(app_id)
 	if app.is_empty():
 		return null
-	var b := Button.new()
-	b.flat = true
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(156, 42)
-	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.03), 8))
-	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.09), 8))
-	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.13), 8))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.gui_input.connect(_on_pinned_button_input.bind(app_id))
-	var row := HBoxContainer.new()
-	b.add_child(row)
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 10
-	row.offset_right = -10
-	row.add_theme_constant_override("separation", 8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# A pinned app that isn't running is simply an icon: no label, no pin glyph
+	# and no running indicator until it actually has a window.
 	var tint: Color = app.get("tint", Ui.TEXT_DIM)
-	row.add_child(UiIcon.new(String(app.get("icon", "folder")), 15, Color(tint.r, tint.g, tint.b, 0.75)))
-	var l := Ui.label(String(app.get("name", app_id)), 13, Ui.TEXT_DIM)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	row.add_child(l)
-	row.add_child(UiIcon.new("pin", 11, Ui.TEXT_FAINT))
+	var b := _taskbar_icon_button(String(app.get("icon", "folder")), 24, Color(tint.r, tint.g, tint.b, 0.8), String(app.get("name", app_id)))
+	b.gui_input.connect(_on_pinned_button_input.bind(app_id))
 	b.pressed.connect(_open_pinned.bind(app_id))
 	return b
 
@@ -817,6 +790,7 @@ func _build_start_menu() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	margin.add_child(v)
+	_start_v = v
 	var search := LineEdit.new()
 	search.placeholder_text = "Type here to search"
 	search.custom_minimum_size = Vector2(0, 34)
@@ -944,6 +918,23 @@ func _fill_start_body() -> void:
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	start_body.add_child(fill)
+	_fit_start_menu()
+
+func _fit_start_menu() -> void:
+	if start_menu == null or _start_v == null or body_scroll == null or start_body == null:
+		return
+	# Size the menu to its content so it only scrolls when the screen is small.
+	body_scroll.custom_minimum_size = Vector2.ZERO
+	var chrome := _start_v.get_combined_minimum_size().y
+	var content := start_body.get_combined_minimum_size().y
+	var need := chrome + content + 34.0
+	var limit := maxf(size.y - TASKBAR_H - 150.0, 360.0)
+	if need <= limit:
+		body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		body_scroll.custom_minimum_size = Vector2(0, content)
+	else:
+		body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	start_menu.offset_top = -(TASKBAR_H + 10.0 + minf(need, limit))
 
 func _recent_files(limit: int = 3) -> Array:
 	var out: Array = []

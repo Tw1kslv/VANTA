@@ -110,11 +110,50 @@ func _ready() -> void:
 	_check(start_box != null and start_box.shadow_size >= 40 and start_box.shadow_color.a > 0.5, "start menu casts a deep shadow")
 	var sided = w2.find_children("*", "AttackMap", true, false)
 	_check(sided.size() == 1 and sided[0]._links.size() > 0, "attack map draws threat arcs")
-	var pill_found := false
-	for c in main.running_box.find_children("*", "ColorRect", true, false):
-		if absf((c as ColorRect).offset_top + 5.0) < 0.1:
-			pill_found = true
-	_check(pill_found, "taskbar draws running-app pills")
+	_check(main.taskbar_center.alignment == BoxContainer.ALIGNMENT_CENTER and main.start_button.get_parent() == main.taskbar_center, "taskbar keeps its app group centered")
+	var labelled := false
+	var overlay := false
+	var underline := false
+	for node in main.running_box.get_children():
+		if not (node is Button):
+			continue
+		var b := node as Button
+		if b.text != "":
+			labelled = true
+		var normal := b.get_theme_stylebox("normal")
+		if normal is StyleBoxFlat and (normal as StyleBoxFlat).bg_color.a >= 0.1:
+			overlay = true
+		for mark in b.find_children("*", "Panel", true, false):
+			if absf((mark as Control).offset_top + 7.0) < 0.1:
+				underline = true
+	_check(not labelled, "taskbar icons carry no app text")
+	_check(overlay and underline, "taskbar spotlights focus and underlines background apps")
+	var need: float = main._start_v.get_combined_minimum_size().y + main.start_body.get_combined_minimum_size().y + 34.0
+	var limit := maxf(main.size.y - 206.0, 360.0)
+	_check((main.body_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED) == (need <= limit), "start menu only scrolls when content overflows")
+	var explorer_app = load("res://src/apps/file_explorer.gd").new()
+	add_child(explorer_app)
+	await get_tree().process_frame
+	var hover_hits := 0
+	for node in explorer_app.find_children("*", "Button", true, false):
+		if not (node is Button):
+			continue
+		var sb := (node as Button).get_theme_stylebox("hover")
+		if sb is StyleBoxFlat and (sb as StyleBoxFlat).bg_color.a >= 0.1:
+			hover_hits += 1
+	_check(hover_hits >= 4, "file explorer highlights rows on hover")
+	explorer_app.queue_free()
+	var map_hits = w2.find_children("*", "AttackMap", true, false)
+	if map_hits.size() == 1:
+		var am := map_hits[0] as AttackMap
+		var inside := true
+		for link in am._links:
+			var a: Vector2 = am._nodes[link[0]]["p"] * am.size
+			var b: Vector2 = am._nodes[link[1]]["p"] * am.size
+			for p in am._arc(a, b):
+				if p.x < -0.5 or p.y < -0.5 or p.x > am.size.x + 0.5 or p.y > am.size.y + 0.5:
+					inside = false
+		_check(inside, "attack map arcs stay inside the panel")
 	var tw = main.windows.open("terminal")
 	if tw != null:
 		tw.content.run("ls")
