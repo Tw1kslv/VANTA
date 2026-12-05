@@ -11,6 +11,7 @@ const KEYS := [
 	["4", "5", "6", "×"],
 	["1", "2", "3", "−"],
 	["0", ".", "^", "+"],
+	["(", ")", "√", "%"],
 ]
 
 const FUNCS := ["sqrt", "abs", "round", "floor", "ceil", "ln", "log", "sin", "cos", "tan"]
@@ -93,7 +94,8 @@ func _key(label: String) -> Button:
 	var b := Button.new()
 	b.text = label
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 40)
+	b.custom_minimum_size = Vector2(44, 40)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_font_override("font", Ui.mono())
 	b.add_theme_font_size_override("font_size", 16)
 	var tint := Ui.TEXT

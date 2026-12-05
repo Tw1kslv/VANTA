@@ -2,6 +2,10 @@ extends Control
 
 const TASKBAR_H := 56.0
 const IDLE_LOCK_SECONDS := 180.0
+const Z_OVERLAY := 200
+const Z_TASK_VIEW := 260
+const Z_INDUCTION := 300
+const Z_TOASTS := 340
 
 var windows: WindowLayer
 var start_menu: Panel
@@ -211,7 +215,7 @@ func _build_taskbar() -> void:
 	tray_button = Button.new()
 	tray_button.flat = true
 	tray_button.focus_mode = Control.FOCUS_NONE
-	tray_button.custom_minimum_size = Vector2(0, 34)
+	tray_button.custom_minimum_size = Vector2(104, 34)
 	tray_button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	tray_button.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
 	tray_button.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.16), 6))
@@ -412,6 +416,7 @@ func _build_quick_settings() -> void:
 	quick_panel.offset_top = -(TASKBAR_H + 344.0)
 	quick_panel.offset_bottom = -(TASKBAR_H + 10.0)
 	quick_panel.visible = false
+	quick_panel.z_index = Z_OVERLAY
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 16)
@@ -604,6 +609,7 @@ func _build_notification_center() -> void:
 	notification_center.offset_top = -(TASKBAR_H + 452.0)
 	notification_center.offset_bottom = -(TASKBAR_H + 10.0)
 	notification_center.visible = false
+	notification_center.z_index = Z_OVERLAY
 
 func _toggle_notifications() -> void:
 	if notification_center == null:
@@ -636,6 +642,7 @@ func _build_induction() -> void:
 	induction.launch_app.connect(_on_induction_launch)
 	induction.dismissed.connect(_on_induction_dismissed)
 	induction.visible = false
+	induction.z_index = Z_INDUCTION
 
 func _show_induction_if_needed() -> void:
 	if induction == null:
@@ -663,6 +670,7 @@ func _build_task_view() -> void:
 	add_child(task_view)
 	task_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	task_view.visible = false
+	task_view.z_index = Z_TASK_VIEW
 
 func _toggle_task_view() -> void:
 	if task_view == null:
@@ -768,6 +776,7 @@ func _build_start_menu() -> void:
 	start_menu.offset_top = -(TASKBAR_H + 780.0)
 	start_menu.offset_bottom = -(TASKBAR_H + 10.0)
 	start_menu.visible = false
+	start_menu.z_index = Z_OVERLAY
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 20)
@@ -1196,6 +1205,7 @@ func _build_toasts() -> void:
 	toasts.alignment = BoxContainer.ALIGNMENT_END
 	toasts.add_theme_constant_override("separation", 8)
 	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toasts.z_index = Z_TOASTS
 
 func _toast(text: String) -> void:
 	if toasts == null:
@@ -1225,6 +1235,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().call_group("desktop_icons", "clear_selection")
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		get_tree().call_group("desktop_icons", "clear_selection")
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		get_tree().call_group("desktop_icons", "clear_selection")
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L and (event.ctrl_pressed or event.meta_pressed):
 		var active = windows.get_active() if windows != null else null
 		if active == null or String(active.app_id) != "terminal":

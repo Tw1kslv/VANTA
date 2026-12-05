@@ -10,9 +10,12 @@ const SNAP_CORNER := 190.0
 var desktops: Array = ["Desktop 1"]
 var current_desktop := 0
 
+const Z_BASE := 20
+const Z_MAX := 90
+
 var _windows: Array = []
 var _active = null
-var _z := 20
+var _z := Z_BASE
 var _cascade := 0
 var _next_pid := 2000
 
@@ -89,14 +92,49 @@ func move_window_to_desktop(win, index: int) -> void:
 	win.desktop = index
 	win.visible = not win.minimized and index == current_desktop
 	if index == current_desktop:
-		_z += 1
-		win.z_index = _z
+		_raise(win)
 		if _active != null and _active != win and is_instance_valid(_active):
 			_active.set_active(false)
 		_active = win
 		win.set_active(true)
 	_pick_active()
 	windows_changed.emit()
+
+func _raise(win) -> void:
+	if _z >= Z_MAX:
+		_z = Z_BASE
+		for w in _windows:
+			if is_instance_valid(w):
+				_z += 1
+				w.z_index = _z
+	_z += 1
+	win.z_index = _z
+
+func remove_desktop(index: int) -> bool:
+	if desktops.size() <= 1:
+		return false
+	if index < 0 or index >= desktops.size():
+		return false
+	var fallback := maxi(index - 1, 0)
+	desktops.remove_at(index)
+	for w in _windows:
+		if not is_instance_valid(w):
+			continue
+		if int(w.desktop) == index:
+			w.desktop = fallback
+		elif int(w.desktop) > index:
+			w.desktop = int(w.desktop) - 1
+	if current_desktop > index:
+		current_desktop -= 1
+	elif current_desktop == index:
+		current_desktop = clampi(fallback, 0, desktops.size() - 1)
+	current_desktop = clampi(current_desktop, 0, desktops.size() - 1)
+	for w in _windows:
+		if is_instance_valid(w):
+			w.visible = not w.minimized and int(w.desktop) == current_desktop
+	_pick_active()
+	windows_changed.emit()
+	return true
 
 func set_focus_suspended(on: bool) -> void:
 	_focus_suspended = on
@@ -284,8 +322,7 @@ func bring_to_front(win) -> void:
 			if is_instance_valid(w):
 				w.visible = not w.minimized and w.desktop == current_desktop
 	var was = _active
-	_z += 1
-	win.z_index = _z
+	_raise(win)
 	if _windows.has(win):
 		_windows.erase(win)
 		_windows.append(win)

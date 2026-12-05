@@ -145,6 +145,13 @@ func _desktop_column(index: int) -> Control:
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(name_label)
+	if _layer.desktops.size() > 1:
+		var drop := Ui.flat_button("", 10)
+		drop.tooltip_text = "Close " + String(_layer.desktops[index])
+		drop.custom_minimum_size = Vector2(22, 22)
+		drop.add_child(Ui.icon("close", 11, Ui.TEXT_DIM))
+		drop.pressed.connect(_close_desktop.bind(index))
+		head.add_child(drop)
 	if index == int(_layer.current_desktop):
 		head.add_child(Ui.pill("current", Ui.ACCENT))
 	var list := VBoxContainer.new()
@@ -262,3 +269,9 @@ func _show_desktop(index: int) -> void:
 		return
 	_layer.switch_desktop(index)
 	close_view()
+
+func _close_desktop(index: int) -> void:
+	if _layer == null:
+		return
+	if _layer.remove_desktop(index):
+		_refresh()
