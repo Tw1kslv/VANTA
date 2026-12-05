@@ -301,3 +301,18 @@ arcs); `FAILS=0`. The SOC map and the taskbar were **not inspected visually**
 (no display in this VM). The right-click context menu was also not exercised: on a
 trackpad the gesture may simply not reach the game, and the change that makes it
 more reliable is that interactive rows now hand the event to the row itself.
+
+The `soc-sentinel-new.png` capture (pushed by the user) confirmed exactly what
+broke on that screen:
+
+- The attack-map arcs swept far outside the map area, over the card header and down
+  across the country bars — now the control points are clamped inside the panel and
+  the map clips its own glow.
+- Every country bar (256, 142, 98, 64, 42) was drawn full width because the track
+  was a `PanelContainer`, which forces its child to fill the whole rect; the track
+  is now a plain `Panel`, so the bar's ratio anchors apply and the counts read
+  proportionally.
+- The Alert Distribution card had a stray "Live" header row floating above its real
+  title row (a second `_card()` header), which is removed.
+
+Harness: `FAILS=0`, including the new proportional-bar and bounded-arc checks.

@@ -254,9 +254,13 @@ func _attack_panel() -> Control:
 		var name_label := Ui.label(String(pair[0]), 10, DIM)
 		name_label.custom_minimum_size = Vector2(96, 0)
 		row.add_child(name_label)
-		var track := PanelContainer.new()
+		# A plain Control, not a container: a PanelContainer would stretch every
+		# bar to its full width and all the counts would look the same.
+		var track := Panel.new()
 		track.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.06), 3))
 		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		track.custom_minimum_size = Vector2(0, 6)
+		track.clip_contents = true
 		row.add_child(track)
 		var bar := ColorRect.new()
 		bar.color = Color(Ui.DANGER.r, Ui.DANGER.g, Ui.DANGER.b, 0.8)
@@ -350,7 +354,9 @@ func _alert_row(data: Array, header: bool) -> Control:
 	return row
 
 func _distribution_panel() -> Control:
-	var v := _card(null, "Alert Distribution")
+	# The card's own header is the only one: a second title row (and its stray
+	# "Live" pill) used to float above this panel's real header.
+	var v := _card(null, "")
 	var head := HBoxContainer.new()
 	v.add_child(head)
 	var t := Ui.label("Alert Distribution", 12, Ui.TEXT)
@@ -389,6 +395,7 @@ func _distribution_panel() -> Control:
 
 func _status_panel() -> Control:
 	var v := _card(null, "")
+
 	var head := HBoxContainer.new()
 	v.add_child(head)
 	var t := Ui.label("System Status", 12, Ui.TEXT)

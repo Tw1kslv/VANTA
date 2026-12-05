@@ -154,6 +154,16 @@ func _ready() -> void:
 				if p.x < -0.5 or p.y < -0.5 or p.x > am.size.x + 0.5 or p.y > am.size.y + 0.5:
 					inside = false
 		_check(inside, "attack map arcs stay inside the panel")
+	var soc_app = load("res://src/apps/soc_sentinel.gd").new()
+	add_child(soc_app)
+	await get_tree().process_frame
+	var ratios := {}
+	for node in soc_app.find_children("*", "ColorRect", true, false):
+		var bar := node as ColorRect
+		if bar.get_parent() is Panel and bar.anchor_right > 0.0 and bar.anchor_right < 1.0:
+			ratios[snappedf(bar.anchor_right, 0.01)] = true
+	_check(ratios.size() >= 4, "country bars are proportional")
+	soc_app.queue_free()
 	var tw = main.windows.open("terminal")
 	if tw != null:
 		tw.content.run("ls")
