@@ -85,7 +85,7 @@ icon set have been changed. Per-screen polish is what is left.
 | 44 | `ui-44-soc-incidents.png` | SOC Sentinel, Incidents tab | SOC Sentinel → Incidents |
 | 45 | `ui-45-soc-playbooks.png` | SOC Sentinel, Playbooks tab | SOC Sentinel → Playbooks |
 | 46 | `ui-46-settings-sound.png` | Settings → Sound (sliders + mute) | Settings → Sound |
-| 47 | `ui-47-confirm.png` | Sign-out confirmation | Start → power button |
+| 47 | `ui-47-confirm.png` | Power menu + sign-out confirmation | Start → power button → Sign out |
 | 48 | `ui-48-crowded.png` | Three windows, one snapped | Snap a window left, leave two floating |
 
 If a screen is hard to reach, skip it — items 1–10 are the ones that block the redesign.
@@ -221,5 +221,12 @@ Also fixed this round: `Mail` failed to load (`_open_compose` / `_compose_card` 
 referenced but never written), so the app was missing from the shell. The compose
 card, send and discard paths now exist and `send_mail` records the message.
 
-The harness gained checks for the mail script, the compose flow, and the square
-maximized frame; `FAILS=0` over the whole run.
+The Start menu power button now opens a Windows-style menu instead of jumping straight
+to the sign-out dialog: **Lock** (lock screen), **Sleep** (black overlay; any key or click
+wakes into the lock screen), **Sign out** (save + confirmation, same as before) and
+**Shut down** (save + confirmation, then quits the game). The menu is built like the
+taskbar jump list and opens above the power button.
+
+The harness gained checks for the mail script, the compose flow, the square
+maximized frame, the power menu entries and the sleep/wake path; `FAILS=0` over the
+whole run.

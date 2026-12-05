@@ -42,6 +42,8 @@ var quick_volume: HSlider
 var quick_volume_read: Label
 var quick_status: Label
 var jump_menu: PopupMenu
+var power_menu: PopupMenu
+var power_button: Button
 
 var _jump_actions: Array = []
 
@@ -52,6 +54,7 @@ var _more_recent := false
 var _start_open := false
 var _quick_open := false
 var _idle := 0.0
+var _sleep_layer: Control = null
 
 func _ready() -> void:
 	OSState.ensure_session()
@@ -78,6 +81,7 @@ func _ready() -> void:
 	_build_induction()
 	_build_quick_settings()
 	_build_jump_menu()
+	_build_power_menu()
 	_build_task_view()
 	windows.set_desktops(OSState.desktop_names, OSState.desktop_index)
 	if not OSState.window_session.is_empty():
@@ -849,6 +853,7 @@ func _build_start_menu() -> void:
 	picon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	power.add_child(picon)
 	power.pressed.connect(_on_power)
+	power_button = power
 	foot.add_child(power)
 
 func _app_tile(app: Dictionary, installed: bool) -> Button:
@@ -1168,8 +1173,43 @@ func _on_more() -> void:
 	_more_recent = not _more_recent
 	_fill_start_body()
 
+func _build_power_menu() -> void:
+	power_menu = PopupMenu.new()
+	power_menu.add_theme_font_override("font", Ui.font())
+	power_menu.add_theme_font_size_override("font_size", 12)
+	power_menu.add_theme_stylebox_override("panel", Ui.box(Color(0.075, 0.081, 0.099, 0.985), 10, Color(1, 1, 1, 0.1), 1, 30))
+	power_menu.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
+	power_menu.add_item("Lock", 0)
+	power_menu.add_item("Sleep", 1)
+	power_menu.add_item("Sign out", 2)
+	power_menu.add_separator()
+	power_menu.add_item("Shut down", 3)
+	power_menu.id_pressed.connect(_on_power_item)
+	add_child(power_menu)
+
+func _open_power_menu() -> void:
+	if power_menu == null or power_button == null:
+		return
+	var need := maxf(power_menu.get_contents_minimum_size().y, 26.0 * 5.0)
+	var at := Vector2i(int(maxf(power_button.global_position.x - 120.0, 8.0)), int(maxf(power_button.global_position.y - need - 10.0, 8.0)))
+	power_menu.popup(Rect2i(at, Vector2i(210, int(need))))
+
+func _on_power_item(id: int) -> void:
+	match id:
+		0:
+			lock()
+		1:
+			_sleep()
+		2:
+			_sign_out()
+		3:
+			_shut_down()
+
 func _on_power() -> void:
 	_set_start(false)
+	_open_power_menu()
+
+func _sign_out() -> void:
 	var dialog := ConfirmDialog.ask(self, "Sign out", "Your session is saved before you leave the workstation.", "Sign out", true)
 	if dialog != null:
 		dialog.answered.connect(_on_sign_out_answered)
@@ -1179,6 +1219,57 @@ func _on_sign_out_answered(ok: bool) -> void:
 		return
 	OSState.save_game()
 	get_tree().change_scene_to_file("res://src/shell/menu.tscn")
+
+func _shut_down() -> void:
+	var dialog := ConfirmDialog.ask(self, "Shut down", "Your session is saved, then VANTA closes.", "Shut down", true)
+	if dialog != null:
+		dialog.answered.connect(_on_shut_down_answered)
+
+func _on_shut_down_answered(ok: bool) -> void:
+	if not ok:
+		return
+	OSState.save_game()
+	get_tree().quit()
+
+func _sleep() -> void:
+	_set_start(false)
+	_set_quick(false)
+	if lock_layer != null:
+		return
+	if _sleep_layer != null:
+		return
+	OSState.save_game()
+	_sleep_layer = Control.new()
+	_sleep_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_sleep_layer.z_index = 600
+	add_child(_sleep_layer)
+	_sleep_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = Color(0.012, 0.014, 0.018, 1.0)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sleep_layer.add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sleep_layer.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var title := Ui.label("Sleeping", 26, Ui.TEXT_DIM)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(title)
+	var hint := Ui.label("Press any key or click to wake", 11, Ui.TEXT_FAINT)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(hint)
+
+func _wake() -> void:
+	if _sleep_layer == null:
+		return
+	_sleep_layer.queue_free()
+	_sleep_layer = null
+	lock()
 
 func _launch_and_close(app_id: String) -> void:
 	_set_start(false)
@@ -1243,6 +1334,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().call_group("desktop_icons", "clear_selection")
 
 func _input(event: InputEvent) -> void:
+	if _sleep_layer != null:
+		if (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed):
+			_wake()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		get_tree().call_group("desktop_icons", "clear_selection")
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
@@ -1360,10 +1456,11 @@ func _on_shift_ended() -> void:
 
 func _process(delta: float) -> void:
 	if lock_layer == null:
-		_idle += delta
-		OSState.tick_jobs(delta)
-		if _idle >= IDLE_LOCK_SECONDS:
-			lock()
+		if _sleep_layer == null:
+			_idle += delta
+			OSState.tick_jobs(delta)
+			if _idle >= IDLE_LOCK_SECONDS:
+				lock()
 	OSState.tick_shift(delta)
 
 func _notification(what: int) -> void:

@@ -90,5 +90,16 @@ func _ready() -> void:
 	_check(calc.evaluate("(2+3)*4") == [true, "20"], "calculator brackets")
 	_check(calc.evaluate("sqrt(9)") == [true, "3"], "calculator square root")
 	_check(calc.evaluate("2^10") == [true, "1024"], "calculator power")
+	_check(main.power_menu != null and main.power_menu.item_count == 5, "power menu offers lock, sleep, sign out and shut down")
+	_check(main.power_menu.get_item_text(0) == "Lock" and main.power_menu.get_item_text(4) == "Shut down", "power menu labels")
+	main._sleep()
+	await get_tree().process_frame
+	_check(main._sleep_layer != null, "sleep covers the desktop")
+	main._wake()
+	await get_tree().process_frame
+	_check(main._sleep_layer == null and main.lock_layer != null, "waking opens the lock screen")
+	if main.lock_layer != null:
+		main.lock_layer.queue_free()
+		main.lock_layer = null
 	print("FAILS=" + str(fails))
 	get_tree().quit()
