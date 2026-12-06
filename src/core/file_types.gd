@@ -31,15 +31,15 @@ const DEFAULTS := {
 	"csv": "viewer",
 	"json": "viewer",
 	"xml": "viewer",
-	"html": "viewer",
-	"htm": "viewer",
+	"html": "browser",
+	"htm": "browser",
 	"png": "photos",
 	"jpg": "photos",
 	"jpeg": "photos",
 	"zip": "archive",
 	"pcap": "packets",
 	"pcapng": "packets",
-	"pdf": "viewer",
+	"pdf": "pdf",
 	"sh": "terminal",
 	"ps1": "terminal",
 }
@@ -52,22 +52,22 @@ const HANDLERS := {
 	"csv": ["viewer"],
 	"json": ["viewer"],
 	"xml": ["viewer"],
-	"html": ["viewer"],
-	"htm": ["viewer"],
+	"html": ["browser", "viewer"],
+	"htm": ["browser", "viewer"],
 	"png": ["photos", "viewer"],
 	"jpg": ["photos", "viewer"],
 	"jpeg": ["photos", "viewer"],
 	"zip": ["archive"],
 	"pcap": ["packets", "viewer"],
 	"pcapng": ["packets", "viewer"],
-	"pdf": ["viewer"],
+	"pdf": ["pdf", "viewer"],
 	"sh": ["viewer", "terminal"],
 	"ps1": ["viewer", "terminal"],
 }
 
 # Applications WindowLayer's dispatcher actually knows how to open a path
 # with; a handler outside this list would be a dead entry in Open with.
-const OPENERS := ["viewer", "photos", "archive", "packets", "logs", "notes", "calc", "terminal"]
+const OPENERS := ["viewer", "photos", "archive", "packets", "logs", "notes", "calc", "terminal", "pdf", "browser"]
 
 static func opener_supported(app_id: String) -> bool:
 	return OPENERS.has(app_id)

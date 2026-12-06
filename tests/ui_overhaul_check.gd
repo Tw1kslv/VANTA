@@ -485,6 +485,54 @@ func _ready() -> void:
 	OSState.copy_text("/Documents/Clients/ACME/scope_of_work.txt")
 	_check(OSState.paste_text() == "/Documents/Clients/ACME/scope_of_work.txt", "clipboard text survives between apps")
 
+	# --- PDF reader and local pages -----------------------------------------
+	_check(FileTypes.default_app("pdf") == "pdf", "a PDF opens in the PDF Reader")
+	_check(FileTypes.default_app("html") == "browser", "an HTML file opens in the browser")
+	main.windows.open_file("/Documents/Clients/ACME/scope_of_work.pdf")
+	await get_tree().process_frame
+	var pdf_window = null
+	for w in main.windows.get_windows():
+		if is_instance_valid(w) and String(w.app_id) == "pdf":
+			pdf_window = w
+	_check(pdf_window != null, "opening a PDF creates a reader window")
+	if pdf_window != null:
+		var reader = pdf_window.content
+		await get_tree().process_frame
+		_check(reader._pages.size() >= 2, "the reader splits the document into pages")
+		_check(reader._page_label != null and String(reader._page_label.text).begins_with("Page 1 of"), "the reader shows its page count")
+		var paper_text := ""
+		for node in reader.find_children("*", "Label", true, false):
+			paper_text += String((node as Label).text) + "\n"
+		_check(paper_text.contains("Scope of Work"), "the first page renders the document heading")
+		reader._turn(1)
+		await get_tree().process_frame
+		_check(reader._page == 1, "the reader turns to the next page")
+		main.windows.close(pdf_window)
+		await get_tree().process_frame
+	main.windows.open_file("/Documents/Clients/ACME/engagement_brief.html")
+	await get_tree().process_frame
+	var html_window = null
+	for w in main.windows.get_windows():
+		if is_instance_valid(w) and String(w.app_id) == "browser":
+			html_window = w
+	_check(html_window != null, "opening a local page creates a browser window")
+	if html_window != null:
+		var local_page = html_window.content
+		await get_tree().process_frame
+		_check(String(local_page._page_key).begins_with("file://"), "the browser opens the file over file://")
+		_check(String(local_page._address.text).begins_with("file://"), "the address bar shows the local path")
+		var heading_found := false
+		var markup_leaked := false
+		for node in local_page.find_children("*", "Label", true, false):
+			var shown := String((node as Label).text)
+			if shown.begins_with("ACME engagement brief"):
+				heading_found = true
+			if shown.contains("<h1>") or shown.contains("<p>"):
+				markup_leaked = true
+		_check(heading_found and not markup_leaked, "the local page renders its content instead of its markup")
+		main.windows.close(html_window)
+		await get_tree().process_frame
+
 	# --- Downloads land in the file system ----------------------------------
 	# A previous run may have left the export behind, so start from a known state.
 	if not OSState.resolve("/Downloads/scan_export.txt").is_empty():

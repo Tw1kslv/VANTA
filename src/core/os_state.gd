@@ -740,10 +740,10 @@ func _build_apps() -> void:
 		{"id": "photos", "name": "Photos", "icon": "image", "tint": Color("#ff9ad5"), "size": Vector2i(1020, 680)},
 		{"id": "archive", "name": "Archive Manager", "icon": "archive", "tint": Color("#c8b48a"), "size": Vector2i(1000, 640)},
 		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#b2b9c8"), "size": Vector2i(920, 660)},
+		{"id": "pdf", "name": "PDF Reader", "icon": "file", "tint": Color("#ff9f6e"), "size": Vector2i(940, 720)},
 	]
 	placeholder_apps = [
 		{"id": "calendar", "name": "Calendar", "icon": "calendar", "tint": Color("#8ab4ff")},
-		{"id": "reader", "name": "PDF Reader", "icon": "file", "tint": Color("#ff9f6e")},
 		{"id": "screenshot", "name": "Screenshot Utility", "icon": "image", "tint": Color("#7fd4a8")},
 	]
 
@@ -1118,6 +1118,74 @@ acme-web-01      IN A 10.20.8.10
 acme-mail-01     IN A 10.20.8.20
 ftp              IN CNAME acme-ftp-01.vanta.local.
 staging          IN CNAME acme-cert-01.vanta.local.
+""")
+	_add_file(acme, "scope_of_work.pdf", """Scope of Work - ACME Corporation
+
+# 1. Parties
+This agreement is between VANTA Security ("the assessor") and ACME Corporation ("the client"), represented by Marta Ellison, Chief Technology Officer.
+
+# 2. Objective
+A controlled penetration test of the external estate and the build platform, carried out to validate the findings raised in the June 2025 engagement.
+
+- Confirm which services are exposed to the internet
+- Validate the suspected default credentials on the Tomcat manager
+- Record reproducible evidence for every finding
+
+# 3. Testing window
+Active testing runs from 08 December 2026 09:00 to 11 December 2026 18:00 (local time). Work outside this window requires written approval from the client lead.
+
+# 4. Rules of engagement
+Denial of service, social engineering and any form of persistence are excluded. Data must not be modified or removed. The assessor stops and contacts the client if a production outage is suspected.
+
+- Scan rates stay conservative during business hours
+- Only the addresses in Appendix A are in scope
+- Credentials found in the environment are recorded, never reused
+
+# 5. Deliverables
+A written report with an executive summary, prioritised findings, evidence references and remediation guidance, delivered within five working days of the closing meeting.
+
+# 6. Signatures
+Signed for VANTA Security: Priya Nair, Engagement Lead.
+Signed for ACME Corporation: Marta Ellison, Chief Technology Officer.
+""")
+	_add_file(acme, "authorisation_letter.pdf", """Letter of Authorisation - ACME Corporation
+
+# Permission to test
+ACME Corporation authorises VANTA Security to perform security testing against the systems listed in Appendix A of the signed scope of work.
+
+The named tester for this engagement is Alex Johnson. Access to the build server (acme-ci-01, 10.20.4.35) and the documentation wiki (acme-wiki-01, 10.20.4.36) is included for the duration of the window.
+
+# Terms
+All activity is logged by the client's monitoring platform. The tester must carry this letter while on site and must notify the security team before any test that could affect availability.
+
+- No testing against the VPN pool (10.20.12.0/24)
+- No third party or hosted services
+- Findings are confidential to ACME until the report is accepted
+
+Contact: Marta Ellison, cto@acme.example, +44 20 7946 0108.
+""")
+	_add_file(acme, "engagement_brief.html", """<!doctype html>
+<html><head><title>ACME engagement brief</title>
+<style>body{font-family:Segoe UI} h1{color:#222}</style></head>
+<body>
+<h1>ACME engagement brief</h1>
+<p>This page is the internal summary the delivery team keeps next to the signed scope. It is stored locally, so it opens from the file system rather than from a server.</p>
+<h2>What is in scope</h2>
+<ul>
+<li>The external web tier at acme-web-01 (10.20.8.10)</li>
+<li>The build server acme-ci-01 (10.20.4.35)</li>
+<li>The documentation wiki acme-wiki-01 (10.20.4.36)</li>
+</ul>
+<h2>What is out of scope</h2>
+<ul>
+<li>The VPN pool 10.20.12.0/24</li>
+<li>Any hosted or third party service</li>
+<li>Anything that could interrupt production</li>
+</ul>
+<h2>Contacts</h2>
+<p>Priya Nair is the VANTA engagement lead. Marta Ellison is the client sponsor and the only person who can widen the scope during the window.</p>
+<p>Evidence goes into the client folder under evidence/, hashed before it is attached to the report.</p>
+</body></html>
 """)
 	var evidence_dir := _add_folder(acme, "evidence")
 	_add_file(evidence_dir, "README.txt", """Evidence handling for the ACME assessment
@@ -2716,6 +2784,7 @@ const APP_LOAD := {
 	"taskmgr": {"cpu": 2.4, "ram": 118.0},
 	"terminal": {"cpu": 0.4, "ram": 92.0},
 	"vulnscan": {"cpu": 4.6, "ram": 260.0},
+	"pdf": {"cpu": 1.3, "ram": 195.0},
 }
 const APP_LOAD_DEFAULT := {"cpu": 1.1, "ram": 180.0}
 

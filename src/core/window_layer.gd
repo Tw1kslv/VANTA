@@ -214,6 +214,10 @@ func open_file_with(path: String, app_id: String) -> void:
 			open("notes", {"file": path})
 		"calc":
 			open("calc", {"file": path})
+		"pdf":
+			open("pdf", {"path": path})
+		"browser":
+			open("browser", {"path": path})
 		"terminal":
 			# Scripts open in the shell that would run them, printed with their
 			# path so the file is visible without executing it.
@@ -286,9 +290,14 @@ func _make_content(app_id: String, args: Dictionary):
 			return load("res://src/apps/report.gd").new()
 		"career":
 			return load("res://src/apps/career.gd").new()
+		"pdf":
+			var reader = load("res://src/apps/pdf_reader.gd").new()
+			reader.file_path = String(args.get("path", ""))
+			return reader
 		"browser":
 			var b = load("res://src/apps/browser.gd").new()
 			b.initial_page = String(args.get("page", ""))
+			b.initial_file = String(args.get("path", ""))
 			return b
 		"viewer":
 			var v = load("res://src/apps/text_viewer.gd").new()

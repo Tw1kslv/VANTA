@@ -7,6 +7,11 @@ const LINE := Color("#2b3140")
 const DIM := Color("#a6adbb")
 
 var initial_page := ""
+# A local page is addressed as file:///path, the way a desktop browser opens a
+# saved .html file without going near a server.
+var initial_file := ""
+
+const FILE_PREFIX := "file://"
 
 var _page_key := "acme/home"
 var _history: Array = []
@@ -25,7 +30,9 @@ var _downloads: Array = []
 
 func _ready() -> void:
 	OSState._build_web()
-	if initial_page != "" and not OSState.web_page(initial_page).is_empty():
+	if initial_file != "" and not OSState.resolve(initial_file).is_empty():
+		_page_key = FILE_PREFIX + initial_file
+	elif initial_page != "" and not OSState.web_page(initial_page).is_empty():
 		_page_key = initial_page
 	_build()
 	_render()
@@ -230,13 +237,18 @@ func _refresh_history(box: VBoxContainer) -> void:
 	for key in _visited:
 		if shown >= 4:
 			break
-		var page := OSState.web_page(String(key))
-		if page.is_empty():
-			continue
+		var label_text := ""
+		if String(key).begins_with(FILE_PREFIX):
+			label_text = String(key).trim_prefix(FILE_PREFIX).get_file()
+		else:
+			var page := OSState.web_page(String(key))
+			if page.is_empty():
+				continue
+			label_text = String(page["title"])
 		var b := CyberUi.row_button(22)
 		var row := CyberUi.row_content(b)
 		row.add_child(UiIcon.new("clock", 9, Ui.TEXT_FAINT))
-		var l := Ui.label(String(page["title"]), 9, Ui.TEXT_FAINT)
+		var l := Ui.label(label_text, 9, Ui.TEXT_FAINT)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -274,6 +286,9 @@ func _render() -> void:
 	for c in _page_box.get_children():
 		_page_box.remove_child(c)
 		c.queue_free()
+	if _page_key.begins_with(FILE_PREFIX):
+		_render_local(_page_key.trim_prefix(FILE_PREFIX))
+		return
 	var page := OSState.web_page(_page_key)
 	if page.is_empty():
 		_page_box.add_child(Ui.label("Page not found", 16, Ui.TEXT))
@@ -282,13 +297,8 @@ func _render() -> void:
 	var site := OSState.web_site(String(page["site"]))
 	var url := "http://" + String(site.get("url", "")) + String(page["path"])
 	_address.text = url
-	if _visited.is_empty() or String(_visited[0]) != _page_key:
-		_visited.push_front(_page_key)
-		if _visited.size() > 12:
-			_visited.pop_back()
-		OSState.note_activity(0.4, 1.0, 6.0, "browser")
-	_back_button.disabled = _history.is_empty()
-	_forward_button.disabled = _future.is_empty()
+	_remember_visit()
+	_sync_nav()
 	_status.text = String(site.get("tag", "")) + " · " + url + " · " + str(OSState.study_count()) + "/" + str(OSState.STUDY_CREDIT_TOTAL) + " articles studied"
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
@@ -321,6 +331,117 @@ func _render() -> void:
 			var b := CyberUi.action_button(String(link["label"]), Ui.ACCENT)
 			b.pressed.connect(_navigate.bind(String(link["to"])))
 			row.add_child(b)
+
+# A saved page renders from its own markup, so a local file is shown as a page
+# rather than as source text.
+func _render_local(path: String) -> void:
+	var url := FILE_PREFIX + path
+	_address.text = url
+	_remember_visit()
+	_sync_nav()
+	var doc := _parse_local_html(OSState.read_file(path))
+	var blocks: Array = doc["blocks"]
+	var title := String(doc["title"])
+	if title.strip_edges() == "":
+		title = path.get_file()
+	_status.text = "Local file · " + url
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_page_box.add_child(head)
+	var title_label := Ui.label(title, 20, Ui.TEXT)
+	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(title_label)
+	head.add_child(Ui.pill("Local file", Color("#ffc65c")))
+	_page_box.add_child(CyberUi.mono_label(url, 9, DIM))
+	var divider := ColorRect.new()
+	divider.color = LINE
+	divider.custom_minimum_size = Vector2(0, 1)
+	_page_box.add_child(divider)
+	if blocks.is_empty():
+		_page_box.add_child(Ui.label("This page has no readable content.", 11, DIM))
+		return
+	for block in blocks:
+		_page_box.add_child(_block(block))
+
+func _remember_visit() -> void:
+	if _visited.is_empty() or String(_visited[0]) != _page_key:
+		_visited.push_front(_page_key)
+		if _visited.size() > 12:
+			_visited.pop_back()
+		OSState.note_activity(0.4, 1.0, 6.0, "browser")
+
+func _sync_nav() -> void:
+	_back_button.disabled = _history.is_empty()
+	_forward_button.disabled = _future.is_empty()
+
+# The tags a saved page actually uses are turned into the same blocks the web
+# renderer already draws: headings, paragraphs and list items.
+func _parse_local_html(html: String) -> Dictionary:
+	var body := html
+	body = _drop_element(body, "script")
+	body = _drop_element(body, "style")
+	var title := ""
+	var open_at := body.find("<title>")
+	if open_at >= 0:
+		var close_at := body.find("</title>", open_at)
+		if close_at > open_at:
+			title = _plain_text(body.substr(open_at + 7, close_at - open_at - 7))
+	body = _drop_element(body, "title")
+	body = _drop_element(body, "head")
+	var blocks: Array = []
+	var kind := "p"
+	var buffer := ""
+	var i := 0
+	while i < body.length():
+		var lt := body.find("<", i)
+		if lt < 0:
+			buffer += body.substr(i)
+			break
+		buffer += body.substr(i, lt - i)
+		var gt := body.find(">", lt)
+		if gt < 0:
+			break
+		var tag := body.substr(lt + 1, gt - lt - 1).strip_edges()
+		i = gt + 1
+		if tag == "" or tag.begins_with("!") or tag.begins_with("?"):
+			continue
+		var closing := tag.begins_with("/")
+		var name := tag.trim_prefix("/").split(" ")[0].trim_suffix("/").to_lower()
+		match name:
+			"h1", "h2", "h3", "h4", "h5":
+				_push_block(blocks, buffer, kind)
+				buffer = ""
+				kind = "p" if closing else "h"
+			"li":
+				_push_block(blocks, buffer, kind if not closing else "li")
+				buffer = ""
+				kind = "p" if closing else "li"
+			"p", "div", "br", "tr", "td", "section", "article", "header", "footer", "ul", "ol", "body":
+				_push_block(blocks, buffer, kind)
+				buffer = ""
+				kind = "p"
+	_push_block(blocks, buffer, kind)
+	return {"title": title, "blocks": blocks}
+
+func _push_block(blocks: Array, raw: String, kind: String) -> void:
+	var text := _plain_text(raw)
+	if text == "":
+		return
+	blocks.append({"t": kind, "text": text})
+
+func _plain_text(raw: String) -> String:
+	var out := raw.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
+	out = out.replace("\n", " ").replace("\t", " ").replace("\r", " ")
+	while out.contains("  "):
+		out = out.replace("  ", " ")
+	return out.strip_edges()
+
+func _drop_element(body: String, tag: String) -> String:
+	var re := RegEx.new()
+	if re.compile("(?is)<" + tag + "[^>]*>.*?</" + tag + ">") != OK:
+		return body
+	return re.sub(body, "", true)
 
 func _block(block: Dictionary) -> Control:
 	match String(block["t"]):
@@ -390,10 +511,15 @@ func _study(id: String) -> void:
 	OSState.study_topic(id)
 	_render()
 
+func _page_exists(key: String) -> bool:
+	if key.begins_with(FILE_PREFIX):
+		return not OSState.resolve(key.trim_prefix(FILE_PREFIX)).is_empty()
+	return not OSState.web_page(key).is_empty()
+
 func _navigate(key: String) -> void:
 	if key == "" or key == _page_key:
 		return
-	if not OSState.web_page(_page_key).is_empty():
+	if _page_exists(_page_key):
 		_history.append(_page_key)
 	_future.clear()
 	_page_key = key
@@ -417,7 +543,21 @@ func _go_home() -> void:
 	_navigate("acme/home")
 
 func _on_address(text: String) -> void:
-	var key := OSState.web_resolve(text)
+	var raw := text.strip_edges()
+	var local := ""
+	if raw.begins_with(FILE_PREFIX):
+		local = raw.trim_prefix(FILE_PREFIX)
+	elif raw.begins_with("/"):
+		local = raw
+	elif raw.get_extension().to_lower() == "html" or raw.get_extension().to_lower() == "htm":
+		local = "/" + raw
+	if local != "":
+		if OSState.resolve(local).is_empty():
+			OSState.notify("That file is no longer on disk.")
+			return
+		_navigate(FILE_PREFIX + local)
+		return
+	var key := OSState.web_resolve(raw)
 	if key == "":
 		OSState.notify("That address does not resolve.")
 		return

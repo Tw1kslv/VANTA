@@ -492,3 +492,27 @@ Fixes for the issues raised against the realism pass, plus the first step of the
 Harness gained drag-snap/persist, association-table, Open with vs Always,
 per-process and desktop-mirror checks; `FAILS=0`. Still **no visual inspection**
 (no GPU/display in this VM).
+
+## 11. PDF Reader and local pages
+
+- **PDF Reader** (`src/apps/pdf_reader.gd`, app id `pdf`) replaces the text
+  viewer for `.pdf`. Pages are split on the form feed a print stream uses, and
+  each one is drawn as a paper card (title, headings, paragraphs, bullets, page
+  footer) with previous/next controls and a page counter. `reader` left the
+  placeholder list, so PDF Reader now appears among installed apps.
+- **Seed documents.** `scope_of_work.pdf` (three pages) and
+  `authorisation_letter.pdf` (two pages) sit in the ACME client folder beside
+  the existing `.txt` scope, so the reader has real material to open.
+- **Local pages in the browser.** `WindowLayer.open_file_with` gained a
+  `browser` branch that passes the path as `initial_file`; the browser addresses
+  it as `file:///…`, renders it with a small HTML tokenizer (headings,
+  paragraphs, list items, entity decoding, `<script>`/`<style>`/`<head>`
+  stripped) and keeps it in history, back/forward and the address bar. Typing a
+  `file://` path, a `/path`, or any `.html` name in the address bar opens it too.
+- **Associations.** `.pdf` → PDF Reader (`pdf`, viewer as the second handler);
+  `.html`/`.htm` → Browser (`browser`, viewer as the second handler). Both are in
+  `FileTypes.OPENERS`, so the reachability test covers them.
+
+Harness opens both seeded documents through the real dispatcher and checks the
+reader's page count and paging, plus that the local page renders over `file://`
+with no markup leaking into the labels. `FAILS=0`. No visual inspection.
