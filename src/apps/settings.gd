@@ -297,9 +297,15 @@ func _page_system() -> void:
 		["Restore or minimize", "Alt + Down"],
 		["Snap to a corner", "Drag the window into a corner"],
 		["Pull a snapped window out", "Drag its title bar away from the edge"],
+		["Cycle windows", "Alt + Tab, or Alt + Shift + Tab backwards"],
+		["Launch a pinned app", "Alt + 1 to Alt + 9, in the order they sit in Start"],
 		["Task View", "Win + Tab, or the grid button in the taskbar"],
 		["Move a window to another desktop", "Drag its card in Task View"],
 		["Switch desktop", "Ctrl + Alt + Left / Right"],
+		["File Explorer", "Ctrl + Alt + E"],
+		["Run a program", "Ctrl + Alt + R"],
+		["Settings", "Ctrl + Alt + I"],
+		["Lock the workstation", "Ctrl + Alt + L, or Ctrl + L"],
 		["Move a file between apps", "Drag it from File Explorer onto Terminal, Notes or Archive Manager"],
 	])
 
@@ -364,6 +370,9 @@ func _page_mode_sandbox() -> void:
 	var create := CyberUi.action_button("Create snapshot", Color("#5cd79a"))
 	create.pressed.connect(_ask_snapshot_name)
 	panel.add_child(create)
+	var import_button := Ui.flat_button("Import snapshot from a file", 11)
+	import_button.pressed.connect(_ask_import_snapshot)
+	panel.add_child(import_button)
 	var snapshots := OSState.sandbox_snapshots()
 	if snapshots.is_empty():
 		panel.add_child(Ui.dim("No snapshots yet.", 10))
@@ -373,6 +382,33 @@ func _page_mode_sandbox() -> void:
 	var reset := Ui.flat_button("Reset environment", 11)
 	reset.pressed.connect(_ask_reset_sandbox)
 	panel.add_child(reset)
+
+func _ask_import_snapshot() -> void:
+	var dialog := FileDialog.new()
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialog.access = FileDialog.ACCESS_USERDATA
+	dialog.use_native_dialog = false
+	dialog.title = "Import a snapshot file"
+	dialog.add_filter("*.save", "VANTA snapshot")
+	dialog.current_dir = OSState.SNAPSHOT_EXPORT_DIR
+	dialog.file_selected.connect(_import_snapshot)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(760, 540))
+
+func _import_snapshot(path: String) -> void:
+	if OSState.import_sandbox_snapshot(path) == "":
+		OSState.notify("That file is not a snapshot this build can read.")
+		return
+	OSState.notify("Snapshot imported into this sandbox.")
+	_show("mode")
+
+func _export_snapshot(id: String) -> void:
+	var path := OSState.export_sandbox_snapshot(id)
+	if path == "":
+		OSState.notify("The snapshot could not be exported.")
+		return
+	OSState.notify("Snapshot written to " + path)
 
 func _snapshot_row(raw: Dictionary) -> Control:
 	var row := HBoxContainer.new()
@@ -387,6 +423,11 @@ func _snapshot_row(raw: Dictionary) -> Control:
 	restore.text = "Restore"
 	restore.pressed.connect(_ask_restore_snapshot.bind(String(raw.get("id", ""))))
 	row.add_child(restore)
+	var export_button := CyberUi.row_button(28)
+	export_button.text = "Export"
+	export_button.tooltip_text = "Write this snapshot to user://exports so it can be shared"
+	export_button.pressed.connect(_export_snapshot.bind(String(raw.get("id", ""))))
+	row.add_child(export_button)
 	var remove := CyberUi.row_button(28)
 	remove.text = "Delete"
 	remove.pressed.connect(_delete_snapshot.bind(String(raw.get("id", ""))))

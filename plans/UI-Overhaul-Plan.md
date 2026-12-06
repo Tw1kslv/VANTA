@@ -860,3 +860,120 @@ visual inspection: this host has no display.
   capped at four, later steps keeping their instructions collapsed, the current
   step showing them, the lock screen never printing the real password, and the
   Learning Mode hint appearing.
+
+---
+
+## 16. Tooling, content pipeline and training depth (2026-12-06)
+
+Ten follow-ups, in the order they were built. The first two exist so the rest
+could be judged rather than guessed: before this round nothing in `src/` had
+ever been drawn on any host.
+
+### 1. Software-rendered screenshot harness
+
+- `tools/setup_capture_env.sh` assembles a private render stack in
+  `~/.vanta-capture` with `apt-get download` (no install, no root): Xvfb, its X
+  libraries, Mesa's llvmpipe Vulkan driver (lavapipe) and LLVM. It writes an env
+  file the runner sources.
+- `tools/screenshots.sh` starts Xvfb, then runs Godot with
+  `--rendering-driver vulkan` on lavapipe. Non-root hosts get a private mount
+  namespace (`unshare -rm`) so `/usr/share/X11/xkb` and `/usr/bin/xkbcomp` exist
+  for the X server without touching the system.
+- `tools/capture_shots.gd` drives the real shell: desktop, Start (pinned, search,
+  all apps), quick settings, notifications, Task View, every application, the
+  Settings play-mode page, a Learning Mode lesson with its collapsed steps, the
+  after-action report (closed and open), the lock screen and an icon sheet at
+  16/20/32/44 px. Images land in `screenshots/live/`.
+- The capture sheet found three real defects, all fixed: `Label` with both
+  autowrap and an overrun mode collapses to 1 px so desktop shortcut captions
+  never drew; the Start search field's stylebox override dropped its content
+  margins and clipped the placeholder and caret; and the Learning Guide opened a
+  second window because entering Learning Mode auto-opens the guide and the
+  window layer does not dedupe by app.
+
+### 2. CI
+
+`.github/workflows/headless.yml` fetches the exact Godot build, imports, runs
+`tools/validate_content.tscn`, then `tests/ui_overhaul_check.tscn`, and fails on
+any `FAIL`, a non-zero `FAILS=`, or a script/parse error (GDScript warnings are
+errors in this project). A manual job runs the screenshot harness and uploads
+the sheet.
+
+### 3. Lesson baseline and restart
+
+Starting a lesson writes `user://lesson_baselines/<id>.save` under the same
+rules as the running session. `OSState.learning_restart()` restores it, clears
+that lesson's steps and hints, keeps every other lesson, its reports and career
+progress, and notifies. The guide has a `Restart lesson` action behind a confirm
+prompt. This is a training convenience, not a privilege: the baseline is the
+player's own machine at lesson start.
+
+### 4. Content pipeline
+
+Lesson text, hints, glossary, command help and app explanations now live in
+`content/*.json`; `LearningCatalog` loads them and exposes `lessons()`,
+`glossary()`, `commands()` and `apps()`. A missing or malformed file is an
+error, not a silent fallback to a stale copy.
+`tools/validate_content.tscn` checks required fields, 1-4 objectives, at least
+three steps, two or more hints per step, known app references, glossary lesson
+references and that every step's `check` id is in `OSState.LEARNING_CHECK_IDS`
+(20 ids). Unused check ids are warnings. Current content: 6 lessons, 21 steps,
+0 warnings.
+
+### 5. Stuck-learner help
+
+`OSState.learning_step_mark()` records when the current step changed on the
+simulated clock. After six simulated minutes on one step the guide adds a nudge
+with the app the lesson lives in and an `Open <app>` action. Hints stay on
+demand; this only answers "where does this happen".
+
+### 6. Taskbar rebuild cost
+
+`_refresh_taskbar()` used to free and recreate every button on each window
+event, which dropped keyboard focus and hover mid-click. Entries are now keyed
+(`pin:<app>` / `win:<pid>`), reused, reordered with `move_child`, restyled in
+place by `_style_running_button()` and freed only when stale. The harness holds
+a button reference across a refresh and asserts it survives.
+
+### 7. Playable builds
+
+`export_presets.cfg` defines Linux and Windows presets with `content/*.json`
+included and tests/tools/plans/screenshots excluded. `tools/build.sh` checks for
+matching export templates and explains where to put them instead of failing
+obscurely.
+
+### 8. Icon set at small sizes
+
+`UiIcon` now snaps fills to the device pixel grid, quantises stroke widths to
+whole pixels (`roundf(s * 0.1)`, minimum 1) and drops details that turn to mud
+below a threshold (calendar day dots under 24 px, two of the bug's three leg
+pairs under 22 px). The capture harness renders an icon sheet so the result can
+be compared at 16/20/32/44 px.
+
+### 9. Keyboard
+
+Alt+Tab already cycled windows and Alt+Left/Right snapped. Added Alt+1..9 to
+open the pinned apps in Start order, and documented the full set in Settings:
+cycle windows, launch pinned app, Task View, desktop switching, Explorer, Run,
+Settings and Lock.
+
+### 10. Snapshot files
+
+`OSState.export_sandbox_snapshot()` writes a snapshot to `user://exports` with a
+slugged label; `import_sandbox_snapshot()` validates the format/version, gives
+it a new id and an `(imported)` label, and logs it. Settings gains Export per
+snapshot and Import via a file dialog. Exported snapshots are plain `.save`
+files, so a deliberately broken machine can be handed to another player.
+
+### Verification
+
+- `tests/ui_overhaul_check.tscn`: **355 passes, `FAILS=0`**, exit 0, no script
+  errors.
+- `tools/validate_content.tscn`: `CONTENT_FAILS=0`, 6 lessons, 21 steps,
+  20 known checks, 0 warnings.
+- Capture: 37 images in `screenshots/live/` at 1920×1080, including all 23 apps,
+  the learning lesson and both after-action states, and the icon sheet. The
+  three defects above were found from those images and re-captured after fixing.
+- Not verified: the exported binaries (no export templates on this host), the
+  GitHub workflow itself (not run here), and fine visual judgement of spacing in
+  the icon sheet and lesson page beyond the screenshots.

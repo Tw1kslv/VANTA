@@ -5066,7 +5066,7 @@ func _learning_defaults() -> Dictionary:
 
 func learning_lessons() -> Array:
 	var out: Array = []
-	for raw in LearningCatalog.LESSONS:
+	for raw in LearningCatalog.lessons():
 		var lesson: Dictionary = raw
 		var id := String(lesson["id"])
 		var progress := learning_progress(id)
@@ -5119,7 +5119,7 @@ func learning_active() -> String:
 	var current := String(learning.get("lesson", ""))
 	if current != "" and not LearningCatalog.lesson(current).is_empty():
 		return current
-	for raw in LearningCatalog.LESSONS:
+	for raw in LearningCatalog.lessons():
 		var id := String((raw as Dictionary)["id"])
 		if not bool(learning_progress(id)["complete"]):
 			return id
@@ -5129,6 +5129,7 @@ func learning_start_lesson(lesson_id: String) -> bool:
 	if LearningCatalog.lesson(lesson_id).is_empty():
 		return false
 	learning["lesson"] = lesson_id
+	learning_capture_baseline(lesson_id)
 	learning_changed.emit()
 	return true
 
@@ -5183,6 +5184,32 @@ func note_process_inspected(pid: int) -> void:
 func note_failed_account(account_name: String) -> void:
 	if not failed_accounts.has(account_name):
 		failed_accounts.append(account_name)
+
+# The contract between content/lessons.json and this engine. tools/validate_content
+# refuses a lesson whose step names a check that is not on this list, because a
+# typo would otherwise produce a lesson nobody can finish.
+const LEARNING_CHECK_IDS := [
+	"open_task_manager",
+	"inspect_sync_process",
+	"end_sync_process",
+	"open_computer_management",
+	"reset_helpdesk_password",
+	"guest_disabled",
+	"endpoint_stopped",
+	"endpoint_running",
+	"spooler_disabled",
+	"signin_standard",
+	"denied_clients_write",
+	"signin_analyst",
+	"grant_helpdesk_acme",
+	"failed_signin",
+	"account_locked",
+	"incident_correlated",
+	"account_unlocked",
+	"open_remote_desktop",
+	"remote_signed_in",
+	"remote_signed_out",
+]
 
 func learning_check(check_id: String) -> bool:
 	match check_id:
@@ -5242,8 +5269,11 @@ func learning_check(check_id: String) -> bool:
 func learning_sync() -> void:
 	if not is_learning():
 		return
+	var active := String(learning.get("lesson", ""))
+	if active != "":
+		learning_step_mark(active, learning_current_step(active))
 	var changed := false
-	for raw in LearningCatalog.LESSONS:
+	for raw in LearningCatalog.lessons():
 		var lesson: Dictionary = raw
 		var id := String(lesson["id"])
 		if bool(learning_progress(id)["complete"]):
@@ -5308,14 +5338,108 @@ func learning_overall() -> Dictionary:
 	var done := 0
 	var steps := 0
 	var total_steps := 0
-	for raw in LearningCatalog.LESSONS:
+	for raw in LearningCatalog.lessons():
 		var id := String((raw as Dictionary)["id"])
 		var progress := learning_progress(id)
 		total_steps += int(progress["total"])
 		steps += (progress["done"] as Array).size()
 		if bool(progress["complete"]):
 			done += 1
-	return {"lessons_done": done, "lessons": LearningCatalog.LESSONS.size(), "steps": steps, "total_steps": total_steps}
+	return {"lessons_done": done, "lessons": LearningCatalog.lessons().size(), "steps": steps, "total_steps": total_steps}
+
+# --- Lesson baselines ----------------------------------------------------
+# A lesson captures the machine the moment it begins. Trying the lesson again
+# rewinds only that machine state and that lesson's steps: it grants nothing the
+# player did not already have, and earlier lessons and their reports survive.
+const LESSON_BASE_DIR := "user://lesson_baselines"
+var learning_step_marks: Dictionary = {}
+
+func _ensure_lesson_base_dir() -> void:
+	if not DirAccess.dir_exists_absolute(LESSON_BASE_DIR):
+		DirAccess.make_dir_recursive_absolute(LESSON_BASE_DIR)
+
+func learning_baseline_path(lesson_id: String) -> String:
+	return LESSON_BASE_DIR + "/" + lesson_id.strip_edges() + ".save"
+
+func learning_has_baseline(lesson_id: String) -> bool:
+	return lesson_id.strip_edges() != "" and FileAccess.file_exists(learning_baseline_path(lesson_id))
+
+# Captured once per lesson, before the player changes anything for it. Resuming
+# an older save may not have one; the first visit then becomes the baseline.
+func learning_capture_baseline(lesson_id: String) -> bool:
+	if not is_learning() or lesson_id.strip_edges() == "":
+		return false
+	if learning_has_baseline(lesson_id):
+		return true
+	_ensure_lesson_base_dir()
+	var data := _payload()
+	data["baseline_meta"] = {
+		"lesson": lesson_id,
+		"created": sim_long_stamp(),
+	}
+	var f := FileAccess.open(learning_baseline_path(lesson_id), FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(var_to_str(data))
+	f.close()
+	return true
+
+func learning_current_step(lesson_id: String) -> int:
+	var steps: Array = LearningCatalog.lesson(lesson_id).get("steps", [])
+	var raw_steps: Dictionary = learning.get("steps", {})
+	var done: Array = raw_steps.get(lesson_id, [])
+	for i in range(steps.size()):
+		if not done.has(i):
+			return i
+	return -1
+
+# Idle time is measured on the simulated clock, so it follows the shift rather
+# than wall time. A changed step resets the mark.
+func learning_step_mark(lesson_id: String, index: int) -> void:
+	if lesson_id == "" or index < 0:
+		return
+	var entry: Dictionary = learning_step_marks.get(lesson_id, {})
+	if not entry.is_empty() and int(entry.get("index", -1)) == index:
+		return
+	learning_step_marks[lesson_id] = {"index": index, "minute": int(shift_minutes)}
+
+func learning_step_idle_minutes(lesson_id: String) -> int:
+	var entry: Dictionary = learning_step_marks.get(lesson_id, {})
+	if entry.is_empty():
+		return 0
+	return maxi(0, int(shift_minutes) - int(entry.get("minute", 0)))
+
+func learning_restart(lesson_id: String) -> bool:
+	if not is_learning() or not learning_has_baseline(lesson_id):
+		return false
+	var data := _read_snapshot(learning_baseline_path(lesson_id))
+	if data.is_empty():
+		return false
+	var keep_learning: Dictionary = learning.duplicate(true)
+	var profile: Dictionary = data["profile"] if typeof(data.get("profile")) == TYPE_DICTIONARY else {}
+	_reset_session()
+	_apply_profile(profile)
+	game_mode = "learning"
+	_build_session_defaults()
+	_apply_saved(data)
+	session_ready = true
+	learning = keep_learning
+	var steps: Dictionary = learning.get("steps", {})
+	steps.erase(lesson_id)
+	learning["steps"] = steps
+	var hints: Dictionary = learning.get("hints", {})
+	hints.erase(lesson_id)
+	learning["hints"] = hints
+	learning["lesson"] = lesson_id
+	learning_step_marks.erase(lesson_id)
+	_last_saved = ""
+	user_role = career_title()
+	_after_session()
+	learning_changed.emit()
+	mode_changed.emit(game_mode)
+	environment_reset.emit()
+	push_notification("Lesson restarted", "The machine is back to how it was when this lesson began.", "Learning")
+	return true
 
 # --- Sandbox snapshots ---------------------------------------------------
 const SNAPSHOT_DIR := "user://snapshots"
@@ -5417,6 +5541,65 @@ func delete_sandbox_snapshot(id: String) -> bool:
 		return false
 	DirAccess.remove_absolute(path)
 	return true
+
+# Snapshots travel as plain files: an instructor can hand out a deliberately
+# broken machine and the recipient imports it into their own sandbox.
+const SNAPSHOT_EXPORT_DIR := "user://exports"
+
+func export_sandbox_snapshot(id: String) -> String:
+	if not is_sandbox():
+		return ""
+	var source := SNAPSHOT_DIR + "/" + id.strip_edges() + ".save"
+	if not FileAccess.file_exists(source):
+		return ""
+	var data := _read_snapshot(source)
+	if data.is_empty():
+		return ""
+	DirAccess.make_dir_recursive_absolute(SNAPSHOT_EXPORT_DIR)
+	var meta: Dictionary = data.get("snapshot_meta", {}) if typeof(data.get("snapshot_meta")) == TYPE_DICTIONARY else {}
+	var slug := String(meta.get("label", "snapshot")).to_lower()
+	for ch in [" ", "/", "\\", ":", "*", "?", "\"", "<", ">", "|"]:
+		slug = slug.replace(ch, "-")
+	if slug.strip_edges() == "":
+		slug = "snapshot"
+	var target := SNAPSHOT_EXPORT_DIR + "/" + slug + ".save"
+	var f := FileAccess.open(target, FileAccess.WRITE)
+	if f == null:
+		return ""
+	f.store_string(var_to_str(data))
+	f.close()
+	return target
+
+func import_sandbox_snapshot(source: String) -> String:
+	if not is_sandbox() or source.strip_edges() == "":
+		return ""
+	var data := _read_snapshot(source)
+	if data.is_empty():
+		return ""
+	_ensure_snapshot_dir()
+	var now := int(Time.get_unix_time_from_system())
+	var id := "snap_import_" + str(now)
+	var suffix := 1
+	while FileAccess.file_exists(SNAPSHOT_DIR + "/" + id + ".save"):
+		id = "snap_import_" + str(now) + "_" + str(suffix)
+		suffix += 1
+	var meta: Dictionary = data.get("snapshot_meta", {}) if typeof(data.get("snapshot_meta")) == TYPE_DICTIONARY else {}
+	var label := String(meta.get("label", "Imported snapshot"))
+	if not label.ends_with("(imported)"):
+		label += " (imported)"
+	data["snapshot_meta"] = {
+		"id": id,
+		"label": label,
+		"created": sim_long_stamp(),
+		"mode": "sandbox",
+	}
+	var f := FileAccess.open(SNAPSHOT_DIR + "/" + id + ".save", FileAccess.WRITE)
+	if f == null:
+		return ""
+	f.store_string(var_to_str(data))
+	f.close()
+	log_event("Application", 1704, "Information", machine_name, "A sandbox snapshot was imported: " + label + ".", false)
+	return id
 
 func reset_sandbox() -> void:
 	if not is_sandbox():

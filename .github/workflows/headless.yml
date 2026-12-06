@@ -1,0 +1,96 @@
+name: headless
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.7.2-stable
+
+jobs:
+  harness:
+    name: Headless UI harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch Godot
+        run: |
+          set -euo pipefail
+          url="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          curl -fsSL -o /tmp/godot.zip "$url"
+          mkdir -p "$HOME/bin"
+          unzip -q /tmp/godot.zip -d "$HOME/bin"
+          bin="$HOME/bin/Godot_v${GODOT_VERSION}_linux.x86_64"
+          chmod +x "$bin"
+          "$bin" --version
+          echo "GODOT_BIN=$bin" >> "$GITHUB_ENV"
+
+      - name: Import resources
+        run: "$GODOT_BIN" --headless --path . --import
+
+      - name: Validate learning content
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . res://tools/validate_content.tscn 2>&1 | tee /tmp/content.log
+          grep -q "^CONTENT_FAILS=0" /tmp/content.log
+
+      - name: Run the harness
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          "$GODOT_BIN" --headless --path . res://tests/ui_overhaul_check.tscn 2>&1 | tee /tmp/harness.log
+          # GDScript warnings are errors in this project: any script error fails.
+          if grep -qE "^(SCRIPT ERROR|Parse Error|ERROR: .*\.gd)" /tmp/harness.log; then
+            echo "::error::script errors in the harness log"
+            exit 1
+          fi
+          passes=$(grep -c "^PASS" /tmp/harness.log || true)
+          fails=$(grep -c "^FAIL " /tmp/harness.log || true)
+          echo "passes=$passes fails=$fails"
+          if [ "$fails" != "0" ] || ! grep -q "^FAILS=0" /tmp/harness.log; then
+            echo "::error::harness reported failures"
+            exit 1
+          fi
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-log
+          path: /tmp/harness.log
+          if-no-files-found: ignore
+
+  screenshots:
+    name: Software-rendered screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch Godot
+        run: |
+          set -euo pipefail
+          url="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          curl -fsSL -o /tmp/godot.zip "$url"
+          mkdir -p "$HOME/bin"
+          unzip -q /tmp/godot.zip -d "$HOME/bin"
+          bin="$HOME/bin/Godot_v${GODOT_VERSION}_linux.x86_64"
+          chmod +x "$bin"
+          echo "GODOT_BIN=$bin" >> "$GITHUB_ENV"
+
+      - name: Capture the shell and every app
+        run: |
+          set -euo pipefail
+          tools/screenshots.sh
+
+      - name: Upload the capture sheet
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots/live
+          if-no-files-found: error

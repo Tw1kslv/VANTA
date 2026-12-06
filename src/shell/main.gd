@@ -56,6 +56,7 @@ var calendar_flyout: CalendarFlyout = null
 
 var _jump_actions: Array = []
 var _overflow: Array = []
+var _taskbar_nodes: Dictionary = {}
 var _start_fit_token := 0
 
 var _search_actions: Array = []
@@ -508,10 +509,11 @@ func _on_shell_settings() -> void:
 	_refresh_desktop_icons()
 	_sync_quick()
 
+# Focus changes call this on every window event. Rebuilding every icon each
+# time threw away keyboard focus and hover mid-click and made the bar flicker,
+# so entries are keyed and reused: only running state is restyled, and only
+# stale keys are freed.
 func _refresh_taskbar() -> void:
-	for c in running_box.get_children():
-		running_box.remove_child(c)
-		c.queue_free()
 	_overflow = []
 	var active = windows.get_active()
 	var current := int(windows.current_desktop)
@@ -525,13 +527,13 @@ func _refresh_taskbar() -> void:
 		var app_id := String(pin)
 		if running.has(app_id):
 			continue
-		var pinned := _pinned_button(app_id)
-		if pinned != null:
-			entries.append({"button": pinned, "app": app_id, "window": null})
+		if _app_for(app_id).is_empty():
+			continue
+		entries.append({"key": "pin:" + app_id, "app": app_id, "window": null})
 	for w in windows.get_windows():
 		if w.desktop != current:
 			continue
-		entries.append({"button": _window_button(w, active), "app": String(w.app_id), "window": w})
+		entries.append({"key": "win:" + str(w.pid), "app": String(w.app_id), "window": w})
 	# Taskbar overflow: icons that no longer fit beside the clock move into a
 	# list instead of squeezing the centered group off its own bar.
 	var cap := maxi(4, int((size.x - 470.0) / 52.0))
@@ -540,8 +542,35 @@ func _refresh_taskbar() -> void:
 		while entries.size() > keep:
 			_overflow.push_front(entries[entries.size() - 1])
 			entries.remove_at(entries.size() - 1)
-	for e in entries:
-		running_box.add_child(e["button"])
+	var used: Array = []
+	for i in range(entries.size()):
+		var entry: Dictionary = entries[i]
+		var key := String(entry["key"])
+		var button: Button = _taskbar_nodes.get(key) as Button
+		if button == null or not is_instance_valid(button):
+			var win = entry["window"]
+			if win == null:
+				button = _pinned_button(String(entry["app"]))
+			else:
+				button = _window_button(win, active)
+			if button == null:
+				continue
+			_taskbar_nodes[key] = button
+		elif entry["window"] != null:
+			_style_running_button(button, entry["window"], active)
+		if button.get_parent() == null:
+			running_box.add_child(button)
+		running_box.move_child(button, i)
+		used.append(key)
+	for key in _taskbar_nodes.keys():
+		if used.has(key):
+			continue
+		var stale: Button = _taskbar_nodes[key] as Button
+		if stale != null and is_instance_valid(stale):
+			if stale.get_parent() != null:
+				stale.get_parent().remove_child(stale)
+			stale.queue_free()
+		_taskbar_nodes.erase(key)
 	if not _overflow.is_empty():
 		running_box.add_child(_overflow_button())
 	if desktop_label != null:
@@ -570,21 +599,32 @@ func _taskbar_icon_button(kind: String, px: int, tint: Color, tip: String) -> Bu
 	return b
 
 func _window_button(w, active) -> Button:
-	var lit: bool = w == active and w.visible
 	var app := _app_for(w.app_id)
 	var b := _taskbar_icon_button(String(app.get("icon", "folder")), 24, app.get("tint", Ui.TEXT_DIM), w.app_name)
-	# A focused app carries a light overlay behind its icon and a wide accent bar
-	# under it; an app that is open but in the background carries a small grey
-	# dot, and an app that is not running carries nothing.
+	_style_running_button(b, w, active)
+	b.gui_input.connect(_on_window_button_input.bind(w))
+	b.pressed.connect(windows.toggle_from_taskbar.bind(w))
+	return b
+
+# A focused app carries a light overlay behind its icon and a wide accent bar
+# under it; an app that is open but in the background carries a small grey dot,
+# and an app that is not running carries nothing.
+func _style_running_button(b: Button, w, active) -> void:
+	var lit: bool = w == active and w.visible
+	for c in b.get_children():
+		if c.name == "TaskbarIndicator":
+			b.remove_child(c)
+			c.queue_free()
+	b.remove_theme_stylebox_override("normal")
+	b.remove_theme_stylebox_override("hover")
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.12), 7))
 	if lit:
 		b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.1), 7, Color(1, 1, 1, 0.08)))
 		b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.16), 7))
 		b.add_child(_running_indicator(16.0, 5.0, Color("#5cc8ff")))
 	else:
 		b.add_child(_running_indicator(5.0, 5.0, Color(1, 1, 1, 0.55)))
-	b.gui_input.connect(_on_window_button_input.bind(w))
-	b.pressed.connect(windows.toggle_from_taskbar.bind(w))
-	return b
 
 func _running_indicator(width: float, height: float, color: Color) -> Panel:
 	var bar := Panel.new()
@@ -1149,8 +1189,21 @@ func _build_start_menu() -> void:
 	search.placeholder_text = "Type here to search"
 	search.custom_minimum_size = Vector2(0, 34)
 	search.add_theme_font_size_override("font_size", 13)
-	search.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.1)))
-	search.add_theme_stylebox_override("focus", Ui.box(Color(1, 1, 1, 0.09), 8, Ui.ACCENT))
+	# The override replaces the theme's stylebox, including its content margins.
+	# With zero margins the caret and placeholder were drawn against the top
+	# edge and clipped, so the field sets its own padding.
+	var search_normal := Ui.box(Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.1))
+	search_normal.content_margin_left = 10
+	search_normal.content_margin_right = 10
+	search_normal.content_margin_top = 7
+	search_normal.content_margin_bottom = 7
+	var search_focus := Ui.box(Color(1, 1, 1, 0.09), 8, Ui.ACCENT)
+	search_focus.content_margin_left = 10
+	search_focus.content_margin_right = 10
+	search_focus.content_margin_top = 7
+	search_focus.content_margin_bottom = 7
+	search.add_theme_stylebox_override("normal", search_normal)
+	search.add_theme_stylebox_override("focus", search_focus)
 	search_box = search
 	search.text_submitted.connect(_on_search)
 	search.text_changed.connect(_on_search_changed)
@@ -2119,6 +2172,14 @@ func _input(event: InputEvent) -> void:
 			windows.cycle_windows(-1 if event.shift_pressed else 1)
 			get_viewport().set_input_as_handled()
 			return
+		# Pinned apps are the taskbar's fixed order, so the digit means the same
+		# thing before and after their windows exist.
+		if event.alt_pressed and not event.ctrl_pressed and event.keycode >= KEY_1 and event.keycode <= KEY_9:
+			var slot := int(event.keycode - KEY_1)
+			if slot < OSState.pinned_apps.size():
+				_open_pinned(String(OSState.pinned_apps[slot]))
+				get_viewport().set_input_as_handled()
+				return
 		if event.keycode == KEY_ESCAPE and event.ctrl_pressed and event.shift_pressed:
 			_launch_and_close("taskmgr")
 			get_viewport().set_input_as_handled()

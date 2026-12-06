@@ -1,0 +1,92 @@
+[
+  {
+    "id": "taskmgr",
+    "name": "Task Manager",
+    "use": "See what is running, who owns it, its parent, and its resource use. End a process or change its priority.",
+    "when": "A machine is slow, a process looks unfamiliar, or you need to contain something now."
+  },
+  {
+    "id": "compmgmt",
+    "name": "Computer Management",
+    "use": "The administration console: processes, services, users and groups, network adapters, registry, storage partitions and the event log.",
+    "when": "You are changing the machine rather than using it."
+  },
+  {
+    "id": "explorer",
+    "name": "File Explorer",
+    "use": "Browse the file system, read and edit files, and inspect or change folder permissions.",
+    "when": "You need to find, read, move or secure data."
+  },
+  {
+    "id": "terminal",
+    "name": "Terminal",
+    "use": "Run commands, chain them with pipes, and reach remote machines over SSH.",
+    "when": "You want a precise, repeatable action or you are working on a remote host."
+  },
+  {
+    "id": "rdp",
+    "name": "Remote Desktop",
+    "use": "Connect to another computer, sign in with an account that exists there, and work on its own desktop.",
+    "when": "The evidence or the fix lives on a different machine."
+  },
+  {
+    "id": "soc",
+    "name": "SOC Sentinel",
+    "use": "The alert queue: severity, source, destination and status for the current window.",
+    "when": "You are triaging rather than administering."
+  },
+  {
+    "id": "netscan",
+    "name": "Network Scanner",
+    "use": "Discover hosts and services on a subnet, including open ports and versions.",
+    "when": "You need to know what is reachable before you connect to it."
+  },
+  {
+    "id": "logs",
+    "name": "Log Analyzer",
+    "use": "Filter and read log files, including the SOC sensor logs collected from hosts.",
+    "when": "An event needs context from more than one line."
+  },
+  {
+    "id": "packets",
+    "name": "Packet Analyzer",
+    "use": "Read captured traffic at the packet level: addresses, ports, flags and payload summaries.",
+    "when": "You need to prove what crossed the wire."
+  },
+  {
+    "id": "hashes",
+    "name": "Hash Calculator",
+    "use": "Compute MD5, SHA-1 and SHA-256 over text or a file.",
+    "when": "You are establishing evidence integrity or comparing two artefacts."
+  },
+  {
+    "id": "vulnscan",
+    "name": "Vulnerability Scanner",
+    "use": "Review findings with severity, evidence and remediation, and mark each one reviewed.",
+    "when": "You are moving from discovery to reporting."
+  },
+  {
+    "id": "report",
+    "name": "Assessment Report",
+    "use": "Assemble findings, evidence, scope and severity into a deliverable, then submit it.",
+    "when": "The work is done and someone else has to act on it."
+  },
+  {
+    "id": "browser",
+    "name": "Browser",
+    "use": "Read internal documentation, client portals and web pages inside the simulation.",
+    "when": "You need reference material or a client-facing system."
+  },
+  {
+    "id": "settings",
+    "name": "Settings",
+    "use": "Display, sound, network, storage and the play mode of the simulation itself.",
+    "when": "You are changing the experience, not the machine."
+  },
+  {
+    "id": "learning",
+    "name": "Learning Guide",
+    "use": "Guided lessons, hints, glossary and after-action reports. Available in Learning Mode.",
+    "when": "You want to understand what you just did and why it worked."
+  }
+]

@@ -23,7 +23,9 @@ func _draw() -> void:
 	_unit = s
 	var o := (size - Vector2(s, s)) * 0.5
 	var c := o + Vector2(s, s) * 0.5
-	var lw := maxf(1.5, s * 0.1)
+	# Strokes land on whole pixels so 16 px glyphs stay legible instead of
+	# smearing across two device pixels.
+	var lw := maxf(1.0, roundf(s * 0.1))
 	match kind:
 		"folder":
 			_fill(o, 0.04, 0.18, 0.44, 0.17, tint, 0.05)
@@ -82,9 +84,12 @@ func _draw() -> void:
 			_fill(o, 0.1, 0.14, 0.8, 0.74, Color(tint, 0.2), 0.12)
 			_frame(o, 0.1, 0.14, 0.8, 0.74, tint, 0.12)
 			_fill(o, 0.1, 0.14, 0.8, 0.2, tint, 0.12)
-			for i in range(3):
-				for j in range(2):
-					_fill(o, 0.22 + 0.22 * float(i), 0.46 + 0.2 * float(j), 0.1, 0.1, tint, 0.03)
+			# Six day dots become mud below 24 px; the calendar's header still
+			# reads at 16 px without them.
+			if s >= 24.0:
+				for i in range(3):
+					for j in range(2):
+						_fill(o, 0.22 + 0.22 * float(i), 0.46 + 0.2 * float(j), 0.1, 0.1, tint, 0.03)
 		"code":
 			draw_polyline(PackedVector2Array([
 				o + Vector2(s * 0.34, s * 0.2),
@@ -144,7 +149,9 @@ func _draw() -> void:
 			draw_circle(o + Vector2(s * 0.5, s * 0.22), s * 0.13, tint)
 			_line(o, Vector2(0.42, 0.13), Vector2(0.31, 0.02), tint, 0.09)
 			_line(o, Vector2(0.58, 0.13), Vector2(0.69, 0.02), tint, 0.09)
-			for i in range(3):
+			# Three pairs of legs collide at 16 px, so small sizes keep one pair.
+			var legs := 3 if s >= 22.0 else 1
+			for i in range(legs):
 				var y := 0.4 + 0.16 * float(i)
 				_line(o, Vector2(0.31, y), Vector2(0.13, y - 0.03), tint, 0.09)
 				_line(o, Vector2(0.69, y), Vector2(0.87, y - 0.03), tint, 0.09)
@@ -277,7 +284,11 @@ func _fill(o: Vector2, x: float, y: float, w: float, h: float, color: Color, rad
 	sb.set_corner_radius_all(maxi(1, int(round(radius * u))))
 	sb.anti_aliasing = true
 	sb.corner_detail = 6
-	sb.draw(get_canvas_item(), Rect2(o + Vector2(x, y) * u, Vector2(w, h) * u))
+	# Snap to the pixel grid and keep at least one pixel: a 0.8 px rule at 16 px
+	# would otherwise disappear or blur into its neighbour.
+	var at := (o + Vector2(x, y) * u).round()
+	var extent := Vector2(maxf(1.0, roundf(w * u)), maxf(1.0, roundf(h * u)))
+	sb.draw(get_canvas_item(), Rect2(at, extent))
 
 func _frame(o: Vector2, x: float, y: float, w: float, h: float, color: Color, radius: float, width: float = 0.085) -> void:
 	var u := _unit
@@ -293,7 +304,7 @@ func _frame(o: Vector2, x: float, y: float, w: float, h: float, color: Color, ra
 
 func _line(o: Vector2, a: Vector2, b: Vector2, color: Color, width: float) -> void:
 	var u := _unit
-	draw_line(o + a * u, o + b * u, color, maxf(1.5, width * u), true)
+	draw_line((o + a * u).round(), (o + b * u).round(), color, maxf(1.0, roundf(width * u)), true)
 
 func _ellipse(c: Vector2, rx: float, ry: float, from: float, to: float, steps: int) -> PackedVector2Array:
 	var u := _unit

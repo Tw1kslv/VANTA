@@ -731,10 +731,20 @@ func _ready() -> void:
 	key.pressed = true
 	key.keycode = KEY_E
 	key.meta_pressed = true
+	# Opening the same app with the same arguments focuses the existing window,
+	# so start from no Explorer window to test the launch itself.
+	for existing in main.windows.get_windows():
+		if String(existing.app_id) == "explorer":
+			main.windows.close(existing)
+	await get_tree().process_frame
 	var wins_before: int = main.windows.get_windows().size()
 	main._global_shortcut(key)
 	await get_tree().process_frame
-	_check(main.windows.get_windows().size() == wins_before + 1, "Win + E opens File Explorer")
+	var explorer_after := false
+	for existing in main.windows.get_windows():
+		if String(existing.app_id) == "explorer":
+			explorer_after = true
+	_check(explorer_after and main.windows.get_windows().size() == wins_before + 1, "Win + E opens File Explorer")
 	key.keycode = KEY_D
 	main._global_shortcut(key)
 	await get_tree().process_frame
@@ -1035,7 +1045,7 @@ func _ready() -> void:
 	_check(not _app_by_name("Learning Guide").is_empty(), "Learning Mode installs the Learning Guide")
 	_check(OSState.learning_lessons().size() >= 6, "the guide ships with lessons")
 	var max_objectives := 0
-	for raw_lesson in LearningCatalog.LESSONS:
+	for raw_lesson in LearningCatalog.lessons():
 		max_objectives = maxi(max_objectives, ((raw_lesson as Dictionary)["learn"] as Array).size())
 	_check(max_objectives <= 4, "every lesson keeps its learning objectives to four or fewer")
 	_check(not OSState.can("write", "/Documents/Clients", "svc_backup"), "Learning Mode enforces the same ACLs as Normal Mode")
@@ -1166,6 +1176,92 @@ func _ready() -> void:
 	_check(rails == 0, "the mode cards carry no decorative line above the title")
 	menu.queue_free()
 	await get_tree().process_frame
+
+	# --- Regressions the software-rendered capture sheet exposed -------------
+	var desk_captions := 0
+	if main.desktop_icons != null:
+		for node in main.desktop_icons.get_children():
+			if not (node is DesktopIcon):
+				continue
+			for group in node.get_children():
+				for child in group.get_children():
+					if child is Label and (child as Label).text != "" and (child as Label).size.y > 4.0:
+						desk_captions += 1
+	_check(desk_captions >= 1, "desktop shortcuts show their captions")
+	var search_style := main.search_box.get_theme_stylebox("normal") as StyleBoxFlat
+	_check(search_style != null and search_style.content_margin_top >= 4.0, "the Start search field pads its text instead of clipping it")
+	# Focus changes must reuse taskbar entries: rebuilding them dropped keyboard
+	# focus and hover mid-click.
+	main.windows.open("soc")
+	await get_tree().process_frame
+	var reused: Button = null
+	for node in main.running_box.get_children():
+		if node is Button and node.find_children("TaskbarIndicator", "Panel", true, false).size() > 0:
+			reused = node as Button
+			break
+	main._refresh_taskbar()
+	await get_tree().process_frame
+	_check(reused != null and is_instance_valid(reused) and reused.get_parent() == main.running_box, "refreshing the taskbar reuses its buttons")
+	for stale in main.windows.get_windows():
+		if String(stale.app_id) == "explorer":
+			main.windows.close(stale)
+	await get_tree().process_frame
+	var alt_one := InputEventKey.new()
+	alt_one.keycode = KEY_1
+	alt_one.alt_pressed = true
+	alt_one.pressed = true
+	main._input(alt_one)
+	await get_tree().process_frame
+	var opened_explorer := false
+	for win in main.windows.get_windows():
+		if String(win.app_id) == "explorer":
+			opened_explorer = true
+	_check(opened_explorer, "Alt + 1 opens the first pinned app")
+
+	# --- Content pipeline ----------------------------------------------------
+	_check(LearningCatalog.lessons().size() >= 6, "lessons load from content/lessons.json")
+	_check(not LearningCatalog.apps().is_empty() and not LearningCatalog.glossary().is_empty(), "reference content loads from content/")
+	var unknown_checks := 0
+	for raw_lesson in LearningCatalog.lessons():
+		for raw_step in ((raw_lesson as Dictionary).get("steps", []) as Array):
+			if not OSState.LEARNING_CHECK_IDS.has(String((raw_step as Dictionary).get("check", ""))):
+				unknown_checks += 1
+	_check(unknown_checks == 0, "every lesson step names a check the engine implements")
+
+	# --- Lesson baseline and restart ----------------------------------------
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.enter_game_mode("learning")
+	await get_tree().process_frame
+	OSState.learning_start_lesson("process_investigation")
+	_check(OSState.learning_has_baseline("process_investigation"), "starting a lesson captures a machine baseline")
+	OSState.make_folder("/Documents", "LessonProbe")
+	_check(not OSState.resolve("/Documents/LessonProbe").is_empty(), "the probe folder was created")
+	var probe_steps: Dictionary = OSState.learning.get("steps", {})
+	probe_steps["process_investigation"] = [0]
+	OSState.learning["steps"] = probe_steps
+	_check(OSState.learning_restart("process_investigation"), "a lesson can be restarted from its baseline")
+	_check(OSState.resolve("/Documents/LessonProbe").is_empty(), "restarting a lesson rewinds the files it changed")
+	var restarted_steps: Array = (OSState.learning.get("steps", {}) as Dictionary).get("process_investigation", [])
+	_check(restarted_steps.is_empty(), "restarting a lesson clears its completed steps")
+	_check(not OSState.learning_has_baseline("" ) and OSState.learning_restart("") == false, "restart refuses an unknown lesson")
+
+	# --- Snapshot export and import -----------------------------------------
+	OSState.enter_game_mode("sandbox")
+	await get_tree().process_frame
+	var snap_id := OSState.create_sandbox_snapshot("Capture sheet")
+	var export_path := OSState.export_sandbox_snapshot(snap_id)
+	_check(snap_id != "" and export_path != "" and FileAccess.file_exists(export_path), "sandbox snapshots export to a file")
+	var imported := OSState.import_sandbox_snapshot(export_path)
+	_check(imported != "", "an exported snapshot imports back")
+	var imported_label := ""
+	for raw in OSState.sandbox_snapshots():
+		if String((raw as Dictionary).get("id", "")) == imported:
+			imported_label = String((raw as Dictionary).get("label", ""))
+	_check(imported_label.contains("(imported)"), "an imported snapshot is marked as imported")
+	OSState.delete_sandbox_snapshot(snap_id)
+	OSState.delete_sandbox_snapshot(imported)
+	OSState.enter_game_mode("normal")
 
 	print("FAILS=" + str(fails))
 	get_tree().quit()

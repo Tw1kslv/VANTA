@@ -153,6 +153,20 @@ func open(app_id: String, args: Dictionary = {}):
 	if not OSState.can_launch_app(app_id):
 		OSState.notify(OSState.last_denial if OSState.last_denial != "" else "Access is denied.")
 		return null
+	# The same app asked for with the same arguments focuses what is already
+	# open instead of stacking a duplicate. Entering Learning Mode opens the
+	# guide automatically, so opening it again from Start used to leave two
+	# identical windows on top of each other.
+	for existing in _windows:
+		if not is_instance_valid(existing) or String(existing.app_id) != app_id:
+			continue
+		var prior: Dictionary = existing.open_args if typeof(existing.open_args) == TYPE_DICTIONARY else {}
+		if prior == args:
+			if int(existing.desktop) != current_desktop:
+				switch_desktop(int(existing.desktop))
+			restore(existing)
+			bring_to_front(existing)
+			return existing
 	var content = _make_content(app_id, args)
 	if content == null:
 		OSState.notify("That application isn't available yet.")

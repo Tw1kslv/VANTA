@@ -245,6 +245,14 @@ func _build_lesson() -> void:
 	pills.add_child(Ui.pill(String(lesson["app"]), Ui.ACCENT))
 	pills.add_child(Ui.pill(str(int(lesson["minutes"])) + " min", Ui.TEXT_DIM))
 	pills.add_child(Ui.pill("%d%% complete" % int(lesson["percent"]), GREEN if bool(lesson["complete"]) else Ui.WARN))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pills.add_child(spacer)
+	var restart := Ui.flat_button("Restart lesson", 10)
+	restart.tooltip_text = "Put the machine back the way it was when this lesson began and start the steps again."
+	restart.pressed.connect(_on_restart_pressed.bind(id))
+	pills.add_child(restart)
 	var summary := Ui.dim(String(lesson["summary"]), 11)
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_main.add_child(summary)
@@ -331,6 +339,23 @@ func _step_card(lesson_id: String, index: int, step: Dictionary, done: bool, cur
 	footer.add_child(more)
 	var count := Ui.label("%d of %d revealed" % [mini(revealed, hints.size()), hints.size()], 9, Ui.TEXT_FAINT)
 	footer.add_child(count)
+	# A step that has been open for a while is usually a "where do I click"
+	# problem, not a concept problem, so offer the app this lesson lives in.
+	var idle := OSState.learning_step_idle_minutes(lesson_id)
+	if idle >= 6:
+		var app_label := String(LearningCatalog.lesson(lesson_id).get("app", ""))
+		var app_id := LearningCatalog.app_id_for_label(app_label)
+		if app_id != "":
+			var nudge := HBoxContainer.new()
+			nudge.add_theme_constant_override("separation", 8)
+			var text := Ui.label("This step has been open for %d minutes. Stuck on where it happens?" % idle, 10, Ui.WARN)
+			text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			nudge.add_child(text)
+			var go := Ui.flat_button("Open " + app_label.get_slice(",", 0), 10)
+			go.pressed.connect(_open_app.bind(app_id))
+			nudge.add_child(go)
+			v.add_child(nudge)
 	return panel
 
 func _after_action(lesson_id: String, lesson: Dictionary) -> Control:
@@ -400,6 +425,18 @@ func _on_section_pressed(key: String) -> void:
 		_improve_open = not _improve_open
 	_signature = _state_signature()
 	_rebuild()
+
+func _on_restart_pressed(lesson_id: String) -> void:
+	var prompt := ConfirmDialog.ask(self, "Restart this lesson?", "The machine goes back to how it was when the lesson began, and this lesson's steps and hints start again. Other lessons, their reports and your career progress are kept.", "Restart lesson")
+	if prompt == null:
+		return
+	prompt.answered.connect(func(ok: bool) -> void:
+		if not ok:
+			return
+		if OSState.learning_restart(lesson_id):
+			_why_open = false
+			_signature = _state_signature()
+			_rebuild())
 
 func _on_why_pressed() -> void:
 	_why_open = not _why_open
@@ -474,7 +511,7 @@ func _build_commands() -> void:
 func _build_apps() -> void:
 	_main.add_child(Ui.label("Application explanations", 20, Ui.TEXT))
 	_main.add_child(Ui.dim("What each tool is for, and the moment it becomes the right tool.", 11))
-	for raw in LearningCatalog.APPS:
+	for raw in LearningCatalog.apps():
 		var entry: Dictionary = raw
 		var panel := CyberUi.card(LINE)
 		var v := CyberUi.inner(panel, 12)

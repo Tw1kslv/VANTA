@@ -59,8 +59,10 @@ func _rebuild() -> void:
 	var label_size := 12 if icon_px >= 40 else (11 if icon_px >= 30 else 10)
 	var l := Ui.label(label_text, label_size, Ui.TEXT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Autowrap plus an overrun mode collapses a Label to a 1 px-high strip (Godot
+	# gives up on the wrap height when it also has to trim), which made every
+	# desktop shortcut draw its glyph with no caption at all.
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(l)
 

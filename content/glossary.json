@@ -1,0 +1,92 @@
+[
+  {
+    "lesson": "least_privilege",
+    "term": "Access control list (ACL)",
+    "text": "The list of principals and levels attached to an object. VANTA resolves the ACL chain from / down to the object, and an explicit entry on a child replaces the same principal's inherited entry."
+  },
+  {
+    "lesson": "lockout_and_correlation",
+    "term": "Account lockout",
+    "text": "A policy that disables sign-in for an account after repeated failures. VANTA locks an account for three minutes after five failures, or until an administrator unlocks it."
+  },
+  {
+    "lesson": "least_privilege",
+    "term": "Administrator",
+    "text": "An account that is a member of Administrators, or has the Administrator account type. Administrative rights satisfy every file right; a standard account does not."
+  },
+  {
+    "lesson": "lockout_and_correlation",
+    "term": "Correlation",
+    "text": "Combining several weak events into one incident. Five failed sign-ins plus a lockout is one story, not six rows."
+  },
+  {
+    "lesson": "least_privilege",
+    "term": "Denial (access)",
+    "text": "A refused operation. VANTA records every refusal as Security event 4656 with the account, object and required right."
+  },
+  {
+    "lesson": "process_investigation",
+    "term": "Hash",
+    "text": "A fixed-length fingerprint of data. Two identical files hash identically; a one-character change makes the digest unrecognisable. Useful for evidence integrity, useless for hiding data by itself."
+  },
+  {
+    "lesson": "least_privilege",
+    "term": "Inheritance",
+    "text": "Rights that flow from a parent folder or group to a child. Group membership inheritance is why a member of Remote Desktop Users also has everything Users grants."
+  },
+  {
+    "lesson": "least_privilege",
+    "term": "Least privilege",
+    "text": "Granting the smallest set of rights that gets the job done. Modify on one folder beats Full control on the volume."
+  },
+  {
+    "lesson": "process_investigation",
+    "term": "Parent process",
+    "text": "The process that started another. A user-owned binary whose parent is a service host, rather than the desktop shell, is worth explaining."
+  },
+  {
+    "lesson": "remote_operations",
+    "term": "Port",
+    "text": "A numbered endpoint for a network service. 22 is SSH, 3389 is RDP, 443 is HTTPS. An open port is what makes a host reachable."
+  },
+  {
+    "lesson": "least_privilege",
+    "term": "Privilege escalation",
+    "text": "Gaining rights you were not given, usually by abusing a misconfiguration or a vulnerable service running with more rights than it needs."
+  },
+  {
+    "lesson": "process_investigation",
+    "term": "Process",
+    "text": "A running program with a PID, an owner, a parent and resource usage. Services, applications and background helpers are all processes."
+  },
+  {
+    "lesson": "remote_operations",
+    "term": "Protocol",
+    "text": "The rules two machines use to talk. VANTA exposes SSH or RDP on a host based on which of its ports are open."
+  },
+  {
+    "lesson": "service_control",
+    "term": "Registry",
+    "text": "A hierarchical configuration store. In VANTA policy values such as DisableTaskMgr and fDenyTSConnections change what the machine actually allows."
+  },
+  {
+    "lesson": "service_control",
+    "term": "Service",
+    "text": "A long-running process managed by the service control manager, with a startup type, dependencies and a recovery action."
+  },
+  {
+    "lesson": "remote_operations",
+    "term": "Session",
+    "text": "A signed-in identity with its own lifetime. Ending a session ends the rights it carried."
+  },
+  {
+    "lesson": "service_control",
+    "term": "Startup type",
+    "text": "When a service starts: Automatic at boot, Manual on demand, Disabled never. Disabled is stronger than stopping."
+  },
+  {
+    "lesson": "process_investigation",
+    "term": "Threat hunting",
+    "text": "Looking for behaviour that does not fit, without an alert telling you where to look. Parent-child anomalies and odd executable paths are standard starting points."
+  }
+]

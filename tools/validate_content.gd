@@ -1,0 +1,86 @@
+extends Node
+
+# Content has no compiler. A typo in a check id, a step with no hints or a
+# missing objective would only show up as a lesson a player cannot finish, so
+# this scene reads content/ and fails loudly instead.
+#
+#   godot --headless --path . res://tools/validate_content.tscn
+
+var fails := 0
+var warnings := 0
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		fails += 1
+		print("FAIL " + label)
+
+func _warn(ok: bool, label: String) -> void:
+	if not ok:
+		warnings += 1
+		print("WARN " + label)
+
+func _ready() -> void:
+	var lessons := LearningCatalog.lessons()
+	var apps := LearningCatalog.apps()
+	_check(lessons.size() >= 6, "content/lessons.json holds the lesson set")
+	_check(not apps.is_empty(), "content/apps.json parses")
+	_check(not LearningCatalog.commands().is_empty(), "content/commands.json parses")
+	_check(not LearningCatalog.glossary().is_empty(), "content/glossary.json parses")
+	var known_checks := OSState.LEARNING_CHECK_IDS
+	var ids: Array = []
+	var app_ids: Array = []
+	for raw in apps:
+		app_ids.append(String((raw as Dictionary).get("id", "")))
+	var total_steps := 0
+	for raw_lesson in lessons:
+		var lesson: Dictionary = raw_lesson
+		var id := String(lesson.get("id", ""))
+		_check(id != "", "every lesson has an id")
+		_check(not ids.has(id), "lesson id is unique: " + id)
+		ids.append(id)
+		for field in ["title", "app", "summary", "why"]:
+			_check(String(lesson.get(field, "")).strip_edges() != "", "%s has %s" % [id, field])
+		var learn: Array = lesson.get("learn", [])
+		_check(learn.size() >= 1 and learn.size() <= 4, "%s keeps 1-4 objectives" % id)
+		var steps: Array = lesson.get("steps", [])
+		_check(steps.size() >= 3, "%s has at least three steps" % id)
+		total_steps += steps.size()
+		for i in range(steps.size()):
+			var step: Dictionary = steps[i]
+			var where := "%s step %d" % [id, i + 1]
+			for field in ["title", "detail", "check"]:
+				_check(String(step.get(field, "")).strip_edges() != "", where + " has " + field)
+			var check_id := String(step.get("check", ""))
+			_check(known_checks.has(check_id), where + " uses a known check (" + check_id + ")")
+			var hints: Array = step.get("hints", [])
+			_check(hints.size() >= 2, where + " carries at least two hints")
+			for hint in hints:
+				_check(String(hint).strip_edges() != "", where + " has a non-empty hint")
+		_check((lesson.get("behind", []) as Array).size() >= 2, id + " explains what happened behind the scenes")
+		_check((lesson.get("improve", []) as Array).size() >= 2, id + " suggests improvements")
+	_check(total_steps > 0, "lessons carry steps")
+	# Every check the lessons rely on must exist, and every check in the engine
+	# should be reachable from at least one step, or it is dead weight.
+	for check_id in known_checks:
+		var used := false
+		for raw_lesson in lessons:
+			for raw_step in ((raw_lesson as Dictionary).get("steps", []) as Array):
+				if String((raw_step as Dictionary).get("check", "")) == String(check_id):
+					used = true
+					break
+			if used:
+				break
+		_warn(used, "check registered but unused: " + String(check_id))
+	for raw in LearningCatalog.glossary():
+		var entry: Dictionary = raw
+		var ref := String(entry.get("lesson", ""))
+		if ref != "":
+			_check(ids.has(ref), "glossary term '%s' points at a real lesson" % String(entry.get("term", "")))
+	for raw in apps:
+		var entry: Dictionary = raw
+		_check(app_ids.has(String(entry.get("id", ""))), "app explanation has an id: " + String(entry.get("name", "")))
+	print("CHECKS=%d LESSONS=%d STEPS=%d" % [known_checks.size(), lessons.size(), total_steps])
+	print("WARNINGS=%d" % warnings)
+	print("CONTENT_FAILS=%d" % fails)
+	# A missing check id breaks a lesson silently, so it is a hard failure.
+	get_tree().quit(0 if fails == 0 else 1)
