@@ -140,22 +140,45 @@ func _refresh_desktop_icons() -> void:
 	for raw in OSState.desktop_shortcuts():
 		var d: Dictionary = raw
 		var name := String(d["name"])
+		var path := String(d.get("path", ""))
 		var ic := DesktopIcon.new()
 		ic.setup(name, String(d["icon"]), Color(String(d["tint"])), px)
 		ic.set_icon_size(px)
 		ic.place(OSState.icon_position(name, index))
-		ic.activated.connect(_launch_and_close.bind(String(d["app"])))
+		if path != "":
+			ic.activated.connect(_open_desktop_path.bind(path))
+		else:
+			ic.activated.connect(_launch_and_close.bind(String(d["app"])))
 		ic.moved.connect(_on_icon_moved.bind(name))
-		ic.context_menu.connect(_on_icon_menu.bind(name, String(d["app"])))
+		ic.context_menu.connect(_on_icon_menu.bind(d))
 		desktop_icons.add_child(ic)
 		index += 1
+
+# Desktop items that are real files or folders open through the same dispatcher
+# Explorer uses, so a shortcut to a .md report is not a special case.
+func _open_desktop_path(path: String) -> void:
+	if windows == null:
+		return
+	var node := OSState.resolve(path)
+	if node.is_empty():
+		OSState.notify("That item is no longer on the desktop.")
+		_refresh_desktop_icons()
+		return
+	if String(node["type"]) == "folder":
+		windows.open("explorer", {"path": path})
+	else:
+		windows.open_file(path)
 
 func _on_icon_moved(cell: Vector2i, name: String) -> void:
 	OSState.set_icon_position(name, cell)
 
-func _on_icon_menu(at: Vector2, name: String, app_id: String) -> void:
+func _on_icon_menu(at: Vector2, entry: Dictionary) -> void:
+	var name := String(entry["name"])
+	var app_id := String(entry.get("app", ""))
+	var path := String(entry.get("path", ""))
+	var opening: Callable = _open_desktop_path.bind(path) if path != "" else _launch_and_close.bind(app_id)
 	var items: Array = [
-		{"id": "open", "label": "Open", "icon": "folder", "action": _launch_and_close.bind(app_id)},
+		{"id": "open", "label": "Open", "icon": "folder", "action": opening},
 		{"separator": true},
 		{"id": "size", "label": "Icon size", "icon": "grid", "hint": String(OSState.desktop_icon_size).capitalize()},
 		{"id": "refresh", "label": "Refresh", "icon": "activity", "action": _refresh_desktop},
@@ -163,9 +186,55 @@ func _on_icon_menu(at: Vector2, name: String, app_id: String) -> void:
 		{"separator": true},
 		{"id": "hide", "label": "Hide desktop icons", "icon": "monitor", "action": _toggle_desktop_icons},
 		{"id": "display", "label": "Display settings", "icon": "gear", "action": _launch_and_close.bind("settings")},
-		{"id": "props", "label": "Properties", "icon": "notes", "action": _show_icon_properties.bind(name)},
 	]
+	if path != "":
+		# Items that live in the Desktop folder can be renamed and removed, the
+		# way any other file can.
+		items.append_array([
+			{"separator": true},
+			{"id": "rename", "label": "Rename", "icon": "notes", "action": _rename_desktop_item.bind(path)},
+			{"id": "delete", "label": "Delete", "icon": "bin", "tint": Ui.DANGER, "action": _delete_desktop_item.bind(path)},
+		])
+	items.append({"id": "props", "label": "Properties", "icon": "notes", "action": _show_icon_properties.bind(name)})
 	ShellMenu.open_in(self, at, items, 236, "below-left")
+
+func _rename_desktop_item(path: String) -> void:
+	var node := OSState.resolve(path)
+	if node.is_empty():
+		return
+	var dialog := TextPromptDialog.ask(self, "Rename", "Enter a new name for " + String(node["name"]) + ".", String(node["name"]), "Rename")
+	if dialog != null:
+		dialog.answered.connect(_rename_desktop_to.bind(String(node["name"]), path))
+
+func _rename_desktop_to(text: String, old_name: String, path: String) -> void:
+	var clean := text.strip_edges()
+	if clean == "" or clean == old_name:
+		return
+	if not OSState.rename_item(path, clean):
+		OSState.notify("That name is already used in this folder, or is not valid.")
+		return
+	if OSState.icon_positions.has(old_name):
+		OSState.icon_positions[clean] = OSState.icon_positions[old_name]
+		OSState.icon_positions.erase(old_name)
+	OSState.save_if_changed()
+	_refresh_desktop_icons()
+	OSState.notify("Renamed " + old_name + " to " + clean + ".")
+
+func _delete_desktop_item(path: String) -> void:
+	var node := OSState.resolve(path)
+	if node.is_empty():
+		return
+	var dialog := ConfirmDialog.ask(self, "Delete " + String(node["name"]), "Delete " + String(node["name"]) + " from the desktop?" + (" Everything inside it is deleted too." if String(node["type"]) == "folder" else " This cannot be undone."), "Delete", true)
+	if dialog != null:
+		dialog.answered.connect(_delete_desktop_confirmed.bind(path, String(node["name"])))
+
+func _delete_desktop_confirmed(ok: bool, path: String, name: String) -> void:
+	if not ok or not OSState.delete_item(path):
+		return
+	OSState.icon_positions.erase(name)
+	OSState.save_if_changed()
+	_refresh_desktop_icons()
+	OSState.notify("Deleted " + name + " from the desktop.")
 
 func _show_icon_properties(name: String) -> void:
 	var node := {"name": name, "type": "shortcut", "path": "/Desktop", "content": "Desktop shortcut"}
@@ -597,6 +666,7 @@ func _new_desktop_folder() -> void:
 	if OSState.make_folder("/Desktop", name):
 		OSState.notify("Created " + name + " on the desktop.")
 		OSState.save_if_changed()
+		_refresh_desktop_icons()
 
 func _refresh_desktop() -> void:
 	get_tree().call_group("desktop_icons", "clear_selection")
@@ -1461,7 +1531,7 @@ func open_path(path: String) -> void:
 	open_with(path, OSState.file_default(ext))
 
 func open_with(path: String, app_id: String) -> void:
-	OSState.note_activity(0.6, 2.0, 0.4)
+	OSState.note_activity(0.6, 2.0, 0.4, app_id)
 	match app_id:
 		"photos":
 			windows.open("photos", {"path": path})
@@ -1902,7 +1972,7 @@ func _launch_and_close(app_id: String) -> void:
 	launch(app_id)
 
 func launch(app_id: String) -> void:
-	OSState.note_activity(1.4, 3.0, 0.6)
+	OSState.note_activity(1.4, 3.0, 0.6, app_id)
 	match app_id:
 		"thispc":
 			windows.open("explorer", {"path": "/"})

@@ -338,14 +338,21 @@ func _open_context(node: Dictionary) -> void:
 	if node["type"] == "file":
 		var ext := String(node["name"]).get_extension().to_lower()
 		var current := OSState.file_default(ext)
-		if _open_with_apps(String(node["name"]), current).size() > 1:
+		var choices := _open_with_apps(String(node["name"]), current)
+		if choices.size() > 1:
+			# Opening a file this once is a separate gesture from reassigning the
+			# extension, so the two live in their own lists.
 			_menu.add_item("Open with", -2)
 			_menu.set_item_disabled(_menu.item_count - 1, true)
-			for app in _open_with_apps(String(node["name"]), current):
+			for app in choices:
+				_menu.add_item("   " + String(app["name"]), _menu_action(_open_with.bind(node, String(app["id"]))))
+			_menu.add_item("Always open with", -2)
+			_menu.set_item_disabled(_menu.item_count - 1, true)
+			for app in choices:
 				var label := String(app["name"])
 				if String(app["id"]) == current:
-					label += "  (default)"
-				_menu.add_item("   " + label, _menu_action(_open_with.bind(node, String(app["id"]))))
+					label += "  (current)"
+				_menu.add_item("   " + label, _menu_action(_always_open_with.bind(node, String(app["id"]))))
 	_menu.add_separator()
 	_menu.add_item("Copy path", _menu_action(_copy_path.bind(node)))
 	_menu.add_item("Copy contents" if node["type"] == "file" else "Copy name", _menu_action(_copy_contents.bind(node)))
@@ -389,11 +396,25 @@ func _open_with_apps(name: String, current: String) -> Array:
 				break
 	return out
 
+# Open with: this file, this time. The extension keeps its default.
 func _open_with(node: Dictionary, app_id: String) -> void:
 	var layer = get_tree().get_first_node_in_group("window_layer")
 	if layer == null:
 		return
-	OSState.set_file_default(String(node["name"]).get_extension().to_lower(), app_id)
+	layer.open_file_with(String(node["path"]), app_id)
+
+# Always open with: the extension itself changes hands.
+func _always_open_with(node: Dictionary, app_id: String) -> void:
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer == null:
+		return
+	var ext := String(node["name"]).get_extension().to_lower()
+	OSState.set_file_default(ext, app_id)
+	var label := "Text Viewer"
+	for app in _open_with_apps(String(node["name"]), app_id):
+		if String(app["id"]) == app_id:
+			label = String(app["name"])
+	OSState.notify("." + ext + " files now open with " + label + ".")
 	layer.open_file_with(String(node["path"]), app_id)
 
 func _copy_path(node: Dictionary) -> void:

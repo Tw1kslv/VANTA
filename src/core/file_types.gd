@@ -7,7 +7,7 @@ const ICONS := {
 	"txt": ["notes", "#b2b9c8"],
 	"log": ["notes", "#9fb0c8"],
 	"md": ["notes", "#8b9dff"],
-	"csv": ["calc", "#5cd79a"],
+	"csv": ["grid", "#5cd79a"],
 	"json": ["code", "#ffc25c"],
 	"xml": ["code", "#ffc25c"],
 	"html": ["browser", "#62c8ff"],
@@ -31,8 +31,8 @@ const DEFAULTS := {
 	"csv": "viewer",
 	"json": "viewer",
 	"xml": "viewer",
-	"html": "browser",
-	"htm": "browser",
+	"html": "viewer",
+	"htm": "viewer",
 	"png": "photos",
 	"jpg": "photos",
 	"jpeg": "photos",
@@ -40,8 +40,8 @@ const DEFAULTS := {
 	"pcap": "packets",
 	"pcapng": "packets",
 	"pdf": "viewer",
-	"sh": "viewer",
-	"ps1": "viewer",
+	"sh": "terminal",
+	"ps1": "terminal",
 }
 
 # Applications that can be chosen for a type in Open With.
@@ -52,8 +52,8 @@ const HANDLERS := {
 	"csv": ["viewer"],
 	"json": ["viewer"],
 	"xml": ["viewer"],
-	"html": ["browser", "viewer"],
-	"htm": ["browser", "viewer"],
+	"html": ["viewer"],
+	"htm": ["viewer"],
 	"png": ["photos", "viewer"],
 	"jpg": ["photos", "viewer"],
 	"jpeg": ["photos", "viewer"],
@@ -64,6 +64,21 @@ const HANDLERS := {
 	"sh": ["viewer", "terminal"],
 	"ps1": ["viewer", "terminal"],
 }
+
+# Applications WindowLayer's dispatcher actually knows how to open a path
+# with; a handler outside this list would be a dead entry in Open with.
+const OPENERS := ["viewer", "photos", "archive", "packets", "logs", "notes", "calc", "terminal"]
+
+static func opener_supported(app_id: String) -> bool:
+	return OPENERS.has(app_id)
+
+# Every extension that has a default and at least one handler, so the tables
+# cannot drift apart.
+static func extensions() -> Array:
+	var out: Array = []
+	for ext in DEFAULTS.keys():
+		out.append(String(ext))
+	return out
 
 static func extension(name: String) -> String:
 	return name.get_extension().to_lower()
@@ -109,4 +124,8 @@ static func type_name(ext: String) -> String:
 			return "Web page"
 		"pdf":
 			return "PDF document"
+		"sh":
+			return "Shell script"
+		"ps1":
+			return "PowerShell script"
 	return key.to_upper() + " file"

@@ -167,7 +167,7 @@ func _scan() -> void:
 		return
 	_scanning = true
 	# A scan is real work: it shows up as CPU and network load in Task Manager.
-	OSState.note_activity(6.0, 4.0, 42.0)
+	OSState.note_activity(6.0, 4.0, 42.0, "netscan")
 	_build()
 	if _scan_timer == null:
 		_scan_timer = Timer.new()
@@ -179,7 +179,7 @@ func _scan() -> void:
 
 func _finish_scan() -> void:
 	_scanning = false
-	OSState.note_activity(2.0, 6.0, 26.0)
+	OSState.note_activity(2.0, 6.0, 26.0, "netscan")
 	var hosts := _subnet_hosts()
 	var services := 0
 	for host in hosts:

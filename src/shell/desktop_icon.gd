@@ -90,9 +90,9 @@ func _gui_input(event: InputEvent) -> void:
 				_press_at = get_global_mouse_position()
 				_dragging = false
 				return
-			# A click that never travelled is an activation; a drag only moves.
+			# A release ends a drag: snap onto the grid and let the desktop save it.
 			if _dragging:
-				_dragging = false
+				release_drag()
 				return
 			if mb.double_click:
 				activated.emit()
@@ -119,6 +119,15 @@ func release_drag() -> void:
 	if not _dragging:
 		return
 	_dragging = false
+	# Snap to the nearest free grid cell instead of leaving the icon between
+	# columns, then report the cell so the desktop can persist it.
+	var bounds := Vector2(100000.0, 100000.0)
+	if get_parent() is Control:
+		bounds = (get_parent() as Control).size - size
+	cell = Vector2i(
+		clampi(cell.x, 0, maxi(0, int(bounds.x / CELL.x))),
+		clampi(cell.y, 0, maxi(0, int(bounds.y / CELL.y)))
+	)
 	place(cell)
 	moved.emit(cell)
 

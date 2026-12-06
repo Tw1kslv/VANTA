@@ -1386,8 +1386,8 @@ func sample_processes() -> Array:
 				"pid": w.pid,
 				"name": String(w.app_name) + ".exe",
 				"status": "Running",
-				"cpu": randf_range(0.4, 4.2),
-				"ram": randf_range(64.0, 268.0),
+				"cpu": process_cpu_for(String(w.app_id)),
+				"ram": process_ram_for(String(w.app_id)),
 				"user": username,
 				"kind": "app",
 				"path": "C:\\Program Files\\VANTA\\" + String(w.app_name) + ".exe",
@@ -2698,6 +2698,31 @@ var activity_cpu := 0.0
 var activity_disk := 0.0
 var activity_net := 0.0
 
+# Every application has its own weight. Task Manager reads these per program
+# instead of scaling one number by how many windows happen to be open.
+const APP_LOAD := {
+	"browser": {"cpu": 3.8, "ram": 940.0},
+	"chat": {"cpu": 1.8, "ram": 330.0},
+	"explorer": {"cpu": 1.5, "ram": 205.0},
+	"logs": {"cpu": 2.3, "ram": 265.0},
+	"mail": {"cpu": 2.0, "ram": 410.0},
+	"netscan": {"cpu": 3.1, "ram": 175.0},
+	"notes": {"cpu": 0.7, "ram": 120.0},
+	"packets": {"cpu": 2.7, "ram": 235.0},
+	"portal": {"cpu": 2.1, "ram": 300.0},
+	"settings": {"cpu": 0.8, "ram": 140.0},
+	"soc": {"cpu": 7.4, "ram": 640.0},
+	"taskboard": {"cpu": 1.6, "ram": 190.0},
+	"taskmgr": {"cpu": 2.4, "ram": 118.0},
+	"terminal": {"cpu": 0.4, "ram": 92.0},
+	"vulnscan": {"cpu": 4.6, "ram": 260.0},
+}
+const APP_LOAD_DEFAULT := {"cpu": 1.1, "ram": 180.0}
+
+var process_cpu: Dictionary = {}
+var process_ram: Dictionary = {}
+var process_activity: Dictionary = {}
+
 const ICON_SIZES := ["small", "medium", "large"]
 const DESKTOP_ICON_PX := {"small": 26, "medium": 34, "large": 46}
 
@@ -2717,6 +2742,15 @@ func desktop_shortcuts() -> Array:
 		out.append(item)
 	# The user folder follows the signed-in account, so it is not a constant.
 	out.append({"name": user_name + " (user)", "icon": "user", "tint": "#ffd98a", "app": "userfolder"})
+	# The desktop mirrors the Desktop folder, so a file created there shows up
+	# without a separate shortcut registry.
+	for node in children_of("/Desktop"):
+		var file_name := String(node["name"])
+		if String(node["type"]) == "folder":
+			out.append({"name": file_name, "icon": "folder", "tint": "#ffc65c", "path": String(node["path"])})
+		else:
+			var info := FileTypes.icon(file_name)
+			out.append({"name": file_name, "icon": String(info[0]), "tint": String(info[1]), "path": String(node["path"])})
 	return out
 
 func icon_px() -> int:
@@ -2757,6 +2791,7 @@ func set_file_default(ext: String, app_id: String) -> void:
 		return
 	file_defaults[key] = app_id
 	save_if_changed()
+	settings_changed.emit()
 
 func copy_text(text: String) -> void:
 	clipboard = text
@@ -2797,16 +2832,55 @@ func set_edr(state: String) -> void:
 
 # Applications and tools report what they are doing; Task Manager reads the
 # accumulated figure instead of rolling its own dice.
-func note_activity(cpu: float, disk: float, net: float) -> void:
+func note_activity(cpu: float, disk: float, net: float, app_id: String = "") -> void:
 	activity_cpu = minf(activity_cpu + cpu, 60.0)
 	activity_disk = minf(activity_disk + disk, 100.0)
 	activity_net = minf(activity_net + net, 240.0)
+	if app_id != "" and APP_LOAD.has(app_id):
+		process_activity[app_id] = minf(float(process_activity.get(app_id, 0.0)) + cpu, 40.0)
 
 func tick_activity(delta: float) -> void:
 	var decay := clampf(delta * 0.45, 0.0, 1.0)
 	activity_cpu = maxf(activity_cpu - activity_cpu * decay - delta * 0.2, 0.0)
 	activity_disk = maxf(activity_disk - activity_disk * decay - delta * 0.4, 0.0)
 	activity_net = maxf(activity_net - activity_net * decay, 0.0)
+	for id in process_activity.keys():
+		var left := maxf(float(process_activity[id]) - float(process_activity[id]) * decay, 0.0)
+		if left < 0.05:
+			process_activity.erase(id)
+		else:
+			process_activity[id] = left
+	# Each open program settles towards its own load, so a spike in one tool
+	# shows up on that row and not on every row at once.
+	var settle := clampf(delta * 0.9, 0.0, 1.0)
+	for id in open_app_ids():
+		var load := app_load(id)
+		var target := float(load["cpu"]) + float(process_activity.get(id, 0.0))
+		var current := float(process_cpu.get(id, target))
+		process_cpu[id] = lerpf(current, target, settle)
+		var ram_target := float(load["ram"])
+		process_ram[id] = lerpf(float(process_ram.get(id, ram_target)), ram_target, clampf(delta, 0.0, 1.0))
+
+func app_load(app_id: String) -> Dictionary:
+	return APP_LOAD.get(app_id, APP_LOAD_DEFAULT)
+
+func open_app_ids() -> Array:
+	var out: Array = []
+	if not is_inside_tree():
+		return out
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer == null:
+		return out
+	for w in layer.get_windows():
+		if is_instance_valid(w) and not out.has(String(w.app_id)):
+			out.append(String(w.app_id))
+	return out
+
+func process_cpu_for(app_id: String) -> float:
+	return float(process_cpu.get(app_id, float(app_load(app_id)["cpu"])))
+
+func process_ram_for(app_id: String) -> float:
+	return float(process_ram.get(app_id, float(app_load(app_id)["ram"])))
 
 func open_window_count() -> int:
 	if not is_inside_tree():
@@ -2824,12 +2898,19 @@ func perf_cpu() -> float:
 	var base := 0.0
 	for p in system_processes:
 		base += float(p["cpu"])
-	base += 2.6 + float(open_window_count()) * 1.9 + activity_cpu
+	base += 2.4 + activity_cpu
+	for id in open_app_ids():
+		base += process_cpu_for(id)
 	return clampf(base, 2.0, 100.0)
 
 func perf_memory() -> Dictionary:
 	var total := 32.0
-	var used := 7.8 + float(open_window_count()) * 0.34 + float(jobs.size()) * 0.08 + float(activity_disk) * 0.01
+	# Application footprints are in megabytes, so the total is the shell plus
+	# whatever the open programs actually hold.
+	var app_mb := 0.0
+	for id in open_app_ids():
+		app_mb += process_ram_for(id)
+	var used := 7.8 + app_mb / 1024.0 + float(jobs.size()) * 0.08 + float(activity_disk) * 0.01
 	used = clampf(used, 4.0, total - 1.0)
 	return {"used": used, "total": total, "percent": used / total * 100.0}
 
@@ -2855,7 +2936,7 @@ func download_file(name: String, content: String, source: String = "") -> String
 		_add_file(parent, clean, content)
 	else:
 		write_file(path, content)
-	note_activity(1.2, 12.0, 9.0)
+	note_activity(1.2, 12.0, 9.0, "browser")
 	files_changed.emit("/Downloads")
 	push_notification("Download complete", clean + " saved to Downloads." if source == "" else clean + " from " + source + " saved to Downloads.", "Downloads")
 	return path

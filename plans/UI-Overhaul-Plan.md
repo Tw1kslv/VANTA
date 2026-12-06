@@ -456,3 +456,39 @@ state, associations, clipboard, downloads, performance deltas, the permission
 dialog, the Run dialog and Win+E / Win+D; `FAILS=0` over two consecutive runs.
 **No visuals were inspected** — this VM has no GPU/display, so icon sizes, drag
 snapping and flyout placement are unverified by eye.
+
+## 10. Review follow-up (`e2d8807` review)
+
+Fixes for the issues raised against the realism pass, plus the first step of the
+"process simulation before more polish" advice.
+
+- **Drag release.** `DesktopIcon.release_drag()` finally has a caller: a mouse
+  release ends the drag, clamps the cell to the desktop, snaps the icon onto the
+  grid and emits `moved`, so `_on_icon_moved` persists the cell. It also snaps
+  inside the visible desktop instead of leaving an icon half off-screen.
+- **Open with vs Always open with.** File Explorer's menu now separates the two
+  gestures. Open with lists the handlers and opens the file once; Always open
+  with lists the same handlers, marks the current one and reassigns the
+  extension. `_open_with` no longer writes `OSState.file_defaults`.
+- **Association table consistency.** `.csv` draws with a table glyph and opens in
+  the viewer; `.sh` and `.ps1` default to the terminal and the dispatcher now has
+  a `terminal` branch that opens PowerShell and `cat`s the script; `.html`
+  defaults to the viewer instead of a browser that cannot render local pages.
+  `FileTypes.OPENERS` / `opener_supported()` record what the dispatcher can
+  actually open, and the harness asserts every default and handler passes it.
+- **Per-process resources.** `OSState.APP_LOAD` gives each application a CPU and
+  memory footprint. `process_cpu` / `process_ram` settle towards
+  `APP_LOAD + process_activity` in `tick_activity`; `note_activity` takes an
+  optional app id, which Network Scanner, Vulnerability Scanner, Browser,
+  downloads and file opens now pass. `perf_cpu`, `perf_memory` and
+  `sample_processes` read those values, so Task Manager shows SOC Sentinel heavy
+  and Terminal light instead of one figure scaled by window count.
+- **Desktop mirror.** `desktop_shortcuts()` appends the contents of `/Desktop`,
+  so a folder or file created there appears as an icon. Those icons open through
+  `WindowLayer.open_file`, and their context menu gained Rename and Delete.
+  `_new_desktop_folder` refreshes the desktop instead of leaving an invisible
+  folder behind.
+
+Harness gained drag-snap/persist, association-table, Open with vs Always,
+per-process and desktop-mirror checks; `FAILS=0`. Still **no visual inspection**
+(no GPU/display in this VM).

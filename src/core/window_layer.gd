@@ -200,7 +200,7 @@ func open_file_with(path: String, app_id: String) -> void:
 	if String(node["type"]) == "folder":
 		open("explorer", {"path": path})
 		return
-	OSState.note_activity(0.5, 2.5, 0.3)
+	OSState.note_activity(0.5, 2.5, 0.3, app_id)
 	match app_id:
 		"photos":
 			open("photos", {"path": path})
@@ -214,6 +214,12 @@ func open_file_with(path: String, app_id: String) -> void:
 			open("notes", {"file": path})
 		"calc":
 			open("calc", {"file": path})
+		"terminal":
+			# Scripts open in the shell that would run them, printed with their
+			# path so the file is visible without executing it.
+			var term = open("terminal")
+			if term != null and is_instance_valid(term) and term.content != null:
+				term.content.call("run", "cat \"" + path + "\"")
 		_:
 			open("viewer", {"path": path})
 

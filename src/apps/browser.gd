@@ -266,7 +266,7 @@ func _download(key: String) -> void:
 		return
 	_downloads.push_front({"name": name, "path": path})
 	_refresh_downloads()
-	OSState.note_activity(0.8, 9.0, 14.0)
+	OSState.note_activity(0.8, 9.0, 14.0, "browser")
 
 func _render() -> void:
 	if _page_box == null:
@@ -286,7 +286,7 @@ func _render() -> void:
 		_visited.push_front(_page_key)
 		if _visited.size() > 12:
 			_visited.pop_back()
-		OSState.note_activity(0.4, 1.0, 6.0)
+		OSState.note_activity(0.4, 1.0, 6.0, "browser")
 	_back_button.disabled = _history.is_empty()
 	_forward_button.disabled = _future.is_empty()
 	_status.text = String(site.get("tag", "")) + " · " + url + " · " + str(OSState.study_count()) + "/" + str(OSState.STUDY_CREDIT_TOTAL) + " articles studied"

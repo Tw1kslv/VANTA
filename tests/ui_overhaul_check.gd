@@ -398,7 +398,7 @@ func _ready() -> void:
 
 	# --- Desktop shortcuts, icon size and visibility ------------------------
 	_check(main.desktop_icons.get_child_count() == OSState.desktop_shortcuts().size(), "desktop shows the reduced shortcut set")
-	_check(main.desktop_icons.get_child_count() <= 6, "desktop no longer lists every application")
+	_check(OSState.DESKTOP_SHORTCUTS.size() <= 6, "the built-in shortcut list stayed short")
 	OSState.set_icon_size("large")
 	await get_tree().process_frame
 	var big_icon: DesktopIcon = main.desktop_icons.get_child(0)
@@ -419,6 +419,20 @@ func _ready() -> void:
 		if ic != null and ic.label_text == "This PC" and ic.position.y > 300.0:
 			placed = true
 	_check(placed, "a dragged icon keeps its position")
+	main._align_desktop_icons()
+	await get_tree().process_frame
+
+	# --- Dragging snaps and persists ---------------------------------------
+	var drag_icon: DesktopIcon = main.desktop_icons.get_child(0)
+	var start_cell: Vector2i = drag_icon.cell
+	drag_icon.cell = start_cell + Vector2i(2, 1)
+	# Leave it between cells the way a real drag does, then release.
+	drag_icon.position = Vector2(drag_icon.cell) * DesktopIcon.CELL + Vector2(13.0, 9.0)
+	drag_icon._dragging = true
+	drag_icon.release_drag()
+	_check(drag_icon.cell == start_cell + Vector2i(2, 1), "releasing a drag snaps the icon to its grid cell")
+	_check(drag_icon.position == Vector2(drag_icon.cell) * DesktopIcon.CELL, "and the icon is drawn on that cell")
+	_check(OSState.icon_position(drag_icon.label_text, 0) == drag_icon.cell, "the desktop remembers the dropped cell")
 	main._align_desktop_icons()
 	await get_tree().process_frame
 
@@ -444,6 +458,30 @@ func _ready() -> void:
 	OSState.set_file_default("log", "logs")
 	_check(OSState.file_default("log") == "logs", "a default app can be changed")
 	OSState.set_file_default("log", FileTypes.default_app("log"))
+	var bad_types: Array = []
+	for ext in FileTypes.extensions():
+		if not FileTypes.handlers(String(ext)).has(FileTypes.default_app(String(ext))):
+			bad_types.append(String(ext) + " has no reachable default")
+		for id in FileTypes.handlers(String(ext)):
+			if not FileTypes.opener_supported(String(id)):
+				bad_types.append(String(ext) + " -> " + String(id))
+	_check(bad_types.is_empty(), "every file type has a default and handlers the dispatcher supports " + str(bad_types))
+	_check(FileTypes.icon("export.csv")[0] == "grid" and FileTypes.default_app("csv") == "viewer", "a CSV is drawn as a table and opens in the viewer")
+	_check(FileTypes.default_app("ps1") == "terminal", "a PowerShell script opens in the terminal")
+	OSState.set_file_default("log", "viewer")
+	var probe = load("res://src/apps/file_explorer.gd").new()
+	main.add_child(probe)
+	await get_tree().process_frame
+	var log_node: Dictionary = OSState.resolve("/Downloads/suspicious_activity.log")
+	probe._open_with(log_node, "logs")
+	await get_tree().process_frame
+	_check(OSState.file_default("log") == "viewer", "Open with opens the file once, it does not take the extension")
+	probe._always_open_with(log_node, "logs")
+	await get_tree().process_frame
+	_check(OSState.file_default("log") == "logs", "Always open with does take the extension")
+	OSState.set_file_default("log", "viewer")
+	probe.queue_free()
+	await get_tree().process_frame
 	OSState.copy_text("/Documents/Clients/ACME/scope_of_work.txt")
 	_check(OSState.paste_text() == "/Documents/Clients/ACME/scope_of_work.txt", "clipboard text survives between apps")
 
@@ -470,6 +508,36 @@ func _ready() -> void:
 	OSState.set_network(false)
 	_check(is_equal_approx(OSState.perf_network(), 0.0), "a disconnected adapter reports no network traffic")
 	OSState.set_network(true)
+
+	# --- Each process reports its own share ---------------------------------
+	var soc_window = main.windows.open("soc")
+	await get_tree().process_frame
+	OSState.tick_activity(1.0)
+	_check(OSState.process_cpu_for("soc") > OSState.process_cpu_for("terminal") * 4.0, "a heavy tool reports its own CPU, not the window count")
+	_check(OSState.process_ram_for("soc") > OSState.process_ram_for("terminal"), "and its own memory")
+	var soc_before := OSState.process_cpu_for("soc")
+	OSState.note_activity(6.0, 0.0, 0.0, "soc")
+	OSState.tick_activity(1.0)
+	_check(OSState.process_cpu_for("soc") > soc_before, "activity reported by a tool lands on that tool's process")
+	main.windows.close(soc_window)
+	await get_tree().process_frame
+
+	# --- The desktop mirrors the Desktop folder -----------------------------
+	OSState.make_folder("/Desktop", "Codebuff temp")
+	main._refresh_desktop_icons()
+	await get_tree().process_frame
+	var listed := false
+	for node in main.desktop_icons.get_children():
+		var shortcut := node as DesktopIcon
+		if shortcut != null and shortcut.label_text == "Codebuff temp":
+			listed = true
+	_check(listed, "a folder created on the desktop appears as an icon")
+	main._rename_desktop_to("Codebuff renamed", "Codebuff temp", "/Desktop/Codebuff temp")
+	await get_tree().process_frame
+	_check(not OSState.resolve("/Desktop/Codebuff renamed").is_empty(), "a desktop icon can be renamed")
+	OSState.delete_item("/Desktop/Codebuff renamed")
+	main._refresh_desktop_icons()
+	await get_tree().process_frame
 
 	# --- Dialogs ------------------------------------------------------------
 	var alert := AlertDialog.permission(main, "delete C:\\Windows\\System32\\drivers", "Protected system files are read-only.")
