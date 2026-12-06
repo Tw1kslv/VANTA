@@ -229,17 +229,32 @@ func _page_options() -> void:
 func _mode_button(mode: String) -> Button:
 	var selected := mode == _mode_pick
 	var b := Button.new()
-	b.flat = true
+	# A flat button never draws its normal stylebox, which is what made the
+	# chosen mode look identical to the other two.
+	b.flat = false
+	b.name = "ModeCard_" + mode
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(126, 58)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var tint := Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.24 if selected else 0.06)
+	var tint := Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.26 if selected else 0.05)
 	var edge := Ui.ACCENT if selected else Color(1, 1, 1, 0.1)
-	b.add_theme_stylebox_override("normal", Ui.box(tint, 9, edge))
+	b.add_theme_stylebox_override("normal", Ui.box(tint, 9, edge, 2 if selected else 1))
 	b.add_theme_stylebox_override("hover", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.28), 9, Ui.ACCENT))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.34), 9, Ui.ACCENT))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(_on_mode_pressed.bind(mode))
+	if selected:
+		# An accent rail across the top, so the choice reads even at a glance.
+		var rail := Panel.new()
+		rail.name = "ModeSelected"
+		rail.add_theme_stylebox_override("panel", Ui.box(Ui.ACCENT, 1))
+		rail.anchor_right = 1.0
+		rail.offset_left = 10
+		rail.offset_right = -10
+		rail.offset_top = 4
+		rail.offset_bottom = 7
+		rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(rail)
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -253,7 +268,7 @@ func _mode_button(mode: String) -> Button:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 2)
 	margin.add_child(v)
-	var title := Ui.label(OSState.mode_label(mode), 12, Ui.TEXT)
+	var title := Ui.label(OSState.mode_label(mode), 12, Ui.ACCENT if selected else Ui.TEXT)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(title)
 	var sub := Ui.label(OSState.mode_tagline(mode), 9, Ui.TEXT_DIM)

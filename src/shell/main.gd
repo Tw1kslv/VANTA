@@ -6,6 +6,9 @@ const Z_OVERLAY := 200
 const Z_TASK_VIEW := 260
 const Z_INDUCTION := 300
 const Z_TOASTS := 340
+# Brightness and night light are display properties, so they sit above the
+# windows (z 20-90) and every shell surface rather than only the wallpaper.
+const Z_DISPLAY := 400
 
 var windows: WindowLayer
 var start_menu: Panel
@@ -570,27 +573,33 @@ func _window_button(w, active) -> Button:
 	var lit: bool = w == active and w.visible
 	var app := _app_for(w.app_id)
 	var b := _taskbar_icon_button(String(app.get("icon", "folder")), 24, app.get("tint", Ui.TEXT_DIM), w.app_name)
-	# A focused app gets a light overlay behind its icon; one that is open but
-	# in the background (or minimized) gets a short white line underneath.
+	# The running indicator follows one visual language: a focused app carries a
+	# wide accent bar under its icon, an app that is open but in the background
+	# carries a small grey dot, and an app that is not running carries nothing.
 	if lit:
-		b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.16), 7, Color(1, 1, 1, 0.12)))
-		b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.2), 7))
+		b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.1), 7, Color(1, 1, 1, 0.08)))
+		b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.16), 7))
+		b.add_child(_running_indicator(16.0, 5.0, Color("#5cc8ff")))
 	else:
-		var line := Panel.new()
-		line.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.82), 2))
-		line.anchor_left = 0.5
-		line.anchor_right = 0.5
-		line.anchor_top = 1.0
-		line.anchor_bottom = 1.0
-		line.offset_left = -9
-		line.offset_right = 9
-		line.offset_top = -7
-		line.offset_bottom = -4
-		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(line)
+		b.add_child(_running_indicator(5.0, 5.0, Color(1, 1, 1, 0.55)))
 	b.gui_input.connect(_on_window_button_input.bind(w))
 	b.pressed.connect(windows.toggle_from_taskbar.bind(w))
 	return b
+
+func _running_indicator(width: float, height: float, color: Color) -> Panel:
+	var bar := Panel.new()
+	bar.name = "TaskbarIndicator"
+	bar.add_theme_stylebox_override("panel", Ui.box(color, int(height / 2.0)))
+	bar.anchor_left = 0.5
+	bar.anchor_right = 0.5
+	bar.anchor_top = 1.0
+	bar.anchor_bottom = 1.0
+	bar.offset_left = -width / 2.0
+	bar.offset_right = width / 2.0
+	bar.offset_top = -4.0 - height
+	bar.offset_bottom = -4.0
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return bar
 
 func _open_pinned(app_id: String) -> void:
 	for w in windows.get_windows():
@@ -2020,7 +2029,7 @@ func launch(app_id: String) -> void:
 			windows.open("taskmgr")
 		"settings":
 			windows.open("settings")
-		"explorer", "soc", "settings", "terminal", "taskmgr", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes", "report", "career", "browser", "notes", "calc", "photos", "archive":
+		"explorer", "soc", "settings", "terminal", "taskmgr", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes", "report", "career", "browser", "notes", "calc", "photos", "archive", "compmgmt", "rdp", "pdf", "learning":
 			windows.open(app_id)
 		_:
 			var name := app_id.capitalize()
@@ -2175,11 +2184,13 @@ func _build_display_layer() -> void:
 	display_dim = ColorRect.new()
 	display_dim.color = Color(0, 0, 0, 0)
 	display_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	display_dim.z_index = Z_DISPLAY
 	add_child(display_dim)
 	display_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	display_warm = ColorRect.new()
 	display_warm.color = Color(1.0, 0.78, 0.5, 0)
 	display_warm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	display_warm.z_index = Z_DISPLAY + 1
 	add_child(display_warm)
 	display_warm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 

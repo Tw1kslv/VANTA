@@ -165,22 +165,24 @@ func _ready() -> void:
 	_check(sided.size() == 1 and sided[0]._links.size() > 0, "attack map draws threat arcs")
 	_check(main.taskbar_center.alignment == BoxContainer.ALIGNMENT_CENTER and main.start_button.get_parent() == main.taskbar_center, "taskbar keeps its app group centered")
 	var labelled := false
-	var overlay := false
-	var underline := false
+	var focus_bar := false
+	var background_dot := false
 	for node in main.running_box.get_children():
 		if not (node is Button):
 			continue
 		var b := node as Button
 		if b.text != "":
 			labelled = true
-		var normal := b.get_theme_stylebox("normal")
-		if normal is StyleBoxFlat and (normal as StyleBoxFlat).bg_color.a >= 0.1:
-			overlay = true
-		for mark in b.find_children("*", "Panel", true, false):
-			if absf((mark as Control).offset_top + 7.0) < 0.1:
-				underline = true
+		for mark in b.find_children("TaskbarIndicator", "Panel", true, false):
+			var bar := mark as Control
+			var width := bar.offset_right - bar.offset_left
+			if width >= 12.0:
+				focus_bar = true
+			elif width <= 7.0:
+				background_dot = true
 	_check(not labelled, "taskbar icons carry no app text")
-	_check(overlay and underline, "taskbar spotlights focus and underlines background apps")
+	_check(focus_bar and background_dot, "taskbar marks the focused app with a wide bar and background apps with a dot")
+	_check(main.display_dim.z_index > 90, "brightness dims app windows as well as the desktop")
 	var explorer_app = load("res://src/apps/file_explorer.gd").new()
 	add_child(explorer_app)
 	await get_tree().process_frame
@@ -351,9 +353,10 @@ func _ready() -> void:
 		if not (node is Button):
 			continue
 		var b := node as Button
-		if b.get_theme_stylebox("normal") is StyleBoxFlat and b.find_children("*", "Panel", true, false).size() == 0:
+		var bars := b.find_children("TaskbarIndicator", "Panel", true, false)
+		if b.get_theme_stylebox("normal") is StyleBoxFlat and bars.size() == 1 and (bars[0] as Control).offset_right - (bars[0] as Control).offset_left >= 12.0:
 			power_line += 1
-	_check(power_line >= 1, "a focused app keeps a lit overlay with no underline")
+	_check(power_line >= 1, "a focused app keeps a lit overlay and the wide accent bar")
 
 	# --- Pinned and All Apps are separate, and pins persist -------------------
 	main._set_start(true)
@@ -1038,6 +1041,15 @@ func _ready() -> void:
 	if guide_window != null and is_instance_valid(guide_window):
 		main.windows.close(guide_window)
 		await get_tree().process_frame
+	main.launch("learning")
+	await get_tree().process_frame
+	var reopened_guide := false
+	for open_window in main.windows.get_windows():
+		if is_instance_valid(open_window) and String(open_window.app_id) == "learning":
+			reopened_guide = true
+	_check(reopened_guide, "the Learning Guide reopens after it was closed")
+	main.windows.close_all()
+	await get_tree().process_frame
 	_check(OSState.save_game(), "a Learning Mode session saves")
 	_check(OSState.mode_has_save("learning") and not OSState.mode_has_save("sandbox"), "the learning save stays in its own file")
 
@@ -1088,6 +1100,15 @@ func _ready() -> void:
 	menu.show_page("new")
 	await get_tree().process_frame
 	_check(menu.body.get_child_count() > 0, "the launcher builds the new-session page with mode choices")
+	var mode_cards := 0
+	var selected_cards := 0
+	for card in menu.body.find_children("ModeCard_*", "Button", true, false):
+		mode_cards += 1
+		if (card as Button).flat:
+			selected_cards = 99
+		if card.find_children("ModeSelected", "Panel", true, false).size() > 0:
+			selected_cards += 1
+	_check(mode_cards == 3 and selected_cards == 1, "the mode picker draws a highlight on exactly the selected card")
 	menu.queue_free()
 	await get_tree().process_frame
 

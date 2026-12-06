@@ -782,12 +782,29 @@ remote sessions Normal Mode uses).
 
 ### Verification
 
-`FAILS=0`, **328 passes**, no script errors. New coverage: separate save paths,
+`FAILS=0`, **331 passes**, no script errors. New coverage: separate save paths,
 mode recorded in the payload, Learning Mode enforcing the same ACLs, hints
 revealed one at a time and remembered, a lesson completing only after the real
 Task Manager actions, the after-action report, sandbox administrative bypass,
 policy not blocking sandbox tool launches, no shift in sandbox, snapshot
 create/list/restore/delete, reset, machine creation and removal with its own
 remote accounts and filesystem (and refusal outside sandbox), the guide window
-building, the Settings play-mode page and the launcher's mode page. Still no
+building and reopening after it is closed, the Settings play-mode page, the
+launcher's mode page with exactly one highlighted card, brightness sitting
+above app windows, and the taskbar's focused bar / background dot. Still no
 visual inspection: this host has no display.
+
+### Follow-up fixes (review feedback)
+
+- Mode cards are no longer `flat`; a flat button never draws its normal
+  stylebox, so the selected card had no fill. Selection is now a 26% accent
+  fill, a 2px accent border, an accent title and a 3px rail across the top.
+- The brightness dim and night-light layers moved to `Z_DISPLAY` (400), above
+  windows (z 20-90) and every shell surface, so they act as display properties
+  instead of tinting only the wallpaper.
+- `launch()` now dispatches `learning`, `compmgmt`, `rdp` and `pdf`. Previously
+  reopening the Learning Guide from Start fell through to the placeholder
+  branch and reported that it was not installed.
+- Taskbar running indicators follow one language: a focused app draws a 16×5
+  accent bar under its icon, an open background app a 5×5 grey dot, and a
+  pinned app that is not running nothing.
