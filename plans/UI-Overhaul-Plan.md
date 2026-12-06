@@ -555,3 +555,59 @@ Harness gained recycle/restore/empty, unique-cell placement, background and
 parent rows, service termination with tray state, protected refusal, priority
 weighting, startup-service linkage, zoom, search, bookmarks and metadata checks.
 `FAILS=0`, 157 passes. No visual inspection (no GPU/display).
+
+## 13. Computer Management: the seven administration surfaces (2026-12-06)
+
+The roadmap items are one console, the way Windows ships them in
+`compmgmt.msc`, rather than seven unrelated windows. New app `compmgmt`
+("Computer Management") with a left rail and seven pages, all reading and
+writing `OSState`.
+
+- **Processes.** `process_tree_rows()` orders processes depth-first, so the
+  console can indent children under the process that started them.
+  `process_details()` adds command line, image path, parent name, service,
+  threads, handles and start time; the page can end a single process or the
+  whole tree (`end_process_tree()`), and cycles priority in place.
+- **Services.** Start/stop through `set_service()`, with the owning PID beside
+  each row and the startup table (Automatic/Manual) plus a jump to Task
+  Manager's Startup tab. Stopping VantaEDR or VantaVPN still repaints the tray.
+- **Users & Groups.** `accounts` (a.johnson, built-in Administrator,
+  svc_backup, helpdesk, disabled j.hale, Guest) and `local_groups`
+  (Administrators, Users, Remote Desktop Users, Backup Operators, Guests).
+  Accounts can be created, enabled/disabled, re-typed, deleted, added to and
+  removed from groups, and have their password reset. `account_privileges()`
+  derives SeDebugPrivilege and friends from membership, so joining
+  Administrators visibly changes the privilege list. The signed-in account
+  cannot disable or delete itself.
+- **Network.** `interfaces` (Ethernet, Wi-Fi, VANTA VPN, Loopback) with
+  address, mask, gateway, DNS, MAC and speed; `routes` with a real default
+  route and metrics; `connections` with owning process; a DNS cache count.
+  Disabling Ethernet clears the address and drops `network_connected`, so
+  every tool that reports traffic follows. `ping_target()` resolves the asset
+  list, honours machine power and records an event.
+- **Remote Machines.** Every host keeps its own power, uptime, logged-in user,
+  CPU/RAM/disk, process and service counts, patch level and boot time, seeded
+  deterministically per address. `set_machine_power()` shuts a machine down and
+  ends its sessions; `connect_machine()` picks RDP or SSH from the open port
+  list, refuses filtered RDP with a reason, and records a 4624 on the target.
+- **Event Viewer.** `log_event()` is the single write path: services, process
+  exits, account changes, adapter state, VPN, endpoint state, remote sessions,
+  permissions and recycle/restore all append with a sequence number. The page
+  filters by source, level and free text and can clear the log (the clear is
+  itself recorded).
+- **Storage.** Two disks and three volumes (C: OS, D: DATA, E: EVIDENCE) with
+  model, bus, health and temperature. `volume_usage()` adds live file-system
+  bytes to a baseline, so a new file moves the bar on the volume that holds it.
+  `folder_acl()` returns inherited plus explicit entries; `set_acl_entry()` and
+  `remove_acl_entry()` edit them and log a 4670.
+
+Persistence stays at save version 4: `events`, `accounts`, `groups`,
+`interfaces`, `machines` and `acl` are optional keys, rebuilt from seeds on
+load when absent. The console keeps its scroll position across the 2-second
+live refresh.
+
+Harness gained account/group/privilege lifecycle, event filtering and hook
+writes, interface disable/restore, ping, machine power and session rules,
+volume growth, ACL add/edit/remove, process tree/detail/tree-kill, all seven
+console pages and payload checks. `FAILS=0`, 206 passes. No visual inspection
+(no GPU/display).

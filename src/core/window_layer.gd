@@ -264,6 +264,8 @@ func _make_content(app_id: String, args: Dictionary):
 			return load("res://src/apps/terminal.gd").new()
 		"taskmgr":
 			return load("res://src/apps/task_manager.gd").new()
+		"compmgmt":
+			return load("res://src/apps/computer_management.gd").new()
 		"mail":
 			return load("res://src/apps/mail.gd").new()
 		"portal":

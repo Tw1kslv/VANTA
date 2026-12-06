@@ -1416,7 +1416,7 @@ func _app_category(app: Dictionary) -> String:
 			return "Security"
 		"mail", "portal", "taskboard", "chat", "browser":
 			return "Productivity"
-		"explorer", "terminal", "taskmgr", "settings", "calc", "archive", "photos":
+		"explorer", "terminal", "taskmgr", "compmgmt", "settings", "calc", "archive", "photos":
 			return "System"
 	return "Analysis"
 

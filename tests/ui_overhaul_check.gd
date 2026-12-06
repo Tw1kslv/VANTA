@@ -721,5 +721,127 @@ func _ready() -> void:
 			visible_windows += 1
 	_check(visible_windows == 0, "Win + D shows the desktop")
 
+	# --- Computer Management: users, groups and privileges ------------------
+	_check(OSState.accounts.size() >= 5, "the workstation has local accounts to manage")
+	_check(OSState.groups_for_account("a.johnson").has("Administrators"), "the signed-in analyst is an administrator")
+	_check(OSState.account_privileges("a.johnson").has("SeDebugPrivilege"), "administrators hold the sensitive privileges")
+	_check(not OSState.account_privileges("helpdesk").has("SeDebugPrivilege"), "a standard user does not hold debug privilege")
+	var added_msg: String = OSState.add_account("codebuff.test", "Codebuff Test", "Standard")
+	_check(OSState.account_by_name("codebuff.test").is_empty() == false and added_msg.begins_with("Created"), "an account can be added")
+	_check(OSState.groups_for_account("codebuff.test").has("Users"), "a new account joins Users")
+	OSState.add_account_to_group("codebuff.test", "Backup Operators")
+	_check(OSState.account_privileges("codebuff.test").has("SeBackupPrivilege"), "group membership grants privileges")
+	_check(OSState.set_account_enabled("codebuff.test", false) and not bool(OSState.account_by_name("codebuff.test")["enabled"]), "an account can be disabled")
+	_check(not OSState.set_account_enabled(OSState.username, false), "the signed-in account cannot disable itself")
+	_check(OSState.remove_account("codebuff.test"), "an account can be deleted")
+	_check(OSState.account_by_name("codebuff.test").is_empty(), "and it leaves the account list")
+
+	# --- Event log ----------------------------------------------------------
+	var events_before: int = OSState.event_log.size()
+	var mark := OSState.log_event("System", 9001, "Warning", OSState.machine_name, "Codebuff harness marker")
+	_check(OSState.event_log.size() == events_before + 1, "subsystems append to the system event log")
+	_check(String(OSState.event_log[0]["message"]) == "Codebuff harness marker", "the newest event is first")
+	_check(OSState.filtered_events("System", "harness marker").size() >= 1, "events can be searched")
+	_check(OSState.filtered_events("All", "", "Warning").size() >= 1, "events can be filtered by level")
+	OSState.set_service("Spooler", true)
+	var service_event := false
+	for raw in OSState.event_log.slice(0, 4):
+		if int((raw as Dictionary).get("event_id", 0)) == 7036:
+			service_event = true
+	_check(service_event, "starting a service writes an event")
+	OSState.set_service("Spooler", false)
+	_check(int(mark.get("seq", 0)) > 0, "each event carries a sequence number")
+
+	# --- Network interfaces, routes and reachability ------------------------
+	_check(OSState.interfaces.size() >= 3, "interfaces are modelled")
+	_check(not OSState.interface_by_name("Ethernet").is_empty() and String(OSState.interface_by_name("Ethernet")["ip"]) == OSState.local_ip, "Ethernet holds the workstation address")
+	_check(OSState.routes.size() >= 4 and String(OSState.routes[0]["destination"]) == "0.0.0.0", "the routing table has a default route")
+	_check(OSState.connection_rows().size() >= 3, "established connections are listed")
+	var ping_ok: Dictionary = OSState.ping_target(OSState.gateway)
+	_check(bool(ping_ok["ok"]) and int(ping_ok["latency"]) > 0, "the gateway answers a ping")
+	OSState.set_interface_enabled("Ethernet", false)
+	_check(not OSState.network_connected and String(OSState.interface_by_name("Ethernet")["ip"]) == "", "disabling the adapter drops the address and the link")
+	_check(not bool(OSState.ping_target(OSState.gateway)["ok"]), "a disconnected adapter cannot ping")
+	OSState.set_interface_enabled("Ethernet", true)
+	_check(OSState.network_connected and String(OSState.interface_by_name("Ethernet")["ip"]) == OSState.local_ip, "enabling it restores the connection")
+
+	# --- Remote machines are independent computers --------------------------
+	_check(OSState.machines().size() == OSState.hosts.size(), "every host has a machine profile")
+	var dc := OSState.machine_state("10.20.4.10")
+	_check(not dc.is_empty() and String(dc["power"]) == "On" and int(dc["processes"]) > 0, "a remote machine reports its own load")
+	_check(OSState.set_machine_power("10.20.4.10", false), "a remote machine can be powered off")
+	_check(not OSState.machine_online("10.20.4.10"), "and reports itself off")
+	_check(not bool(OSState.connect_machine("10.20.4.10")["ok"]), "a powered-off machine refuses a session")
+	OSState.set_machine_power("10.20.4.10", true)
+	_check(not bool(OSState.connect_machine("10.20.4.10")["ok"]), "filtered RDP with no shell is refused with a reason")
+	var ssh_result: Dictionary = OSState.connect_machine("10.20.4.31")
+	_check(bool(ssh_result["ok"]) and String(ssh_result["protocol"]) == "SSH", "a host with SSH accepts a remote session")
+	_check(OSState.remote_session_for("10.20.4.31") >= 0, "the session is tracked")
+	_check(OSState.disconnect_machine("10.20.4.31") and OSState.remote_session_for("10.20.4.31") == -1, "and can be disconnected")
+
+	# --- Storage and permissions --------------------------------------------
+	var disks_view: Array = OSState.storage_disks_view()
+	_check(disks_view.size() == 2 and (disks_view[0] as Dictionary)["volumes"].size() == 2, "disks and their volumes are modelled")
+	var c_volume: Dictionary = OSState.volume_by_id("C:")
+	var c_usage: Dictionary = OSState.volume_usage(c_volume)
+	_check(float(c_usage["used"]) > 0.0 and float(c_usage["percent"]) > 0.0, "volume usage is calculated")
+	var used_before_file: float = float(OSState.volume_usage(OSState.volume_by_id("C:"))["used"])
+	OSState.write_file("/Downloads/storage_probe.bin", "x".repeat(40000))
+	_check(float(OSState.volume_usage(OSState.volume_by_id("C:"))["used"]) > used_before_file, "a new file moves the volume's used space")
+	OSState.delete_item("/Downloads/storage_probe.bin")
+	var acl_before: int = OSState.folder_acl("/Documents").size()
+	_check(OSState.set_acl_entry("/Documents", "helpdesk", "Modify"), "an explicit permission can be granted")
+	_check(OSState.folder_acl("/Documents").size() == acl_before + 1, "the new entry appears on the folder")
+	OSState.set_acl_entry("/Documents", "helpdesk", "Read")
+	var acl_count_after_edit := 0
+	var edited_level := ""
+	for raw in OSState.folder_acl("/Documents"):
+		if String((raw as Dictionary)["principal"]) == "helpdesk":
+			acl_count_after_edit += 1
+			edited_level = String((raw as Dictionary)["level"])
+	_check(acl_count_after_edit == 1 and edited_level == "Read", "regranting a principal replaces its entry")
+	_check(OSState.remove_acl_entry("/Documents", "helpdesk"), "an explicit permission can be removed")
+
+	# --- Process tree -------------------------------------------------------
+	var tree_rows: Array = OSState.process_tree_rows()
+	var saw_depth := false
+	for raw in tree_rows:
+		if int((raw as Dictionary).get("depth", 0)) > 0:
+			saw_depth = true
+	_check(tree_rows.size() == OSState.process_count() and saw_depth, "the process list nests children under parents")
+	var details: Dictionary = OSState.process_details(2088)
+	_check(not details.is_empty() and int(details["threads"]) > 0 and String(details["parent_name"]) != "", "process details carry parent, threads and handles")
+	var killed: Array = OSState.end_process_tree(3108)
+	_check(killed.size() == 1, "ending a process tree ends the process")
+	OSState.start_process(3108)
+
+	# --- The console app builds every page ----------------------------------
+	var console_window = main.windows.open("compmgmt")
+	_check(console_window != null, "Computer Management opens as a window")
+	if console_window != null and console_window.content != null:
+		var console = console_window.content
+		await get_tree().process_frame
+		var empty_pages: Array = []
+		for page_id in ["processes", "services", "users", "network", "machines", "events", "storage"]:
+			console.show_page(String(page_id))
+			await get_tree().process_frame
+			if console._body.get_child_count() == 0:
+				empty_pages.append(String(page_id))
+		_check(empty_pages.is_empty(), "every console page builds content " + str(empty_pages))
+		console.show_page("events")
+		await get_tree().process_frame
+		console._on_event_level(0)
+		await get_tree().process_frame
+		console._on_acl_path(1)
+		await get_tree().process_frame
+		_check(console._acl_path == "/Documents", "the permission editor follows the chosen folder")
+		main.windows.close(console_window)
+		await get_tree().process_frame
+
+	# --- The new state survives a save --------------------------------------
+	var payload: Dictionary = OSState._payload()
+	_check(payload.has("accounts") and payload.has("events") and payload.has("interfaces") and payload.has("machines") and payload.has("acl"), "the new subsystems are part of the save payload")
+	_check(OSState.save_game(), "the session saves with the new state")
+
 	print("FAILS=" + str(fails))
 	get_tree().quit()

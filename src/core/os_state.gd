@@ -11,6 +11,11 @@ signal shift_ended
 signal notifications_changed
 signal jobs_changed
 signal induction_changed
+signal event_log_changed
+signal accounts_changed
+signal network_changed
+signal machines_changed
+signal storage_changed
 
 var user_name := "Alex Johnson"
 var user_role := "Security Analyst · Tier 1"
@@ -288,7 +293,11 @@ func _ready() -> void:
 	_build_career()
 	_build_web()
 	_build_processes()
+	_build_accounts()
+	_build_interfaces()
+	_build_storage()
 	_build_filesystem()
+	event_seq = event_log.size()
 
 func _build_env() -> void:
 	env_vars = {
@@ -711,11 +720,13 @@ func event_counts() -> Dictionary:
 			out["critical"] = int(out["critical"]) + 1
 	return out
 
-func filtered_events(source: String, search: String) -> Array:
+func filtered_events(source: String, search: String, level: String = "All") -> Array:
 	var needle := search.strip_edges().to_lower()
 	var out: Array = []
 	for e in event_log:
 		if source != "All" and String(e["source"]) != source:
+			continue
+		if level != "All" and String(e["level"]) != level:
 			continue
 		var hay := ("%s %s %s %s %s" % [e["message"], e["computer"], e["event_id"], e["level"], e["source"]]).to_lower()
 		if needle != "" and not _query_matches(hay, needle):
@@ -739,6 +750,7 @@ func _build_apps() -> void:
 		{"id": "explorer", "name": "File Explorer", "icon": "folder", "tint": Color("#ffc65c"), "size": Vector2i(980, 640)},
 		{"id": "terminal", "name": "Terminal", "icon": "terminal", "tint": Color("#cbd1dc"), "size": Vector2i(880, 560)},
 		{"id": "taskmgr", "name": "Task Manager", "icon": "monitor", "tint": Color("#7fd4a8"), "size": Vector2i(900, 600)},
+		{"id": "compmgmt", "name": "Computer Management", "icon": "windows", "tint": Color("#8b9dff"), "size": Vector2i(1120, 740)},
 		{"id": "mail", "name": "Mail", "icon": "mail", "tint": Color("#8ab4ff"), "size": Vector2i(1000, 640)},
 		{"id": "portal", "name": "Company Portal", "icon": "portal", "tint": Color("#b197fc"), "size": Vector2i(1020, 680)},
 		{"id": "taskboard", "name": "Task Board", "icon": "grid", "tint": Color("#4ec9b0"), "size": Vector2i(1000, 660)},
@@ -1332,6 +1344,7 @@ func recycle_item(path: String) -> String:
 	node["origin"] = path
 	node["deleted"] = sim_long_stamp()
 	files_changed.emit(BIN_PATH)
+	log_event("System", 104, "Information", machine_name, String(node["name"]) + " was moved to the Recycle Bin from " + parent_path(path) + ".")
 	return target
 
 func bin_items() -> Array:
@@ -1370,6 +1383,7 @@ func restore_item(path: String) -> String:
 	files_changed.emit(BIN_PATH)
 	files_changed.emit(parent_path(target))
 	push_notification("Recycle Bin", String(node["name"]) + " restored to " + parent_path(target) + ".", "Storage")
+	log_event("System", 104, "Information", machine_name, String(node["name"]) + " was restored to " + target + ".")
 	return target
 
 func empty_bin() -> int:
@@ -1633,6 +1647,7 @@ func set_service(service_name: String, running: bool) -> bool:
 		return true
 	s["status"] = "Running" if running else "Stopped"
 	push_notification("Services", String(s["description"]) + (" started." if running else " stopped."), "System")
+	log_event("System", 7036, "Information", machine_name, "The " + String(s["description"]) + " service entered the " + ("running" if running else "stopped") + " state.")
 	match service_name:
 		"VantaEDR":
 			set_edr("Protected" if running else "Service Stopped")
@@ -1653,6 +1668,7 @@ func end_process(pid: int) -> Dictionary:
 		set_service(svc, false)
 		return {"ok": true, "kind": "service", "service": svc, "name": String(p["name"])}
 	ended_processes[pid] = true
+	log_event("System", 4689, "Information", machine_name, "A process has exited: " + String(p["name"]) + " (PID " + str(pid) + ").")
 	return {"ok": true, "kind": String(p["kind"]), "name": String(p["name"])}
 
 func start_process(pid: int) -> void:
@@ -1694,6 +1710,630 @@ func disk_usage_bytes(path: String = "/") -> int:
 	for child in node["children"].values():
 		total += disk_usage_bytes(String(child["path"]))
 	return total
+
+# --- Event log ----------------------------------------------------------
+# Every subsystem writes here, so Event Viewer and Log Analyzer read one log
+# instead of each inventing their own history.
+const EVENT_MAX := 300
+var event_seq := 0
+
+func log_event(source: String, event_id: int, level: String, computer: String, message: String, notify: bool = false) -> Dictionary:
+	event_seq += 1
+	var entry := _event(sim_clock_text(), source, event_id, level, computer, message)
+	entry["seq"] = event_seq
+	event_log.push_front(entry)
+	while event_log.size() > EVENT_MAX:
+		event_log.pop_back()
+	event_log_changed.emit()
+	if notify:
+		push_notification(source, message, computer)
+	return entry
+
+func event_sources() -> Array:
+	var seen: Dictionary = {}
+	for raw in event_log:
+		var source := String((raw as Dictionary).get("source", ""))
+		if source != "":
+			seen[source] = true
+	var out: Array = seen.keys()
+	out.sort()
+	return out
+
+func clear_event_log() -> void:
+	if event_log.is_empty():
+		return
+	event_log = []
+	log_event("System", 104, "Information", machine_name, "The " + machine_name + " event log was cleared.")
+
+# --- Local accounts, groups and privileges -------------------------------
+const ACCOUNT_TYPES := ["Administrator", "Standard"]
+const GROUP_NAMES := ["Administrators", "Users", "Remote Desktop Users", "Backup Operators", "Guests"]
+const ADMIN_PRIVILEGES := ["SeDebugPrivilege", "SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege", "SeTcbPrivilege", "SeLoadDriverPrivilege"]
+const USER_PRIVILEGES := ["SeChangeNotifyPrivilege", "SeIncreaseWorkingSetPrivilege", "SeShutdownPrivilege"]
+var accounts: Array = []
+var local_groups: Array = []
+
+func _build_accounts() -> void:
+	if not accounts.is_empty():
+		return
+	accounts = [
+		{"name": "a.johnson", "full": user_name, "type": "Administrator", "enabled": true, "description": "Security analyst · daily driver account", "last": "Today 08:52", "password_age": 41},
+		{"name": "Administrator", "full": "Built-in administrator", "type": "Administrator", "enabled": true, "description": "Built-in account for administering the computer", "last": "Yesterday 17:40", "password_age": 12},
+		{"name": "svc_backup", "full": "Backup service", "type": "Standard", "enabled": true, "description": "Service account used by the backup agent", "last": "Today 07:05", "password_age": 186},
+		{"name": "helpdesk", "full": "IT Helpdesk", "type": "Standard", "enabled": true, "description": "Shared desk for tier 1 support", "last": "Today 09:14", "password_age": 74},
+		{"name": "j.hale", "full": "Jordan Hale", "type": "Standard", "enabled": false, "description": "Former contractor · disabled at offboarding", "last": "2026-09-30 16:12", "password_age": 220},
+		{"name": "Guest", "full": "Guest", "type": "Standard", "enabled": false, "description": "Built-in guest account", "last": "Never", "password_age": 0},
+	]
+	local_groups = [
+		{"name": "Administrators", "description": "Full control of the computer", "members": ["Administrator", "a.johnson"]},
+		{"name": "Users", "description": "Standard day-to-day access", "members": ["a.johnson", "svc_backup", "helpdesk", "j.hale", "Guest"]},
+		{"name": "Remote Desktop Users", "description": "May sign in over Remote Desktop", "members": ["helpdesk"]},
+		{"name": "Backup Operators", "description": "Back up and restore every file", "members": []},
+		{"name": "Guests", "description": "Restricted temporary access", "members": ["Guest"]},
+	]
+
+func account_by_name(account_name: String) -> Dictionary:
+	for a in accounts:
+		if String(a["name"]).to_lower() == account_name.strip_edges().to_lower():
+			return a
+	return {}
+
+func group_by_name(group_name: String) -> Dictionary:
+	for g in local_groups:
+		if String(g["name"]) == group_name:
+			return g
+	return {}
+
+func groups_for_account(account_name: String) -> Array:
+	var out: Array = []
+	for g in local_groups:
+		if (g["members"] as Array).has(account_name):
+			out.append(String(g["name"]))
+	return out
+
+func accounts_in_group(group_name: String) -> Array:
+	var g := group_by_name(group_name)
+	if g.is_empty():
+		return []
+	return (g["members"] as Array).duplicate()
+
+func account_privileges(account_name: String) -> Array:
+	var out: Array = []
+	for p in USER_PRIVILEGES:
+		out.append(p)
+	if groups_for_account(account_name).has("Administrators") or String(account_by_name(account_name).get("type", "")) == "Administrator":
+		for p in ADMIN_PRIVILEGES:
+			out.append(p)
+	if groups_for_account(account_name).has("Backup Operators"):
+		for p in ["SeBackupPrivilege", "SeRestorePrivilege"]:
+			if not out.has(p):
+				out.append(p)
+	return out
+
+func is_admin_account(account_name: String) -> bool:
+	return groups_for_account(account_name).has("Administrators") or String(account_by_name(account_name).get("type", "")) == "Administrator"
+
+func add_account(account_name: String, full_name: String, account_type: String) -> String:
+	var clean := account_name.strip_edges()
+	if clean == "":
+		return "An account needs a user name."
+	if not account_by_name(clean).is_empty():
+		return "An account named " + clean + " already exists."
+	var kind := account_type if ACCOUNT_TYPES.has(account_type) else "Standard"
+	accounts.append({"name": clean, "full": full_name.strip_edges() if full_name.strip_edges() != "" else clean, "type": kind, "enabled": true, "description": "Created from Computer Management", "last": "Never", "password_age": 0})
+	add_account_to_group(clean, "Users")
+	if kind == "Administrator":
+		add_account_to_group(clean, "Administrators")
+	log_event("Security", 4720, "Information", machine_name, "A user account was created: " + clean + ".", true)
+	accounts_changed.emit()
+	return "Created account " + clean + "."
+
+func remove_account(account_name: String) -> bool:
+	var a := account_by_name(account_name)
+	if a.is_empty() or account_name == username:
+		return false
+	accounts.erase(a)
+	for g in local_groups:
+		(g["members"] as Array).erase(account_name)
+	log_event("Security", 4726, "Warning", machine_name, "A user account was deleted: " + account_name + ".", true)
+	accounts_changed.emit()
+	return true
+
+func set_account_enabled(account_name: String, enabled: bool) -> bool:
+	var a := account_by_name(account_name)
+	if a.is_empty():
+		return false
+	if account_name == username and not enabled:
+		return false
+	if bool(a["enabled"]) == enabled:
+		return true
+	a["enabled"] = enabled
+	log_event("Security", 4722 if enabled else 4725, "Information", machine_name, "A user account was " + ("enabled" if enabled else "disabled") + ": " + account_name + ".", true)
+	accounts_changed.emit()
+	return true
+
+func set_account_type(account_name: String, account_type: String) -> bool:
+	var a := account_by_name(account_name)
+	if a.is_empty() or not ACCOUNT_TYPES.has(account_type):
+		return false
+	a["type"] = account_type
+	if account_type == "Administrator":
+		add_account_to_group(account_name, "Administrators")
+	else:
+		remove_account_from_group(account_name, "Administrators")
+	log_event("Security", 4732, "Warning", machine_name, "" + account_name + " was changed to a " + account_type.to_lower() + " account.", true)
+	accounts_changed.emit()
+	return true
+
+func set_account_password(account_name: String, password: String) -> String:
+	var a := account_by_name(account_name)
+	if a.is_empty():
+		return "That account does not exist."
+	if password.length() < 8:
+		return "The password must be at least 8 characters."
+	a["password_age"] = 0
+	log_event("Security", 4724, "Information", machine_name, "An attempt was made to reset the password of " + account_name + ".", true)
+	accounts_changed.emit()
+	return "Password reset for " + account_name + "."
+
+func add_account_to_group(account_name: String, group_name: String) -> bool:
+	var g := group_by_name(group_name)
+	if g.is_empty() or account_by_name(account_name).is_empty():
+		return false
+	var members: Array = g["members"]
+	if members.has(account_name):
+		return true
+	members.append(account_name)
+	log_event("Security", 4732, "Information", machine_name, account_name + " was added to the " + group_name + " group.", true)
+	accounts_changed.emit()
+	return true
+
+func remove_account_from_group(account_name: String, group_name: String) -> bool:
+	var g := group_by_name(group_name)
+	if g.is_empty():
+		return false
+	var members: Array = g["members"]
+	if not members.has(account_name):
+		return false
+	members.erase(account_name)
+	log_event("Security", 4733, "Warning", machine_name, account_name + " was removed from the " + group_name + " group.", true)
+	accounts_changed.emit()
+	return true
+
+# --- Network interfaces, routing and connections -------------------------
+var interfaces: Array = []
+var routes: Array = []
+var connections: Array = []
+var dns_cache: Array = []
+
+func _build_interfaces() -> void:
+	if not interfaces.is_empty():
+		return
+	interfaces = [
+		{"name": "Ethernet", "description": "Intel I219-V Gigabit", "type": "ethernet", "mac": "3c:52:82:1a:7f:04", "ip": local_ip, "mask": subnet_mask, "gateway": gateway, "dns": dns_servers, "speed": "1 Gbps", "dhcp": true, "enabled": true, "dhcp_server": "10.20.4.1"},
+		{"name": "Wi-Fi", "description": "Intel Wi-Fi 6E AX211", "type": "wifi", "mac": "8c:c6:81:44:9b:2e", "ip": "", "mask": "", "gateway": "", "dns": "", "speed": "Disconnected", "dhcp": true, "enabled": false, "dhcp_server": ""},
+		{"name": "VANTA VPN", "description": "VANTA Secure Tunnel Adapter", "type": "vpn", "mac": "00:ff:56:41:4e:54", "ip": "10.20.12.17", "mask": "255.255.255.0", "gateway": "10.20.12.1", "dns": dns_servers, "speed": "180 Mbps", "dhcp": false, "enabled": true, "dhcp_server": ""},
+		{"name": "Loopback", "description": "Software loopback interface 1", "type": "loopback", "mac": "", "ip": "127.0.0.1", "mask": "255.0.0.0", "gateway": "", "dns": "", "speed": "1 Gbps", "dhcp": false, "enabled": true, "dhcp_server": ""},
+	]
+	routes = [
+		{"destination": "0.0.0.0", "mask": "0.0.0.0", "gateway": gateway, "metric": 25, "interface": "Ethernet", "note": "Default route"},
+		{"destination": "10.20.4.0", "mask": "255.255.255.0", "gateway": "On-link", "metric": 281, "interface": "Ethernet", "note": "Corporate LAN"},
+		{"destination": "127.0.0.0", "mask": "255.0.0.0", "gateway": "On-link", "metric": 331, "interface": "Loopback", "note": "Loopback"},
+		{"destination": "10.20.12.0", "mask": "255.255.255.0", "gateway": "On-link", "metric": 21, "interface": "VANTA VPN", "note": "VPN pool"},
+		{"destination": "10.20.8.0", "mask": "255.255.255.0", "gateway": "10.20.4.1", "metric": 30, "interface": "Ethernet", "note": "Client DMZ via gateway"},
+	]
+	connections = [
+		{"proto": "TCP", "local": local_ip + ":50234", "remote": "10.20.4.31:8080", "state": "Established", "pid": 4188, "process": "OUTLOOK.EXE"},
+		{"proto": "TCP", "local": local_ip + ":50110", "remote": "10.20.4.10:88", "state": "Established", "pid": 720, "process": "svchost.exe"},
+		{"proto": "TCP", "local": local_ip + ":50322", "remote": "10.20.4.12:445", "state": "Established", "pid": 816, "process": "explorer.exe"},
+		{"proto": "UDP", "local": local_ip + ":51234", "remote": "10.20.0.10:53", "state": "Listening", "pid": 720, "process": "svchost.exe"},
+		{"proto": "TCP", "local": local_ip + ":50777", "remote": "185.220.101.45:443", "state": "Blocked", "pid": 2964, "process": "VANTA-Sync.exe"},
+		{"proto": "TCP", "local": "10.20.12.17:50988", "remote": "10.20.12.14:443", "state": "Established", "pid": 4652, "process": "vpncli.exe"},
+		{"proto": "TCP", "local": local_ip + ":49", "remote": "0.0.0.0:0", "state": "Listening", "pid": 4, "process": "System"},
+	]
+	dns_cache = [
+		{"name": "acme.example", "address": "10.20.8.10", "type": "A", "ttl": 292},
+		{"name": "acme-app-01.vanta.local", "address": "10.20.4.31", "type": "A", "ttl": 1180},
+		{"name": "dc-01.vanta.local", "address": "10.20.4.10", "type": "A", "ttl": 1180},
+		{"name": "update-checker.example", "address": "185.220.101.45", "type": "A", "ttl": 41},
+		{"name": "vanta.security", "address": "10.20.8.10", "type": "A", "ttl": 640},
+	]
+
+func interface_by_name(interface_name: String) -> Dictionary:
+	for i in interfaces:
+		if String(i["name"]) == interface_name:
+			return i
+	return {}
+
+func active_interface() -> Dictionary:
+	for i in interfaces:
+		if String(i["type"]) == "ethernet" and bool(i["enabled"]):
+			return i
+	return {}
+
+func set_interface_enabled(interface_name: String, enabled: bool) -> bool:
+	var i := interface_by_name(interface_name)
+	if i.is_empty():
+		return false
+	if String(i["type"]) == "loopback":
+		return false
+	if bool(i["enabled"]) == enabled:
+		return true
+	i["enabled"] = enabled
+	if enabled and String(i["type"]) == "ethernet":
+		i["ip"] = local_ip
+		i["mask"] = subnet_mask
+		i["gateway"] = gateway
+		i["dns"] = dns_servers
+		i["speed"] = "1 Gbps"
+	elif not enabled and String(i["type"]) == "ethernet":
+		i["ip"] = ""
+		i["mask"] = ""
+		i["gateway"] = ""
+		i["dns"] = ""
+		i["speed"] = "Disconnected"
+	i["dhcp_server"] = "" if not enabled else ("10.20.4.1" if String(i["type"]) == "ethernet" else String(i.get("dhcp_server", "")))
+	if String(i["type"]) == "ethernet":
+		set_network(enabled)
+	if String(i["type"]) == "vpn":
+		set_vpn(enabled)
+	log_event("System", 27, "Information", machine_name, "Network adapter " + interface_name + " is now " + ("enabled" if enabled else "disabled") + ".", true)
+	network_changed.emit()
+	return true
+
+func connection_rows() -> Array:
+	var out: Array = []
+	for c in connections:
+		if not network_connected and String(c["proto"]) == "TCP" and String(c["state"]) == "Established":
+			continue
+		out.append(c)
+	return out
+
+func ping_target(query: String) -> Dictionary:
+	if not network_connected:
+		return {"ok": false, "latency": 0, "text": "The network adapter is disconnected."}
+	var target := query.strip_edges()
+	if target == "":
+		return {"ok": false, "latency": 0, "text": "Name or address required."}
+	var h := resolve_host(target)
+	if h.is_empty():
+		log_event("Network", 1014, "Warning", machine_name, "Name resolution failed for " + target + ".", true)
+		return {"ok": false, "latency": 0, "text": "Ping request could not find host " + target + "."}
+	if not machine_online(String(h["ip"])):
+		log_event("Network", 1014, "Warning", machine_name, "Echo request to " + String(h["ip"]) + " timed out.", true)
+		return {"ok": false, "latency": 0, "text": "Request timed out (host is off)."}
+	var latency := 1 + int(h["latency"])
+	log_event("Network", 1014, "Information", machine_name, "Echo reply from " + String(h["ip"]) + ": time=" + str(latency) + "ms.")
+	return {"ok": true, "latency": latency, "text": "Reply from " + String(h["ip"]) + ": time=" + str(latency) + "ms TTL=" + str(int(h["ttl"]))}
+
+# --- Remote machines -----------------------------------------------------
+# Each host keeps its own power, uptime and load, so a remote machine is a
+# simulated computer rather than a row in a scan table.
+var machine_overrides: Dictionary = {}
+var remote_sessions: Array = []
+
+func _host_seed(ip: String) -> int:
+	var total := 17
+	for i in range(ip.length()):
+		total = (total * 31 + ip.unicode_at(i)) % 9973
+	return total
+
+func machine_state(ip: String) -> Dictionary:
+	var h := host_by_ip(ip)
+	if h.is_empty():
+		return {}
+	var seed := _host_seed(ip)
+	var override: Dictionary = {}
+	var raw = machine_overrides.get(ip)
+	if typeof(raw) == TYPE_DICTIONARY:
+		override = raw
+	var power := String(override.get("power", "On"))
+	var online := power == "On"
+	var users: Array = h["users"]
+	var logged := String(users[0]) if not users.is_empty() else "SYSTEM"
+	var protocol := ""
+	if host_ip_has_port(ip, 3389) == "open":
+		protocol = "RDP"
+	elif host_ip_has_port(ip, 22) == "open":
+		protocol = "SSH"
+	return {
+		"ip": ip,
+		"hostname": String(h["hostname"]),
+		"role": String(h["role"]),
+		"os": String(h["os"]),
+		"power": power,
+		"online": online,
+		"uptime": duration_text(float(600 + (seed % 52000) * 60)) if online else "—",
+		"user": logged,
+		"cpu": 0.0 if not online else float(5 + seed % 47),
+		"ram": 0.0 if not online else float(22 + seed % 58),
+		"disk": float(24 + seed % 61),
+		"processes": 0 if not online else 38 + seed % 120,
+		"services": 0 if not online else 42 + seed % 90,
+		"patches": 100 - seed % 18,
+		"protocol": protocol,
+		"maintenance": String(override.get("maintenance", "")),
+		"boot": String(override.get("boot", "2026-12-0" + str(1 + seed % 8) + " 06:" + "%02d" % (seed % 60))),
+	}
+
+func host_ip_has_port(ip: String, port: int) -> String:
+	var h := host_by_ip(ip)
+	for p in h.get("ports", []):
+		if int((p as Dictionary).get("port", -1)) == port:
+			return String((p as Dictionary).get("state", ""))
+	return ""
+
+func machine_online(ip: String) -> bool:
+	var state := machine_state(ip)
+	return not state.is_empty() and bool(state["online"])
+
+func machines() -> Array:
+	var out: Array = []
+	for h in hosts:
+		out.append(machine_state(String(h["ip"])))
+	return out
+
+func set_machine_power(ip: String, on: bool) -> bool:
+	var state := machine_state(ip)
+	if state.is_empty():
+		return false
+	if not machine_overrides.has(ip):
+		machine_overrides[ip] = {}
+	var entry: Dictionary = machine_overrides[ip]
+	entry["power"] = "On" if on else "Off"
+	machine_overrides[ip] = entry
+	if not on:
+		disconnect_machine(ip, true)
+	log_event("System", 6005 if on else 6006, "Information", String(state["hostname"]), "The system " + ("started" if on else "shut down") + " (remote power control).", true)
+	machines_changed.emit()
+	return true
+
+func connect_machine(ip: String) -> Dictionary:
+	var state := machine_state(ip)
+	if state.is_empty():
+		return {"ok": false, "reason": "That address is not in the asset list."}
+	if not bool(state["online"]):
+		return {"ok": false, "reason": "The machine is powered off."}
+	if remote_session_for(ip) != -1:
+		return {"ok": true, "reason": "already connected", "protocol": String(state["protocol"])}
+	var protocol := String(state["protocol"])
+	if protocol == "":
+		return {"ok": false, "reason": "No remote shell is exposed on this host."}
+	remote_sessions.append({"ip": ip, "protocol": protocol, "user": String(state["user"]), "since": sim_clock_text()})
+	log_event("Security", 4624, "Information", String(state["hostname"]), "An account was successfully logged on over " + protocol + ". Account: " + String(state["user"]) + ". Source: " + local_ip + ".", true)
+	machines_changed.emit()
+	return {"ok": true, "reason": "connected", "protocol": protocol}
+
+func remote_session_for(ip: String) -> int:
+	for i in range(remote_sessions.size()):
+		if String((remote_sessions[i] as Dictionary).get("ip", "")) == ip:
+			return i
+	return -1
+
+func disconnect_machine(ip: String, quiet: bool = false) -> bool:
+	var at := remote_session_for(ip)
+	if at < 0:
+		return false
+	remote_sessions.remove_at(at)
+	if not quiet:
+		var state := machine_state(ip)
+		log_event("Security", 4634, "Information", String(state.get("hostname", ip)), "An account was logged off. Session ended from " + machine_name + ".")
+	machines_changed.emit()
+	return true
+
+# --- Storage ------------------------------------------------------------
+const ACL_LEVELS := ["Full control", "Modify", "Read & execute", "Read", "Write"]
+var storage_disks: Array = []
+var storage_volumes: Array = []
+var acl_overrides: Dictionary = {}
+
+func _build_storage() -> void:
+	if not storage_disks.is_empty():
+		return
+	storage_disks = [
+		{"disk": "Disk 0", "model": "Samsung PM9A1 NVMe", "bus": "NVMe", "size_gb": 953.9, "health": "Healthy", "temperature": 38},
+		{"disk": "Disk 1", "model": "VANTA Vault USB 3.2", "bus": "USB", "size_gb": 57.3, "health": "Warning", "temperature": 44},
+	]
+	storage_volumes = [
+		{"id": "C:", "disk": "Disk 0", "label": "OS", "fs": "NTFS", "total_gb": 476.9, "base_used_gb": 212.4, "path": "/", "status": "Healthy", "boot": true},
+		{"id": "D:", "disk": "Disk 0", "label": "DATA", "fs": "NTFS", "total_gb": 477.0, "base_used_gb": 88.6, "path": "", "status": "Healthy", "boot": false},
+		{"id": "E:", "disk": "Disk 1", "label": "EVIDENCE", "fs": "exFAT", "total_gb": 57.3, "base_used_gb": 31.2, "path": "", "status": "Healthy", "boot": false},
+	]
+
+func volume_by_id(volume_id: String) -> Dictionary:
+	for v in storage_volumes:
+		if String(v["id"]) == volume_id:
+			return v
+	return {}
+
+func disk_by_name(disk_name: String) -> Dictionary:
+	for d in storage_disks:
+		if String(d["disk"]) == disk_name:
+			return d
+	return {}
+
+# Used space includes the live file system, so a download or a new folder moves
+# the bar on the volume that holds it.
+func volume_usage(volume: Dictionary) -> Dictionary:
+	var total := float(volume.get("total_gb", 1.0))
+	var used := float(volume.get("base_used_gb", 0.0))
+	var path := String(volume.get("path", ""))
+	if path != "":
+		used += float(disk_usage_bytes(path)) / 1073741824.0
+	used = clampf(used, 0.0, total - 0.4)
+	return {"used": used, "free": total - used, "total": total, "percent": used / total * 100.0}
+
+func storage_disks_view() -> Array:
+	var out: Array = []
+	for d in storage_disks:
+		var volumes: Array = []
+		for v in storage_volumes:
+			if String(v["disk"]) != String(d["disk"]):
+				continue
+			var copy: Dictionary = (v as Dictionary).duplicate(true)
+			var usage := volume_usage(v)
+			copy["used_gb"] = usage["used"]
+			copy["free_gb"] = usage["free"]
+			copy["percent"] = usage["percent"]
+			volumes.append(copy)
+		var copy_disk: Dictionary = (d as Dictionary).duplicate(true)
+		copy_disk["volumes"] = volumes
+		if String(d["health"]) != "Healthy":
+			copy_disk["health"] = "Warning"
+		out.append(copy_disk)
+	return out
+
+func folder_acl(path: String) -> Array:
+	var out: Array = []
+	var defaults := [
+		{"principal": "Administrators", "level": "Full control", "allow": true, "inherited": true},
+		{"principal": "SYSTEM", "level": "Full control", "allow": true, "inherited": true},
+		{"principal": "Users", "level": "Read & execute", "allow": true, "inherited": true},
+	]
+	if path.begins_with("/Documents/Clients"):
+		defaults.append({"principal": "helpdesk", "level": "Read", "allow": true, "inherited": false})
+	if path == "/Recycle Bin":
+		defaults.append({"principal": String(username), "level": "Modify", "allow": true, "inherited": false})
+	for entry in defaults:
+		out.append(entry)
+	var raw = acl_overrides.get(path)
+	if typeof(raw) == TYPE_ARRAY:
+		for entry in raw:
+			if typeof(entry) != TYPE_DICTIONARY:
+				continue
+			var principal := String((entry as Dictionary).get("principal", ""))
+			var replaced := false
+			for i in range(out.size()):
+				if String((out[i] as Dictionary).get("principal", "")) == principal:
+					out[i] = (entry as Dictionary).duplicate(true)
+					replaced = true
+					break
+			if not replaced:
+				out.append((entry as Dictionary).duplicate(true))
+	return out
+
+func set_acl_entry(path: String, principal: String, level: String, allow: bool = true) -> bool:
+	if not ACL_LEVELS.has(level) or resolve(path).is_empty():
+		return false
+	if principal.strip_edges() == "":
+		return false
+	var entries: Array = []
+	var raw = acl_overrides.get(path)
+	if typeof(raw) == TYPE_ARRAY:
+		entries = (raw as Array).duplicate(true)
+	var replaced := false
+	for i in range(entries.size()):
+		if String((entries[i] as Dictionary).get("principal", "")) == principal:
+			entries[i] = {"principal": principal, "level": level, "allow": allow, "inherited": false}
+			replaced = true
+	if not replaced:
+		entries.append({"principal": principal, "level": level, "allow": allow, "inherited": false})
+	acl_overrides[path] = entries
+	log_event("Security", 4670, "Warning", machine_name, "Permissions on " + path + " were changed: " + principal + " " + ("allowed" if allow else "denied") + " " + level.to_lower() + ".", true)
+	storage_changed.emit()
+	return true
+
+func remove_acl_entry(path: String, principal: String) -> bool:
+	var raw = acl_overrides.get(path)
+	if typeof(raw) != TYPE_ARRAY:
+		return false
+	var kept: Array = []
+	var removed := false
+	for entry in raw:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		if String((entry as Dictionary).get("principal", "")) == principal:
+			removed = true
+			continue
+		kept.append(entry)
+	if not removed:
+		return false
+	acl_overrides[path] = kept
+	storage_changed.emit()
+	return true
+
+func acl_text(path: String) -> String:
+	var parts: Array = []
+	for entry in folder_acl(path):
+		parts.append(String(entry["principal"]) + " " + ("Allow" if bool(entry["allow"]) else "Deny") + " " + String(entry["level"]))
+	return "; ".join(PackedStringArray(parts))
+
+# --- Process introspection ---------------------------------------------
+func process_tree_rows() -> Array:
+	var procs := sample_processes()
+	var by_pid: Dictionary = {}
+	for p in procs:
+		by_pid[int(p["pid"])] = p
+	var children: Dictionary = {}
+	var roots: Array = []
+	for p in procs:
+		var parent := int(p.get("parent", 0))
+		if parent == 0 or not by_pid.has(parent):
+			roots.append(p)
+		else:
+			if not children.has(parent):
+				children[parent] = []
+			children[parent].append(p)
+	var out: Array = []
+	for root in roots:
+		_append_tree_row(root, children, 0, out)
+	return out
+
+func _append_tree_row(proc: Dictionary, children: Dictionary, depth: int, out: Array) -> void:
+	var row: Dictionary = proc.duplicate(true)
+	row["depth"] = depth
+	out.append(row)
+	var kids = children.get(int(proc["pid"]), [])
+	for kid in kids:
+		_append_tree_row(kid, children, depth + 1, out)
+
+func process_details(pid: int) -> Dictionary:
+	var p := process_by_pid(pid)
+	if p.is_empty():
+		return {}
+	var seed := _host_seed(str(pid))
+	var parent := process_by_pid(int(p.get("parent", 0)))
+	var started := "09:" + "%02d" % (8 + seed % 46) + ":" + "%02d" % (seed % 60)
+	return {
+		"pid": pid,
+		"name": String(p["name"]),
+		"path": String(p.get("path", "")),
+		"user": String(p.get("user", "SYSTEM")),
+		"service": String(p.get("service", "")),
+		"parent": int(p.get("parent", 0)),
+		"parent_name": String(parent.get("name", "—")),
+		"priority": String(p.get("priority", "Normal")),
+		"kind": String(p.get("kind", "app")),
+		"status": String(p.get("status", "Running")),
+		"threads": 4 + seed % 42,
+		"handles": 120 + seed % 1800,
+		"started": started,
+		"command": String(p.get("path", "")) + ("" if String(p.get("service", "")) == "" else " -service"),
+		"protected": bool(p.get("protected", false)),
+	}
+
+func end_process_tree(pid: int) -> Array:
+	var procs := sample_processes()
+	var targets: Array = [pid]
+	var grew := true
+	while grew:
+		grew = false
+		for p in procs:
+			var child_pid := int(p["pid"])
+			if targets.has(child_pid):
+				continue
+			if targets.has(int(p.get("parent", 0))):
+				targets.append(child_pid)
+				grew = true
+	var done: Array = []
+	for target in targets:
+		var result := end_process(int(target))
+		if bool(result.get("ok", false)):
+			done.append(result)
+	return done
+
+func process_count() -> int:
+	return sample_processes().size()
 
 var employees: Array = []
 var announcements: Array = []
@@ -2974,6 +3614,7 @@ var activity_net := 0.0
 # Every application has its own weight. Task Manager reads these per program
 # instead of scaling one number by how many windows happen to be open.
 const APP_LOAD := {
+	"compmgmt": {"cpu": 2.6, "ram": 268.0},
 	"browser": {"cpu": 3.8, "ram": 940.0},
 	"chat": {"cpu": 1.8, "ram": 330.0},
 	"explorer": {"cpu": 1.5, "ram": 205.0},
@@ -3107,6 +3748,7 @@ func set_vpn(on: bool) -> void:
 		return
 	vpn_connected = on
 	push_notification("VANTA VPN", "Connected to VANTA Corporate VPN." if on else "VPN tunnel closed.", "Network")
+	log_event("Network", 4002, "Information", machine_name, "The VANTA VPN tunnel " + ("came up (10.20.12.17)." if on else "closed.") + "")
 	settings_changed.emit()
 
 func set_network(on: bool) -> void:
@@ -3114,6 +3756,7 @@ func set_network(on: bool) -> void:
 		return
 	network_connected = on
 	push_notification("Network", "Ethernet connection restored." if on else "Network connection lost.", "Network")
+	log_event("Network", 27, "Warning" if not on else "Information", machine_name, "The Ethernet adapter is " + ("connected." if on else "disconnected."))
 	settings_changed.emit()
 
 func set_edr(state: String) -> void:
@@ -3121,6 +3764,7 @@ func set_edr(state: String) -> void:
 		return
 	edr_state = state
 	push_notification("VANTA Endpoint Protection", state, "Security")
+	log_event("EDR", 1150, "Warning" if state != "Protected" else "Information", machine_name, "Endpoint protection state changed: " + state + ".")
 	settings_changed.emit()
 
 # --- Live performance ---------------------------------------------------
@@ -3512,6 +4156,9 @@ func _build_session_defaults() -> void:
 	_build_notes()
 	_build_env()
 	_build_processes()
+	_build_accounts()
+	_build_interfaces()
+	_build_storage()
 	_build_filesystem()
 	_build_company()
 	_build_cyber()
@@ -3531,6 +4178,16 @@ func _reset_session() -> void:
 	ended_processes.clear()
 	process_priorities.clear()
 	pdf_bookmarks.clear()
+	event_log = []
+	event_seq = 0
+	accounts = []
+	local_groups = []
+	interfaces = []
+	machine_overrides = {}
+	remote_sessions = []
+	storage_disks = []
+	storage_volumes = []
+	acl_overrides = {}
 	_company_ready = false
 	_mission_ready = false
 	_career_ready = false
@@ -3776,6 +4433,13 @@ func _payload() -> Dictionary:
 		"web_pages": web_pages,
 		"startup": startup_disabled,
 		"remote": remote_state,
+		"events": event_log.duplicate(true),
+		"event_seq": event_seq,
+		"accounts": accounts.duplicate(true),
+		"groups": local_groups.duplicate(true),
+		"interfaces": interfaces.duplicate(true),
+		"machines": machine_overrides.duplicate(true),
+		"acl": acl_overrides.duplicate(true),
 		"notes": notes,
 		"note_seq": note_seq,
 		"calc": calc_history,
@@ -3920,6 +4584,48 @@ func _apply_saved(data: Dictionary) -> void:
 			var copy: Dictionary = (entry as Dictionary).duplicate(true)
 			_repath(copy["root"])
 			remote_state[String(key)] = copy
+	var ev_log = data.get("events")
+	if typeof(ev_log) == TYPE_ARRAY:
+		var saved_events: Array = []
+		for raw in ev_log:
+			if typeof(raw) != TYPE_DICTIONARY:
+				continue
+			saved_events.append((raw as Dictionary).duplicate(true))
+		event_log = saved_events
+		event_seq = maxi(int(data.get("event_seq", event_log.size())), event_log.size())
+	var accts = data.get("accounts")
+	if typeof(accts) == TYPE_ARRAY and not (accts as Array).is_empty():
+		var saved_accounts: Array = []
+		for raw in accts:
+			if typeof(raw) != TYPE_DICTIONARY:
+				continue
+			saved_accounts.append((raw as Dictionary).duplicate(true))
+		if not saved_accounts.is_empty():
+			accounts = saved_accounts
+	var grps = data.get("groups")
+	if typeof(grps) == TYPE_ARRAY and not (grps as Array).is_empty():
+		var saved_groups: Array = []
+		for raw in grps:
+			if typeof(raw) != TYPE_DICTIONARY:
+				continue
+			saved_groups.append((raw as Dictionary).duplicate(true))
+		if not saved_groups.is_empty():
+			local_groups = saved_groups
+	var ifs = data.get("interfaces")
+	if typeof(ifs) == TYPE_ARRAY and not (ifs as Array).is_empty():
+		var saved_ifaces: Array = []
+		for raw in ifs:
+			if typeof(raw) != TYPE_DICTIONARY:
+				continue
+			saved_ifaces.append((raw as Dictionary).duplicate(true))
+		if not saved_ifaces.is_empty():
+			interfaces = saved_ifaces
+	var machines_saved = data.get("machines")
+	if typeof(machines_saved) == TYPE_DICTIONARY:
+		machine_overrides = (machines_saved as Dictionary).duplicate(true)
+	var acl_saved = data.get("acl")
+	if typeof(acl_saved) == TYPE_DICTIONARY:
+		acl_overrides = (acl_saved as Dictionary).duplicate(true)
 	var nt = data.get("notes")
 	if typeof(nt) == TYPE_ARRAY:
 		var saved_notes: Array = []
