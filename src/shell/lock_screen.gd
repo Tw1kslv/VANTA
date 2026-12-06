@@ -11,7 +11,9 @@ var _clock: Label
 var _date: Label
 var _meta: Label
 var _hint: Label
+var _entry: LineEdit
 var _timer: Timer
+var _attempts := 0
 
 func setup(end_of_shift: bool) -> void:
 	_end_of_shift = end_of_shift
@@ -74,14 +76,40 @@ func setup(end_of_shift: bool) -> void:
 	who.add_theme_constant_override("separation", -2)
 	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	foot.add_child(who)
-	who.add_child(Ui.label(OSState.user_name, 14, Ui.TEXT))
-	who.add_child(Ui.label(OSState.machine_name + " · " + OSState.domain, 11, Ui.TEXT_FAINT))
+	who.add_child(Ui.label(OSState.session_account_full(), 14, Ui.TEXT))
+	who.add_child(Ui.label(OSState.session_user() + " · " + OSState.machine_name + " · " + OSState.domain, 11, Ui.TEXT_FAINT))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	foot.add_child(spacer)
 	_hint = Ui.label("", 11, Ui.TEXT_DIM)
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.custom_minimum_size = Vector2(380, 0)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	foot.add_child(_hint)
+	var signin := HBoxContainer.new()
+	signin.add_theme_constant_override("separation", 10)
+	v.add_child(signin)
+	_entry = LineEdit.new()
+	_entry.secret = true
+	_entry.placeholder_text = "Password for " + OSState.session_user()
+	_entry.custom_minimum_size = Vector2(320, 36)
+	_entry.add_theme_font_size_override("font_size", 13)
+	_entry.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.08), 7, Color(1, 1, 1, 0.16)))
+	_entry.add_theme_stylebox_override("focus", Ui.box(Color(1, 1, 1, 0.12), 7, Ui.ACCENT))
+	_entry.text_submitted.connect(func(_text: String) -> void: _attempt())
+	signin.add_child(_entry)
+	var button := Button.new()
+	button.text = "Sign in"
+	button.custom_minimum_size = Vector2(118, 36)
+	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.22), 7, Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.5)))
+	button.add_theme_stylebox_override("hover", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.32), 7, Ui.ACCENT))
+	button.add_theme_stylebox_override("pressed", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.42), 7, Ui.ACCENT))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.pressed.connect(_attempt)
+	signin.add_child(button)
+	_entry.grab_focus.call_deferred()
 	_timer = Timer.new()
 	_timer.wait_time = 1.0
 	_timer.autostart = true
@@ -105,17 +133,37 @@ func _tick() -> void:
 	if over:
 		_meta.text = "Day %d · end of shift" % OSState.shift_day
 		_meta.add_theme_color_override("font_color", Ui.DANGER)
-		_hint.text = "Press Enter to sign off"
+		if _attempts == 0:
+			_hint.text = "Sign in to continue"
 	else:
 		_meta.text = "Day %d · shift ends in %s" % [OSState.shift_day, OSState.shift_remaining_text()]
 		_meta.add_theme_color_override("font_color", Ui.WARN if OSState.shift_remaining_minutes() <= 60 else Ui.TEXT_DIM)
-		_hint.text = "Press Enter to sign in"
+		if _attempts == 0:
+			_hint.text = "Sign in to unlock this workstation"
+
+# The lock screen checks the account's password. Wrong answers count against
+# the same lockout policy as every other sign-in.
+func _attempt() -> void:
+	if _entry == null or not is_instance_valid(_entry):
+		return
+	var result := OSState.attempt_logon(OSState.session_user(), _entry.text, "Console")
+	if bool(result.get("ok", false)):
+		_unlock()
+		return
+	_attempts += 1
+	var reason := String(result.get("reason", "Sign-in failed."))
+	if _attempts >= 2:
+		var account := OSState.account_by_name(OSState.session_user())
+		var known := String(account.get("password", ""))
+		if known != "":
+			reason += " Training hint: this workstation's password is " + known + "."
+	_hint.text = reason
+	_hint.add_theme_color_override("font_color", Ui.DANGER)
+	_entry.clear()
+	_entry.grab_focus()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		_unlock()
-		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.pressed:
+	if _end_of_shift and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		_unlock()
 		get_viewport().set_input_as_handled()
 

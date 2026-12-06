@@ -26,6 +26,10 @@ func _find_grid(node: Node):
 	return null
 
 func _ready() -> void:
+	# Start from a clean session: the credential and permission checks need the
+	# seeded accounts, not whatever a previous run left behind.
+	OSState.discard_save()
+	OSState.session_ready = false
 	var main = load("res://src/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().process_frame
@@ -781,7 +785,7 @@ func _ready() -> void:
 
 	# --- Storage and permissions --------------------------------------------
 	var disks_view: Array = OSState.storage_disks_view()
-	_check(disks_view.size() == 2 and (disks_view[0] as Dictionary)["volumes"].size() == 2, "disks and their volumes are modelled")
+	_check(disks_view.size() >= 2 and (disks_view[0] as Dictionary)["volumes"].size() == 2, "disks and their volumes are modelled")
 	var c_volume: Dictionary = OSState.volume_by_id("C:")
 	var c_usage: Dictionary = OSState.volume_usage(c_volume)
 	_check(float(c_usage["used"]) > 0.0 and float(c_usage["percent"]) > 0.0, "volume usage is calculated")
@@ -822,7 +826,7 @@ func _ready() -> void:
 		var console = console_window.content
 		await get_tree().process_frame
 		var empty_pages: Array = []
-		for page_id in ["processes", "services", "users", "network", "machines", "events", "storage"]:
+		for page_id in ["processes", "services", "users", "network", "machines", "events", "registry", "storage"]:
 			console.show_page(String(page_id))
 			await get_tree().process_frame
 			if console._body.get_child_count() == 0:
@@ -838,9 +842,163 @@ func _ready() -> void:
 		main.windows.close(console_window)
 		await get_tree().process_frame
 
+	# --- Authentication and account policy ---------------------------------
+	var analyst := OSState.session_user()
+	var analyst_password := String(OSState.account_by_name(analyst).get("password", ""))
+	_check(OSState.account_status(analyst) == "Enabled", "the signed-in account is enabled")
+	_check(not bool(OSState.attempt_logon("j.hale", "Contractor#22")["ok"]), "a disabled account cannot sign in")
+	var expired := OSState.attempt_logon("helpdesk", "Helpdesk#1", "Console")
+	_check(not bool(expired["ok"]) and String(expired["reason"]).contains("expired"), "an expired password is refused")
+	_check(OSState.password_expired("helpdesk"), "password expiry is reported for the account")
+	for i in range(5):
+		OSState.attempt_logon("Administrator", "not-the-password", "Console")
+	_check(OSState.account_locked("Administrator"), "five failed attempts lock the account")
+	_check(not bool(OSState.attempt_logon("Administrator", "Adm1n#Vanta")["ok"]), "a locked account refuses the correct password")
+	_check(OSState.unlock_account("Administrator"), "an administrator can unlock the account")
+	_check(bool(OSState.attempt_logon("Administrator", "Adm1n#Vanta")["ok"]), "the unlocked account signs in again")
+	_check(OSState.change_own_password("Administrator", "wrong-password", "NewPass#2026").contains("incorrect"), "a password change needs the current password")
+	_check(OSState.change_own_password("Administrator", "Adm1n#Vanta", "NewPass#2026").contains("changed"), "the owner can change their own password")
+	_check(bool(OSState.attempt_logon("Administrator", "NewPass#2026")["ok"]), "the changed password works")
+	_check(OSState.set_account_password("Administrator", "Adm1n#Vanta") != "", "an administrator can reset another password")
+
+	# --- Rights resolve from groups and ACLs --------------------------------
+	_check(OSState.can("admin", "/"), "the signed-in analyst holds administrative rights")
+	_check(OSState.can("write", "/Documents"), "administrators may write anywhere")
+	_check(OSState.groups_for_account("helpdesk").has("Remote Desktop Users"), "the helpdesk account is directly in Remote Desktop Users")
+	_check(OSState.groups_for_account("helpdesk").has("Users"), "nested group membership is inherited from Users")
+	var switched := OSState.switch_account("svc_backup", "Svc!Backup2026")
+	_check(bool(switched["ok"]) and OSState.session_user() == "svc_backup", "the interactive session switches to a standard account")
+	_check(not OSState.can("admin", "/"), "admin operations are denied to the standard user")
+	_check(not OSState.set_service("Spooler", true), "a standard user cannot start a service")
+	_check(not bool(OSState.add_account("intruder", "Intruder", "Administrator").begins_with("Created")), "a standard user cannot create accounts")
+	_check(not OSState.set_acl_entry("/Documents", "svc_backup", "Full control", true), "a standard user cannot rewrite ACLs")
+	_check(OSState.can("read", "/Documents/Clients"), "the standard user may read the client folder")
+	_check(not OSState.can("write", "/Documents/Clients"), "the ACL denies modification to the standard user")
+	_check(not OSState.write_file("/Documents/Clients/denied.txt", "x"), "a denied write does not happen")
+	_check(OSState.resolve("/Documents/Clients/denied.txt").is_empty(), "the denied file was not created")
+	_check(not OSState.make_folder("/Program Files", "Denied"), "the program folder is read-only for standard users")
+	_check(OSState.denial_count > 2, "denials are counted and written to the security log")
+	var back := OSState.switch_account(analyst, analyst_password)
+	_check(bool(back["ok"]) and OSState.session_user() == analyst, "the analyst signs back in")
+	_check(OSState.can("write", "/Documents"), "administration is restored with the account")
+
+	# --- ACL changes take effect --------------------------------------------
+	_check(OSState.set_acl_entry("/Documents/Clients", "Users", "Modify", true), "an administrator can grant a right")
+	var standard_rights := OSState.effective_rights("/Documents/Clients", "svc_backup")
+	_check(bool(standard_rights["write"]), "the grant reaches the standard account through its group")
+	OSState.set_acl_entry("/Documents/Clients", "Users", "Read", true)
+	_check(not bool(OSState.effective_rights("/Documents/Clients", "svc_backup")["write"]), "revoking the grant takes the right away")
+
+	# --- Services: dependencies, lifecycle and recovery ---------------------
+	_check(OSState.service_dependencies("VantaVPN").has("Dnscache"), "a service lists what it depends on")
+	OSState.set_service("Dnscache", false)
+	_check(OSState.service_start_blockers("VantaVPN").has("Dnscache"), "a stopped dependency blocks its dependents")
+	_check(not OSState.set_service("VantaVPN", true), "the dependent service refuses to start")
+	OSState.set_service("Dnscache", true)
+	_check(OSState.set_service("VantaVPN", true), "the dependent starts once its dependency is running")
+	OSState.set_service("VantaAgent", true)
+	OSState.set_service("VantaEDR", true)
+	var no_recovery := OSState.crash_process(2088)
+	_check(bool(no_recovery.get("ok", false)) and String(no_recovery["recovery"]) == "stopped", "a crash follows the service recovery policy")
+	OSState.start_process(2088)
+	OSState.set_service("VantaAgent", true)
+	var recovered := OSState.crash_process(2140)
+	_check(String(recovered.get("recovery", "")) == "restarted", "the restart policy brings a crashed service back")
+	_check(OSState.service_running("VantaEDR"), "the recovered service is running again")
+	_check(OSState.restart_service("Spooler") == "", "a service can be restarted from the console")
+	_check(OSState.set_service_start_type("Spooler", "Manual") == "", "the startup type can be changed")
+	_check(not OSState.set_service_start_type("Spooler", "Sometimes").is_empty(), "an invalid startup type is refused")
+	_check(OSState.set_service_start_type("Spooler", "Automatic") == "", "the startup type is restored")
+	var restarted := OSState.restart_process(3108)
+	_check(bool(restarted.get("ok", false)), "a process can be restarted")
+	_check(int(OSState.process_runtime_entry(3108).get("restarts", 0)) > 0, "restarts are counted per process")
+
+	# --- Registry policy ----------------------------------------------------
+	_check(OSState.registry_set(OSState.TASK_MANAGER_POLICY, "DisableTaskMgr", "DWORD", "1") == "", "an administrator can write a policy value")
+	_check(not OSState.can_launch_app("taskmgr"), "the policy blocks Task Manager")
+	_check(OSState.registry_set(OSState.TASK_MANAGER_POLICY, "DisableTaskMgr", "DWORD", "0") == "", "the policy can be cleared")
+	_check(OSState.can_launch_app("taskmgr"), "clearing the policy allows Task Manager again")
+	_check(OSState.registry_set(OSState.REG_EXPLORER, "NoDesktopIcons", "DWORD", "1") == "" and not OSState.desktop_icons_visible, "the icon policy hides desktop icons")
+	OSState.registry_set(OSState.REG_EXPLORER, "NoDesktopIcons", "DWORD", "0")
+	_check(OSState.desktop_icons_visible, "clearing the icon policy shows them again")
+	_check(OSState.registry_set(OSState.TASK_MANAGER_POLICY, "DisableTaskMgr", "DWORD", "not-a-number") != "", "a DWORD value must be numeric")
+	_check(OSState.registry_values(OSState.REG_SERVICES + "\\VantaVPN").has("Start"), "service startup values live in the registry")
+
+	# --- Partitions ---------------------------------------------------------
+	_check(OSState.disk_unallocated("Disk 2") > 400.0, "the spare disk reports its unallocated space")
+	var created := OSState.create_volume("Disk 2", "F", "LAB", 64.0)
+	_check(created == "", "a volume can be formatted from unallocated space")
+	_check(not OSState.volume_by_id("F:").is_empty(), "the new volume is registered")
+	_check(OSState.disk_unallocated("Disk 2") < 420.0, "the partition map shrinks the free space")
+	_check(not OSState.resolve("/Volumes/F").is_empty(), "the new volume is mounted under a folder")
+	_check(not OSState.create_volume("Disk 2", "F", "DUP", 8.0).is_empty(), "a drive letter cannot be reused")
+
+	# --- Adapter configuration ---------------------------------------------
+	_check(not OSState.set_interface_address("Ethernet", "300.1.1.1", "255.255.255.0", "").is_empty(), "an invalid address is refused")
+	_check(OSState.set_interface_address("Ethernet", "10.20.4.99", "255.255.255.0", "10.20.4.1") == "", "a valid address is accepted")
+	_check(OSState.local_ip == "10.20.4.99", "the machine address follows the adapter")
+	_check(OSState.set_interface_address("Ethernet", "10.20.4.17", "255.255.255.0", "10.20.4.1") == "", "the address can be restored")
+	_check(OSState.set_interface_dns("Ethernet", "1.1.1.1") == "" and OSState.dns_servers == "1.1.1.1", "DNS follows the adapter")
+	OSState.set_interface_dns("Ethernet", "10.20.0.10, 10.20.0.11")
+	_check(OSState.set_interface_dhcp("Ethernet", true) == "" and OSState.local_ip == "10.20.4.17", "DHCP restores the leased address")
+	_check(OSState.flush_dns() > 0, "the DNS cache can be flushed")
+
+	# --- Remote machines are separate computers -----------------------------
+	var target_ip := ""
+	for raw in OSState.machines():
+		var machine: Dictionary = raw
+		if bool(machine["online"]) and String(machine["protocol"]) != "":
+			target_ip = String(machine["ip"])
+			break
+	if target_ip == "":
+		OSState.set_machine_power("10.20.4.1", true)
+		target_ip = "10.20.4.1"
+	_check(target_ip != "" and String(OSState.machine_state(target_ip)["protocol"]) != "", "a remote host exposes a shell")
+	if target_ip != "":
+		var local_password := String(OSState.account_by_name("svc_backup").get("password", ""))
+		var remote_accounts := OSState.remote_accounts(target_ip)
+		_check(not remote_accounts.is_empty(), "the remote host has its own accounts")
+		var remote_name := String((remote_accounts[0] as Dictionary)["name"])
+		_check(OSState.remote_set_password(target_ip, remote_name, "Remote#12345") == "", "a remote password can be reset")
+		_check(String(OSState.account_by_name("svc_backup").get("password", "")) == local_password, "the local account password is untouched")
+		var local_default := String(OSState.account_by_name("Administrator").get("password", ""))
+		OSState.set_account_password("Administrator", "LocalReset#1")
+		_check(String((OSState.remote_accounts(target_ip)[0] as Dictionary)["password"]) == "Remote#12345", "a local reset does not touch the remote account")
+		OSState.set_account_password("Administrator", local_default)
+		var remote_login := OSState.remote_attempt_logon(target_ip, remote_name, "Remote#12345")
+		_check(bool(remote_login.get("ok", false)), "the remote account signs in with its own password")
+		_check(OSState.remote_write_file(target_ip, "/tmp/remote-only.txt", "only here"), "the remote file system accepts a write")
+		_check(OSState.remote_read_file(target_ip, "/tmp/remote-only.txt") == "only here", "the remote file is readable there")
+		_check(OSState.resolve("/tmp/remote-only.txt").is_empty(), "the local file system does not gain the remote file")
+		_check(not OSState.remote_log_lines(target_ip).is_empty(), "the remote host keeps its own session log")
+		var desktop_window = main.windows.open("rdp", {"ip": target_ip})
+		_check(desktop_window != null, "the remote desktop opens on a signed-in host")
+		if desktop_window != null and desktop_window.content != null:
+			await get_tree().process_frame
+			_check(desktop_window.content._root.get_child_count() > 0, "the remote desktop builds its own surface")
+			main.windows.close(desktop_window)
+			await get_tree().process_frame
+		OSState.disconnect_machine(target_ip, true)
+
+	# --- Event correlation --------------------------------------------------
+	OSState.log_event("Security", 4656, "Warning", OSState.machine_name, "Correlation probe one.")
+	OSState.log_event("Security", 4656, "Warning", OSState.machine_name, "Correlation probe two.")
+	var incident_ids: Array = []
+	for raw in OSState.correlation_incidents():
+		incident_ids.append(String((raw as Dictionary)["id"]))
+	_check(incident_ids.has("denials") or incident_ids.has("bruteforce"), "related events correlate into one incident")
+
+	# --- The remote desktop app --------------------------------------------
+	var remote_window = main.windows.open("rdp")
+	_check(remote_window != null, "Remote Desktop opens as a machine picker")
+	if remote_window != null:
+		main.windows.close(remote_window)
+		await get_tree().process_frame
+
 	# --- The new state survives a save --------------------------------------
 	var payload: Dictionary = OSState._payload()
 	_check(payload.has("accounts") and payload.has("events") and payload.has("interfaces") and payload.has("machines") and payload.has("acl"), "the new subsystems are part of the save payload")
+	_check(payload.has("services") and payload.has("registry") and payload.has("logons") and payload.has("remote_sessions") and payload.has("process_runtime"), "authentication, registry and lifecycle state are saved")
 	_check(OSState.save_game(), "the session saves with the new state")
 
 	print("FAILS=" + str(fails))

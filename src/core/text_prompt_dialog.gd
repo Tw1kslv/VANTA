@@ -8,6 +8,12 @@ static var _active = null
 var _entry: LineEdit
 var _done := false
 
+static func ask_secret(context: Node, title: String, label: String, confirm_text: String = "Sign in") -> TextPromptDialog:
+	var dialog := ask(context, title, label, "", confirm_text)
+	if dialog != null and is_instance_valid(dialog._entry):
+		dialog._entry.secret = true
+	return dialog
+
 static func ask(context: Node, title: String, label: String, initial: String, confirm_text: String = "OK") -> TextPromptDialog:
 	if context == null or not context.is_inside_tree():
 		return null

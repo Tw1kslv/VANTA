@@ -17,7 +17,8 @@ const PAGES := [
 	{"id": "network", "label": "Network", "icon": "wifi", "hint": "Interfaces, routing, connections and VPN"},
 	{"id": "machines", "label": "Remote Machines", "icon": "monitor", "hint": "Independently simulated computers"},
 	{"id": "events", "label": "Event Viewer", "icon": "notes", "hint": "System, security and application events"},
-	{"id": "storage", "label": "Storage", "icon": "archive", "hint": "Disks, volumes, usage and permissions"},
+	{"id": "registry", "label": "Registry", "icon": "gear", "hint": "Policy and service configuration values"},
+	{"id": "storage", "label": "Storage", "icon": "archive", "hint": "Disks, partitions, volumes and permissions"},
 ]
 
 var _page := "processes"
@@ -29,8 +30,13 @@ var _subtitle: Label
 var _timer: Timer
 
 var _selected_pid := -1
-var _selected_account := "a.johnson"
+var _selected_account := ""
 var _selected_volume := "C:"
+var _reg_key := "HKLM\\SOFTWARE\\VANTA\\Agent"
+var _reg_type := "String"
+var _reg_name := ""
+var _reg_data := ""
+var _iface_name := "Ethernet"
 var _event_source := "All"
 var _event_level := "All"
 var _event_search := ""
@@ -76,6 +82,7 @@ func _ready() -> void:
 	_timer.autostart = true
 	_timer.timeout.connect(_tick)
 	add_child(_timer)
+	_selected_account = OSState.session_user()
 	show_page("processes")
 
 func _top() -> Control:
@@ -101,7 +108,7 @@ func _top() -> Control:
 	_subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	col.add_child(_subtitle)
 	row.add_child(Ui.pill(OSState.machine_name, DIM))
-	row.add_child(Ui.pill("Administrator", Ui.WARN))
+	row.add_child(Ui.pill(OSState.session_user() + " · " + ("Administrator" if OSState.is_admin_account(OSState.session_user()) else "Standard user"), Ui.WARN if OSState.is_admin_account(OSState.session_user()) else DIM))
 	return p
 
 func _nav_column() -> Control:
@@ -195,6 +202,8 @@ func _rebuild() -> void:
 			_build_machines()
 		"events":
 			_build_events()
+		"registry":
+			_build_registry()
 		"storage":
 			_build_storage()
 	# Live pages refresh on a timer, so the reader keeps their place in the list.
@@ -357,6 +366,19 @@ func _details_panel(d: Dictionary) -> void:
 		var value := _cell(String(line[1]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10)
 		value.add_theme_font_override("font", Ui.mono())
 		r.add_child(value)
+	var lifecycle := HBoxContainer.new()
+	lifecycle.add_theme_constant_override("separation", 8)
+	v.add_child(lifecycle)
+	var status := OSState.process_status(int(d["pid"]))
+	var runtime: Dictionary = OSState.process_runtime_entry(int(d["pid"]))
+	var note := Ui.label("State: " + status + " · restarts " + str(int(runtime.get("restarts", 0))), 9, DIM)
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lifecycle.add_child(note)
+	if status == "Stopped" or status == "Crashed":
+		lifecycle.add_child(_action("Start", _start_single.bind(int(d["pid"])), 78))
+	lifecycle.add_child(_action("Restart", _restart_single.bind(int(d["pid"])), 84))
+	lifecycle.add_child(_action("Simulate crash", _crash_single.bind(int(d["pid"])), 120))
 
 func _select_process(pid: int) -> void:
 	_selected_pid = pid
@@ -409,6 +431,31 @@ func _on_end_confirmed(ok: bool, pid: int, tree: bool) -> void:
 	_selected_pid = -1
 	_rebuild()
 
+func _start_single(pid: int) -> void:
+	OSState.start_process(pid)
+	OSState.notify("Process " + str(pid) + " started.")
+	_rebuild()
+
+func _restart_single(pid: int) -> void:
+	var result := OSState.restart_process(pid)
+	OSState.notify(String(result.get("reason", "")) if not bool(result.get("ok", false)) else "Process " + str(pid) + " restarted.")
+	_rebuild()
+
+func _crash_single(pid: int) -> void:
+	var result := OSState.crash_process(pid)
+	if not bool(result.get("ok", false)):
+		OSState.notify(String(result.get("reason", "That process could not be crashed.")))
+		_rebuild()
+		return
+	match String(result.get("recovery", "none")):
+		"restarted":
+			OSState.notify(String(result["name"]) + " crashed; the service recovery policy restarted it.")
+		"stopped", "failed":
+			OSState.notify(String(result["name"]) + " crashed and its service stayed stopped.")
+		_:
+			OSState.notify(String(result["name"]) + " crashed.")
+	_rebuild()
+
 func _cycle_priority() -> void:
 	if _selected_pid <= 0:
 		OSState.notify("Select a process first.")
@@ -438,37 +485,46 @@ func _build_services() -> void:
 		{"title": "AUTOMATIC", "value": str(automatic), "sub": "start with the machine", "tint": Ui.ACCENT},
 		{"title": "STARTUP APPS", "value": str(OSState.STARTUP_ITEMS.size()), "sub": "entries at sign-in", "tint": Color("#ffd98a")},
 	])
-	var v := _panel("Services", "Stopping a service that owns the tray changes the tray: the endpoint sensor and VPN both report what they are actually doing.")
+	var v := _panel("Services", "Dependencies gate startup: a service will not start while something it needs is stopped, and stopping a service takes its dependents down with it.")
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	v.add_child(head)
-	head.add_child(_cell("Service", 150, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Service", 138, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
 	head.add_child(_cell("Description", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
-	head.add_child(_cell("Startup", 96, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
-	head.add_child(_cell("Process", 66, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
-	head.add_child(_cell("Status", 92, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
-	head.add_child(_cell("", 82, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	head.add_child(_cell("Startup", 92, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Depends on", 108, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("PID", 50, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	head.add_child(_cell("Status", 88, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("", 206, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
 	for s in OSState.services:
 		var service: Dictionary = s
+		var service_name := String(service["name"])
 		var running_now: bool = String(service["status"]) == "Running"
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		v.add_child(row)
-		row.add_child(_cell(String(service["name"]), 150, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10))
+		row.add_child(_cell(service_name, 138, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10))
 		row.add_child(_cell(String(service["description"]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
-		row.add_child(_cell(String(service["start"]), 96, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
-		var pid := 0
-		for p in OSState.sample_processes():
-			if String(p.get("service", "")) == String(service["name"]):
-				pid = int(p["pid"])
-		row.add_child(_cell(str(pid) if pid > 0 else "—", 66, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 10))
+		row.add_child(_action(String(service["start"]), _cycle_start_type.bind(service_name), 92))
+		var depends: Array = service.get("depends", [])
+		var blocker: bool = not OSState.service_start_blockers(service_name).is_empty()
+		var depends_text := "—" if depends.is_empty() else ", ".join(PackedStringArray(depends))
+		row.add_child(_cell(depends_text, 108, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.DANGER if blocker else DIM, 9))
+		var pid := OSState.service_pid(service_name)
+		row.add_child(_cell(str(pid) if pid > 0 else "—", 50, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 10))
 		var status := HBoxContainer.new()
-		status.custom_minimum_size = Vector2(92, 0)
+		status.custom_minimum_size = Vector2(88, 0)
 		status.add_theme_constant_override("separation", 6)
 		row.add_child(status)
 		status.add_child(UiIcon.new("dot", 8, Ui.OK if running_now else DIM))
 		status.add_child(Ui.label("Running" if running_now else "Stopped", 10, Ui.OK if running_now else DIM))
-		row.add_child(_action("Stop" if running_now else "Start", _toggle_service.bind(String(service["name"]), running_now), 82))
+		var actions := HBoxContainer.new()
+		actions.custom_minimum_size = Vector2(206, 0)
+		actions.add_theme_constant_override("separation", 6)
+		row.add_child(actions)
+		actions.add_child(_action("Stop" if running_now else "Start", _toggle_service.bind(service_name, running_now), 74))
+		actions.add_child(_action("Restart", _restart_service.bind(service_name), 68))
+		actions.add_child(_action("Crash", _crash_service.bind(service_name), 62))
 	var startup := _panel("Startup behaviour", "Automatic services start with the machine. Task Manager can disable a startup entry, which stops the service it owns.")
 	var entries: Array = []
 	for raw in OSState.STARTUP_ITEMS:
@@ -480,7 +536,36 @@ func _build_services() -> void:
 	startup.add_child(_action("Open Startup list in Task Manager", _open_task_manager, 240))
 
 func _toggle_service(service_name: String, running: bool) -> void:
-	OSState.set_service(service_name, not running)
+	if not OSState.set_service(service_name, not running):
+		OSState.notify(OSState.last_denial if OSState.last_denial != "" else "That service could not be changed.")
+	_rebuild()
+
+func _cycle_start_type(service_name: String) -> void:
+	var service := OSState.service_by_name(service_name)
+	if service.is_empty():
+		return
+	var order: Array = ["Automatic", "Manual", "Disabled"]
+	var at := order.find(String(service["start"]))
+	var next := String(order[(maxi(at, 0) + 1) % order.size()])
+	var error := OSState.set_service_start_type(service_name, next)
+	if error != "":
+		OSState.notify(error)
+	_rebuild()
+
+func _restart_service(service_name: String) -> void:
+	var error := OSState.restart_service(service_name)
+	if error != "":
+		OSState.notify(error)
+	_rebuild()
+
+func _crash_service(service_name: String) -> void:
+	var pid := OSState.service_pid(service_name)
+	if pid <= 0:
+		OSState.notify("That service has no running process to crash.")
+		return
+	var result := OSState.crash_process(pid)
+	if not bool(result.get("ok", false)):
+		OSState.notify(String(result.get("reason", "That process could not be crashed.")))
 	_rebuild()
 
 func _open_task_manager() -> void:
@@ -501,8 +586,8 @@ func _build_users() -> void:
 	_stat_row([
 		{"title": "ACCOUNTS", "value": str(OSState.accounts.size()), "sub": "%d enabled" % enabled, "tint": Ui.TEXT},
 		{"title": "ADMINISTRATORS", "value": str(admins), "sub": "members", "tint": Ui.WARN},
-		{"title": "GROUPS", "value": str(OSState.local_groups.size()), "sub": "local groups", "tint": Ui.ACCENT},
-		{"title": "SIGNED IN", "value": String(OSState.username), "sub": "current session", "tint": Ui.OK},
+		{"title": "SIGNED IN", "value": OSState.session_user(), "sub": "Administrator" if OSState.is_admin_account(OSState.session_user()) else "Standard user", "tint": Ui.OK},
+		{"title": "SESSIONS", "value": str(OSState.logon_sessions.size()), "sub": "interactive and remote", "tint": Ui.ACCENT},
 	])
 	var v := _panel("Local accounts")
 	var head := HBoxContainer.new()
@@ -528,6 +613,7 @@ func _build_users() -> void:
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		b.tooltip_text = String(account["description"])
 		b.pressed.connect(_select_account.bind(name))
+
 		var row := HBoxContainer.new()
 		b.add_child(row)
 		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -539,18 +625,26 @@ func _build_users() -> void:
 		row.add_child(_cell(String(account["full"]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
 		row.add_child(_cell(String(account["type"]), 110, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.WARN if String(account["type"]) == "Administrator" else DIM, 10))
 		row.add_child(_cell(String(account["last"]), 108, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
-		row.add_child(_cell("Enabled" if bool(account["enabled"]) else "Disabled", 80, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.OK if bool(account["enabled"]) else Ui.DANGER, 10))
+		var account_status := OSState.account_status(name)
+		var status_color := Ui.OK
+		if account_status == "Locked out" or account_status == "Disabled":
+			status_color = Ui.DANGER
+		elif account_status != "Enabled":
+			status_color = Ui.WARN
+		row.add_child(_cell(account_status, 104, false, HORIZONTAL_ALIGNMENT_LEFT, status_color, 10))
 		v.add_child(b)
 	var add := HBoxContainer.new()
 	add.add_theme_constant_override("separation", 8)
 	v.add_child(add)
-	var hint := Ui.label("Group membership decides what an account may do; the privileges panel shows the result.", 9, DIM)
+	var hint := Ui.label("Group membership decides what an account may do; the privileges panel shows the result. Signing in as a standard user changes what every tool allows.", 9, DIM)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add.add_child(hint)
+	add.add_child(_action("Lock workstation", _lock_workstation, 118))
 	add.add_child(_action("Add account", _add_account, 108))
 	if _selected_account != "" and not OSState.account_by_name(_selected_account).is_empty():
 		_account_panel(OSState.account_by_name(_selected_account))
+	_sessions_panel()
 
 func _select_account(name: String) -> void:
 	_selected_account = name
@@ -567,7 +661,22 @@ func _account_panel(account: Dictionary) -> void:
 	var type_button := "Make standard" if String(account["type"]) == "Administrator" else "Make administrator"
 	actions.add_child(_action(type_button, _toggle_account_type.bind(name), 132))
 	actions.add_child(_action("Reset password", _reset_password.bind(name), 112))
+	if OSState.account_locked(name):
+		actions.add_child(_action("Unlock", _unlock_account.bind(name), 78))
+	if name != OSState.session_user():
+		actions.add_child(_action("Sign in as", _sign_in_as.bind(name), 96))
+	else:
+		actions.add_child(_action("Change password", _change_password.bind(name), 124))
 	actions.add_child(_action("Delete account", _delete_account.bind(name), 112))
+	var facts := Ui.label("Status: " + OSState.account_status(name) + " · password age %d day%s · %s · %d failed attempt%s" % [
+		int(account.get("password_age", 0)),
+		"" if int(account.get("password_age", 0)) == 1 else "s",
+		("password expired" if OSState.password_expired(name) else ("expires in %d days" % OSState.password_days_left(name) if OSState.password_days_left(name) >= 0 else "password never expires")),
+		int(account.get("failed", 0)),
+		"" if int(account.get("failed", 0)) == 1 else "s",
+	])
+	facts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(facts)
 	var groups := _panel("Groups")
 	for raw in OSState.local_groups:
 		var group: Dictionary = raw
@@ -589,7 +698,75 @@ func _account_panel(account: Dictionary) -> void:
 	var text := Ui.label(" · ".join(PackedStringArray(OSState.account_privileges(name))), 10, DIM)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	privileges.add_child(text)
-	privileges.add_child(Ui.label("Password age: %d days" % int(account.get("password_age", 0)), 9, DIM))
+	var inherited: Array = []
+	for group in OSState.groups_for_account(name):
+		var known := OSState.group_by_name(String(group))
+		if (known.get("members", []) as Array).has(name):
+			inherited.append(String(group))
+		else:
+			inherited.append(String(group) + " (inherited)")
+	privileges.add_child(Ui.label("Effective groups: " + (" · ".join(PackedStringArray(inherited)) if not inherited.is_empty() else "none"), 9, DIM))
+
+func _sessions_panel() -> void:
+	var v := _panel("Logon sessions", "Every successful sign-in is a session with its own method, source and start time. Signing in on the lock screen or over Remote Desktop appears here.")
+	if OSState.logon_sessions.is_empty():
+		v.add_child(Ui.label("No sessions recorded.", 10, DIM))
+		return
+	for raw in OSState.logon_sessions:
+		var session: Dictionary = raw
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		row.add_child(UiIcon.new("user", 12, Ui.OK if String(session.get("method", "")) == "Console" else Ui.ACCENT))
+		var who := Ui.label(String(session.get("account", "")) + " · " + String(session.get("method", "")) + " from " + String(session.get("source", "")), 10, Ui.TEXT)
+		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(who)
+		row.add_child(_cell("since " + String(session.get("started", "")), 90, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 10))
+		if String(session.get("method", "")) != "Console":
+			row.add_child(_action("Sign out", _end_session.bind(int(session.get("id", 0))), 84))
+
+func _end_session(id: int) -> void:
+	OSState.end_logon_session(id)
+	_rebuild()
+
+func _unlock_account(name: String) -> void:
+	if OSState.unlock_account(name):
+		OSState.notify(name + " is unlocked.")
+	_rebuild()
+
+func _sign_in_as(name: String) -> void:
+	var dialog := TextPromptDialog.ask_secret(self, "Sign in as " + name, "Password for " + name + ". The console session switches and privileges change with it.")
+	if dialog != null:
+		dialog.answered.connect(_on_sign_in.bind(name))
+
+func _on_sign_in(password: String, name: String) -> void:
+	var result := OSState.switch_account(name, password)
+	if bool(result.get("ok", false)):
+		OSState.notify(String(result["reason"]))
+		_selected_account = OSState.session_user()
+	else:
+		OSState.notify(String(result.get("reason", "Sign-in failed.")))
+	_rebuild()
+
+func _change_password(name: String) -> void:
+	var dialog := TextPromptDialog.ask_secret(self, "Change password", "Current password for " + name + ".", "Continue")
+	if dialog != null:
+		dialog.answered.connect(_on_current_password.bind(name))
+
+func _on_current_password(current: String, name: String) -> void:
+	var dialog := TextPromptDialog.ask_secret(self, "New password", "New password for " + name + " · at least 8 characters.", "Change")
+	if dialog != null:
+		dialog.answered.connect(_on_new_password.bind(name, current))
+
+func _on_new_password(fresh: String, name: String, current: String) -> void:
+	var message := OSState.change_own_password(name, current, fresh)
+	OSState.notify(message)
+	_rebuild()
+
+func _lock_workstation() -> void:
+	var main = get_tree().current_scene
+	if main != null and main.has_method("lock"):
+		main.call("lock")
 
 func _toggle_account(name: String, was_enabled: bool) -> void:
 	if not was_enabled:
@@ -693,7 +870,9 @@ func _build_network() -> void:
 			detail = String(iface["ip"]) + " / " + String(iface["mask"]) + " · gw " + String(iface["gateway"]) + " · " + String(iface["mac"]) + " · " + String(iface["speed"])
 		col.add_child(Ui.label(detail, 9, DIM))
 		if String(iface["type"]) != "loopback":
+			row.add_child(_action("Configure", _configure_interface.bind(String(iface["name"])), 84))
 			row.add_child(_action("Disable" if enabled else "Enable", _toggle_interface.bind(String(iface["name"]), enabled), 78))
+	_adapter_editor()
 	var routes_panel := _panel("Routing table")
 	var rhead := HBoxContainer.new()
 	rhead.add_theme_constant_override("separation", 8)
@@ -745,6 +924,79 @@ func _build_network() -> void:
 
 func _toggle_interface(interface_name: String, enabled: bool) -> void:
 	OSState.set_interface_enabled(interface_name, not enabled)
+	_rebuild()
+
+func _configure_interface(interface_name: String) -> void:
+	_iface_name = interface_name
+	_rebuild()
+
+func _field(text: String, width: int, placeholder: String) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.text = text
+	edit.placeholder_text = placeholder
+	edit.custom_minimum_size = Vector2(width, 26)
+	edit.add_theme_font_size_override("font_size", 10)
+	edit.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.06), 6, LINE))
+	edit.add_theme_stylebox_override("focus", Ui.box(Color(1, 1, 1, 0.08), 6, Ui.ACCENT))
+	return edit
+
+func _adapter_editor() -> void:
+	var iface := OSState.interface_by_name(_iface_name)
+	if iface.is_empty() or String(iface["type"]) == "loopback":
+		return
+	var v := _panel("Configure " + String(iface["name"]), "Address, mask, gateway and DNS belong to the adapter. Changing the active adapter moves the routes and every tool that reports the local address.")
+	var fields := HBoxContainer.new()
+	fields.add_theme_constant_override("separation", 8)
+	v.add_child(fields)
+	fields.add_child(Ui.label("IP", 9, DIM))
+	var ip := _field(String(iface.get("ip", "")), 118, "10.20.4.17")
+	fields.add_child(ip)
+	fields.add_child(Ui.label("Mask", 9, DIM))
+	var mask := _field(String(iface.get("mask", "")), 118, "255.255.255.0")
+	fields.add_child(mask)
+	fields.add_child(Ui.label("Gateway", 9, DIM))
+	var address_gateway := _field(String(iface.get("gateway", "")), 118, "10.20.4.1")
+	fields.add_child(address_gateway)
+	fields.add_child(Ui.label("DNS", 9, DIM))
+	var dns := _field(String(iface.get("dns", "")), 0, "10.20.0.10, 10.20.0.11")
+	dns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fields.add_child(dns)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	v.add_child(actions)
+	actions.add_child(Ui.label("DHCP: " + ("enabled" if bool(iface.get("dhcp", false)) else "static"), 9, DIM))
+	actions.add_child(_action("Disable DHCP" if bool(iface.get("dhcp", false)) else "Enable DHCP", _toggle_dhcp.bind(String(iface["name"]), bool(iface.get("dhcp", false))), 112))
+	actions.add_child(_action("Apply address", _apply_address.bind(String(iface["name"]), ip, mask, address_gateway), 110))
+	actions.add_child(_action("Apply DNS", _apply_dns.bind(String(iface["name"]), dns), 92))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.add_child(spacer)
+	actions.add_child(_action("Flush DNS cache", _flush_dns, 118))
+
+func _toggle_dhcp(interface_name: String, on: bool) -> void:
+	var error := OSState.set_interface_dhcp(interface_name, not on)
+	if error != "":
+		OSState.notify(error)
+	_rebuild()
+
+func _apply_address(interface_name: String, ip: LineEdit, mask: LineEdit, address_gateway: LineEdit) -> void:
+	if ip == null or not is_instance_valid(ip) or mask == null or not is_instance_valid(mask) or address_gateway == null or not is_instance_valid(address_gateway):
+		return
+	var error := OSState.set_interface_address(interface_name, ip.text, mask.text, address_gateway.text)
+	OSState.notify(error if error != "" else "Address applied to " + interface_name + ".")
+	_rebuild()
+
+func _apply_dns(interface_name: String, dns: LineEdit) -> void:
+	if dns == null or not is_instance_valid(dns):
+		return
+	var error := OSState.set_interface_dns(interface_name, dns.text)
+	OSState.notify(error if error != "" else "DNS servers applied to " + interface_name + ".")
+	_rebuild()
+
+func _flush_dns() -> void:
+	var cleared := OSState.flush_dns()
+	OSState.notify("DNS cache flushed (%d entries)." % cleared)
 	_rebuild()
 
 func _ping_gateway() -> void:
@@ -817,16 +1069,20 @@ func _machine_row(raw: Dictionary) -> Control:
 	row.add_child(_cell("%d%%" % int(m["disk"]), 52, false, HORIZONTAL_ALIGNMENT_RIGHT, Ui.WARN if int(m["disk"]) > 80 else DIM, 10))
 	var connected := OSState.remote_session_for(ip) >= 0
 	var access := HBoxContainer.new()
-	access.custom_minimum_size = Vector2(128, 0)
+	access.custom_minimum_size = Vector2(196, 0)
 	access.add_theme_constant_override("separation", 6)
 	row.add_child(access)
+	var protocol := String(m["protocol"])
+	var desktop := _action("Desktop", _open_remote_desktop.bind(ip), 76)
+	desktop.disabled = not on or protocol == ""
+	desktop.tooltip_text = "Open " + String(m["hostname"]) + " as its own desktop" if protocol != "" else "No remote shell is exposed on this host"
+	access.add_child(desktop)
 	if connected:
 		access.add_child(_action("Connected", _noop, 86))
 	else:
 		access.add_child(_action("Connect", _connect_machine.bind(ip), 86))
 	var power := _action("Power off" if on else "Power on", _power_machine.bind(ip, on), 74)
 	row.add_child(power)
-	var protocol := String(m["protocol"])
 	if protocol == "" and on:
 		power.tooltip_text = "No remote shell is exposed on this host"
 	return row
@@ -850,6 +1106,11 @@ func _power_machine(ip: String, on: bool) -> void:
 	OSState.set_machine_power(ip, not on)
 	_rebuild()
 
+func _open_remote_desktop(ip: String) -> void:
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer != null:
+		layer.open("rdp", {"ip": ip})
+
 # --- Event Viewer --------------------------------------------------------
 
 func _build_events() -> void:
@@ -860,6 +1121,25 @@ func _build_events() -> void:
 		{"title": "WARNING", "value": str(counts["warning"]), "sub": "notable", "tint": Ui.WARN},
 		{"title": "ERROR", "value": str(counts["error"]), "sub": "failures", "tint": Color("#ff9d4d")},
 	])
+	var incidents := OSState.correlation_incidents()
+	var related := _panel("Correlated incidents", "Rules read this log and connect entries from different subsystems into one incident. A denial sweep, a failed sign-in spree or protection being stopped is more than a list of rows.")
+	if incidents.is_empty():
+		related.add_child(Ui.label("No incidents correlate yet. The rules need a second related event.", 10, DIM))
+	for raw in incidents:
+		var incident: Dictionary = raw
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		related.add_child(row)
+		var tint := Ui.DANGER if String(incident["severity"]) == "Critical" else Ui.WARN
+		row.add_child(UiIcon.new("shield", 12, tint))
+		var title := Ui.label(String(incident["title"]), 10, Ui.TEXT)
+		title.custom_minimum_size = Vector2(196, 0)
+		row.add_child(title)
+		row.add_child(_cell(String(incident["severity"]), 70, false, HORIZONTAL_ALIGNMENT_LEFT, tint, 9))
+		row.add_child(_cell(str(int(incident["count"])) + " events", 78, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+		var detail := _cell(String(incident["detail"]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9)
+		detail.tooltip_text = String(incident["detail"])
+		row.add_child(detail)
 	var v := _panel("Event log", "Every subsystem writes here: services, process termination, accounts, network changes, remote sessions and file operations.")
 	var tools := HBoxContainer.new()
 	tools.add_theme_constant_override("separation", 8)
@@ -990,6 +1270,38 @@ func _build_storage() -> void:
 func _disk_panel(raw: Dictionary) -> void:
 	var disk: Dictionary = raw
 	var v := _panel(String(disk["disk"]) + " · " + String(disk["model"]), String(disk["bus"]) + " · %.0f GB · %d°C · %s" % [float(disk["size_gb"]), int(disk["temperature"]), String(disk["health"])])
+	var total_gb := maxf(float(disk["size_gb"]), 1.0)
+	var layout := HBoxContainer.new()
+	layout.add_theme_constant_override("separation", 3)
+	v.add_child(layout)
+	for raw_p in disk.get("partitions", []):
+		var part: Dictionary = raw_p
+		var chip := PanelContainer.new()
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.size_flags_stretch_ratio = maxf(float(part["size_gb"]) / total_gb, 0.03)
+		chip.add_theme_stylebox_override("panel", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.26), 3, Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.4)))
+		var tag := Ui.label("P%d · %s · %.1f GB" % [int(part["index"]), String(part["label"]), float(part["size_gb"])], 8, DIM)
+		tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		chip.add_child(tag)
+		layout.add_child(chip)
+	var free_space := OSState.disk_unallocated(String(disk["disk"]))
+	if free_space >= 1.0:
+		var spare := PanelContainer.new()
+		spare.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spare.size_flags_stretch_ratio = maxf(free_space / total_gb, 0.03)
+		spare.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.05), 3, LINE))
+		var spare_label := Ui.label("Unallocated · %.1f GB" % free_space, 8, Ui.TEXT_FAINT)
+		spare_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		spare.add_child(spare_label)
+		layout.add_child(spare)
+		var add_row := HBoxContainer.new()
+		add_row.add_theme_constant_override("separation", 8)
+		v.add_child(add_row)
+		var hint := Ui.label("%.1f GB is unallocated on this disk." % free_space, 9, DIM)
+		hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		add_row.add_child(hint)
+		add_row.add_child(_action("New volume", _new_volume.bind(String(disk["disk"]), free_space), 104))
 	for raw_v in (disk["volumes"] as Array):
 		var volume: Dictionary = raw_v
 		var row := HBoxContainer.new()
@@ -1041,10 +1353,20 @@ func _permissions_panel() -> void:
 			pick.selected = i
 	pick.item_selected.connect(_on_acl_path)
 	bar.add_child(pick)
-	var owner := Ui.label("Owner: " + String(OSState.username) + " · " + OSState.acl_text(_acl_path), 9, DIM)
+	var owner := Ui.label("Owner: " + OSState.session_user() + " · " + OSState.acl_text(_acl_path), 9, DIM)
 	owner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	owner.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	bar.add_child(owner)
+	var rights_line := HBoxContainer.new()
+	rights_line.add_theme_constant_override("separation", 6)
+	v.add_child(rights_line)
+	var who_label := Ui.label("Rights for " + OSState.session_user(), 9, DIM)
+	who_label.custom_minimum_size = Vector2(148, 0)
+	rights_line.add_child(who_label)
+	var held := OSState.effective_rights(_acl_path)
+	for right in OSState.RIGHTS:
+		var granted := bool(held.get(right, false))
+		rights_line.add_child(Ui.pill(String(OSState.RIGHTS_LABEL.get(right, right)) + ("" if granted else " · no"), Ui.OK if granted else Ui.DANGER))
 	for raw in OSState.folder_acl(_acl_path):
 		var entry: Dictionary = raw
 		var row := HBoxContainer.new()
@@ -1107,6 +1429,155 @@ func _apply_acl(who: OptionButton, rights: OptionButton) -> void:
 
 func _remove_acl(path: String, principal: String) -> void:
 	OSState.remove_acl_entry(path, principal)
+	_rebuild()
+
+func _new_volume(disk_name: String, free_space: float) -> void:
+	var dialog := ConfirmDialog.ask(self, "New volume", "Format %.1f GB of unallocated space on %s as NTFS and mount it under /Volumes?" % [free_space, disk_name], "Format", false)
+	if dialog != null:
+		dialog.answered.connect(_on_new_volume.bind(disk_name, free_space))
+
+func _on_new_volume(ok: bool, disk_name: String, free_space: float) -> void:
+	if not ok:
+		return
+	var letters: Array = ["F", "G", "H", "I", "J"]
+	var letter := ""
+	for candidate in letters:
+		if OSState.volume_by_id(String(candidate) + ":").is_empty():
+			letter = String(candidate)
+			break
+	if letter == "":
+		OSState.notify("No free drive letter is available.")
+		return
+	var error := OSState.create_volume(disk_name, letter, "DATA " + letter, free_space)
+	if error != "":
+		OSState.notify(error)
+	else:
+		OSState.notify("Volume " + letter + ": created on " + disk_name + ".")
+	_rebuild()
+
+# --- Registry ------------------------------------------------------------
+
+func _build_registry() -> void:
+	var keys := OSState.registry_keys()
+	if not keys.has(_reg_key):
+		_reg_key = String(keys[0]) if not keys.is_empty() else ""
+	var value_count := 0
+	for raw in keys:
+		value_count += OSState.registry_values(String(raw)).size()
+	_stat_row([
+		{"title": "KEYS", "value": str(keys.size()), "sub": "simulated hives", "tint": Ui.TEXT},
+		{"title": "VALUES", "value": str(value_count), "sub": "across all keys", "tint": Ui.ACCENT},
+		{"title": "TASK MANAGER", "value": "Blocked" if OSState.registry_dword(OSState.TASK_MANAGER_POLICY, "DisableTaskMgr", 0) == 1 else "Allowed", "sub": "policy", "tint": Ui.DANGER if OSState.registry_dword(OSState.TASK_MANAGER_POLICY, "DisableTaskMgr", 0) == 1 else Ui.OK},
+		{"title": "REMOTE DESKTOP", "value": "Enabled" if OSState.registry_dword(OSState.REG_TSCONFIG, "fDenyTSConnections", 1) == 0 else "Denied", "sub": "fDenyTSConnections", "tint": Ui.WARN},
+	])
+	var v := _panel("Registry editor", "These values are policy: DisableTaskMgr blocks Task Manager, NoDesktopIcons hides the desktop, and a service's Start value changes its startup type. Editing requires an administrator.")
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 8)
+	v.add_child(bar)
+	var pick := OptionButton.new()
+	pick.focus_mode = Control.FOCUS_NONE
+	pick.custom_minimum_size = Vector2(430, 26)
+	pick.add_theme_font_size_override("font_size", 10)
+	pick.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.06), 6, LINE))
+	pick.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6, LINE))
+	pick.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for index in range(keys.size()):
+		pick.add_item(String(keys[index]))
+		if String(keys[index]) == _reg_key:
+			pick.selected = index
+	pick.item_selected.connect(_on_reg_key)
+	bar.add_child(pick)
+	bar.add_child(_action("Edit value", _registry_edit, 92))
+	bar.add_child(_action("New value", _registry_new, 92))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	head.add_child(_cell("Name", 190, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Type", 84, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Data", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("", 150, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	var values := OSState.registry_values(_reg_key)
+	if values.is_empty():
+		v.add_child(Ui.label("This key has no values.", 10, DIM))
+	var names: Array = values.keys()
+	names.sort()
+	for raw_name in names:
+		var value_name := String(raw_name)
+		var entry: Dictionary = values[value_name]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		row.add_child(_cell(value_name, 190, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10))
+		row.add_child(_cell(String(entry.get("type", "String")), 84, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+		row.add_child(_cell(String(entry.get("data", "")), 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		var actions := HBoxContainer.new()
+		actions.custom_minimum_size = Vector2(150, 0)
+		actions.add_theme_constant_override("separation", 6)
+		row.add_child(actions)
+		actions.add_child(_action("Edit", _registry_load.bind(value_name), 64))
+		actions.add_child(_action("Delete", _registry_delete.bind(value_name), 72))
+	var editor := HBoxContainer.new()
+	editor.add_theme_constant_override("separation", 8)
+	v.add_child(editor)
+	editor.add_child(Ui.label("Name", 9, DIM))
+	var name_field := _field(_reg_name, 150, "Value name")
+	editor.add_child(name_field)
+	var kind_pick := OptionButton.new()
+	kind_pick.focus_mode = Control.FOCUS_NONE
+	kind_pick.custom_minimum_size = Vector2(96, 26)
+	kind_pick.add_theme_font_size_override("font_size", 10)
+	kind_pick.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.06), 6, LINE))
+	kind_pick.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for index in range(OSState.REG_VALUE_TYPES.size()):
+		kind_pick.add_item(String(OSState.REG_VALUE_TYPES[index]))
+		if String(OSState.REG_VALUE_TYPES[index]) == _reg_type:
+			kind_pick.selected = index
+	editor.add_child(kind_pick)
+	var data_field := _field(_reg_data, 0, "Value data")
+	data_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	editor.add_child(data_field)
+	editor.add_child(_action("Write", _registry_write.bind(name_field, kind_pick, data_field), 74))
+	var reset := _action("Apply policy", OSState.apply_registry, 96)
+	reset.tooltip_text = "Re-apply every policy value to the machine"
+	editor.add_child(reset)
+
+func _on_reg_key(index: int) -> void:
+	var keys := OSState.registry_keys()
+	if index >= 0 and index < keys.size():
+		_reg_key = String(keys[index])
+		_reg_name = ""
+		_reg_data = ""
+	_rebuild()
+
+func _registry_edit() -> void:
+	OSState.notify("Choose a value's Edit button to load it into the editor.")
+
+func _registry_new() -> void:
+	_reg_name = ""
+	_reg_data = ""
+	_reg_type = "String"
+	_rebuild()
+
+func _registry_load(value_name: String) -> void:
+	_reg_name = value_name
+	_reg_type = OSState.registry_value_type(_reg_key, value_name)
+	_reg_data = OSState.registry_string(_reg_key, value_name, "")
+	_rebuild()
+
+func _registry_write(name_field: LineEdit, kind_pick: OptionButton, data_field: LineEdit) -> void:
+	if name_field == null or not is_instance_valid(name_field) or kind_pick == null or not is_instance_valid(kind_pick) or data_field == null or not is_instance_valid(data_field):
+		return
+	_reg_name = name_field.text
+	_reg_type = kind_pick.get_item_text(kind_pick.selected)
+	_reg_data = data_field.text
+	var error := OSState.registry_set(_reg_key, _reg_name, _reg_type, _reg_data)
+	OSState.notify(error if error != "" else "Registry value written.")
+	_rebuild()
+
+func _registry_delete(value_name: String) -> void:
+	var error := OSState.registry_delete(_reg_key, value_name)
+	if error != "":
+		OSState.notify(error)
 	_rebuild()
 
 # --- Live refresh --------------------------------------------------------

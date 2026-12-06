@@ -150,6 +150,9 @@ func open(app_id: String, args: Dictionary = {}):
 	if app.is_empty():
 		OSState.notify("That application isn't available yet.")
 		return null
+	if not OSState.can_launch_app(app_id):
+		OSState.notify(OSState.last_denial if OSState.last_denial != "" else "Access is denied.")
+		return null
 	var content = _make_content(app_id, args)
 	if content == null:
 		OSState.notify("That application isn't available yet.")
@@ -266,6 +269,10 @@ func _make_content(app_id: String, args: Dictionary):
 			return load("res://src/apps/task_manager.gd").new()
 		"compmgmt":
 			return load("res://src/apps/computer_management.gd").new()
+		"rdp":
+			var rdp = load("res://src/apps/remote_desktop.gd").new()
+			rdp.initial_ip = String(args.get("ip", ""))
+			return rdp
 		"mail":
 			return load("res://src/apps/mail.gd").new()
 		"portal":

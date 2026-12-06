@@ -611,3 +611,111 @@ writes, interface disable/restore, ping, machine power and session rules,
 volume growth, ACL add/edit/remove, process tree/detail/tree-kill, all seven
 console pages and payload checks. `FAILS=0`, 206 passes. No visual inspection
 (no GPU/display).
+
+## 14. Enforcement pass: identity, permissions, lifecycle and remote desktops (2026-12-06)
+
+The administration surfaces from section 13 read real state; this pass made that
+state *authoritative*. Every operation asks the same permission engine the
+interface displays, so an account, an ACL or a policy now changes what the
+machine actually does.
+
+### Identity and sign-in
+
+- `accounts` gained `password`, `expires_days`, `failed`, `locked_until` and
+  `must_change`; `_account_seed()` builds them so old saves migrate on load.
+- `attempt_logon()` is the single credential path: it refuses disabled
+  accounts, expired passwords (`password_expired()`), locked accounts
+  (`LOCKOUT_SECONDS` after `LOGON_FAILURE_LIMIT` failures) and wrong passwords,
+  and writes 4624/4625/4672/4740. Success records a **logon session**
+  (`logon_sessions`) with method, source and start time.
+- `switch_account()` replaces the interactive console session, so signing in as
+  a standard account immediately drops administrative rights everywhere.
+  `change_own_password()` requires the current password; `set_account_password()`
+  is the administrator reset and forces a change at next sign-in.
+- The shell lock screen now asks for the current account's password through the
+  same `attempt_logon()`, shows the failure reason, and counts attempts.
+- `groups_for_account()` resolves nested membership transitively
+  (`Remote Desktop Users` and `Backup Operators` inherit `Users`), and the
+  account panel labels inherited groups.
+
+### Effective permissions
+
+- `effective_rights(path, account)` walks the ACL chain from `/` to the path:
+  allow entries grant, deny entries always win, administrators and SYSTEM hold
+  every right. `RIGHTS` are read, traverse, write, delete, execute and admin;
+  `LEVEL_RIGHTS` maps each ACE level onto them.
+- `can(action, path)` is the gate and `deny()` writes a 4656 audit event and
+  counts the refusal. There is no cosmetic path: `read_file`, `children_of`,
+  `write_file`, `make_folder`, `delete_item`, `rename_item`, `move_item`,
+  `copy_item`, `set_acl_entry`, `remove_acl_entry`, service control, account and
+  group management, process termination of another user's process, registry
+  writes, volume creation and adapter configuration all consult it.
+- Application execution is a right on `/Program Files`: denying `execute` to
+  Users stops every launch, and `WindowLayer.open()` refuses with the reason.
+- File Explorer shows the denial as a permission dialog; the terminal prints
+  `Access is denied` from the same source. The ACL editor shows the signed-in
+  account's resolved rights for the selected folder.
+
+### Services and process lifecycle
+
+- Services carry `depends`, `recovery` and `restarts`. `service_start_blockers()`
+  refuses a start while a dependency is down (7000), and stopping a service
+  cascades to `service_dependents()`. The startup type is editable and mirrored
+  into `HKLM\SYSTEM\CurrentControlSet\Services\<name>\Start`.
+- `restart_service()` and `restart_process()` are real operations;
+  `crash_process()` simulates a fault (Application 1000) and then follows the
+  service's recovery policy — `Restart the service` logs 7031 and brings it
+  back, anything else leaves it stopped. `process_runtime` tracks status, start
+  and restart count, shown in the process details.
+
+### Storage, network and registry
+
+- Disks now carry a partition table with unallocated space; `create_volume()`
+  formats free space into a partition and volume and mounts it under
+  `/Volumes/<letter>`. The storage page draws the partition map.
+- `set_interface_address()`, `set_interface_dhcp()` and `set_interface_dns()`
+  validate input and move the machine's address, routes and DNS with the active
+  adapter; `flush_dns()` clears the resolver cache.
+- A new **Registry** page (and `reg` in the terminal) edits real policy values:
+  `DisableTaskMgr` blocks Task Manager, `NoDesktopIcons` hides desktop icons,
+  `fDenyTSConnections` starts or stops Remote Desktop Services, and service
+  `Start` values change startup types. `apply_registry()` is the single
+  application path.
+
+### Event correlation
+
+`correlation_incidents()` reads the one event log and groups related entries:
+failed sign-ins and lockouts, permission denial sweeps, protection being
+stopped, privilege changes during a remote session, crash/recovery loops and
+failed service starts. `log_event()` raises a notification the first time a new
+incident appears, and Event Viewer lists the incidents above the raw log.
+
+### Remote machines are separate computers
+
+- Each host now seeds its own `accounts`, session `log` and wallpaper inside
+  `remote_state`; `remote_attempt_logon()` checks the *remote* password,
+  `remote_set_password()` and `remote_set_account_enabled()` only touch the
+  remote machine (verified by test against the local account list), and
+  `remote_write_file()` lands in the remote tree only.
+- `remote_sessions` and `remote_desktop_state()` are persisted, so a machine
+  keeps its session and signed-in user across a save.
+- New **Remote Desktop** app (`src/apps/remote_desktop.gd`): a machine picker,
+  a per-host sign-in, then that host's own desktop — seeded wallpaper, file
+  browser over its own filesystem, file preview, local account list with remote
+  password/enable controls, its own session log, taskbar with host identity and
+  a Disconnect action. Reached from Remote Machines → Desktop or the Start menu.
+
+### Verification
+
+Save version stays 4; `services`, `registry`, `logons`, `account`,
+`remote_sessions`, `process_runtime` and `denials` are optional keys, and
+accounts/groups from older saves are completed from the seed templates.
+`discard_save()` now removes the `.bak` as well, so "start over" is real.
+
+Harness additions: credential success/failure, lockout and unlock, password
+change, expiry, disabled accounts, session switching and its enforcement,
+effective rights from ACLs and inheritance, ACL grant/revoke, dependency
+blocking and cascade, crash recovery, registry policy effects, partition
+creation, adapter validation and DNS flush, remote account isolation, remote
+desktop build, correlation, and payload keys. `FAILS=0`, **287 passes**, no
+script errors. Still no visual inspection: this host has no display.

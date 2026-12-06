@@ -469,7 +469,11 @@ func _new_folder() -> void:
 		return
 	var name := _unique_name(parent, "New folder")
 	if not OSState.make_folder(_path, name):
-		OSState.notify("The folder could not be created here.")
+		var reason := OSState.consume_denial()
+		if reason != "":
+			AlertDialog.permission(self, "create a folder in " + _path, reason)
+		else:
+			OSState.notify("The folder could not be created here.")
 		return
 	OSState.notify("Created " + name + ".")
 	OSState.save_if_changed()
@@ -495,7 +499,11 @@ func _rename_to(text: String, node: Dictionary) -> void:
 		return
 	var path := String(node["path"])
 	if not OSState.rename_item(path, clean):
-		OSState.notify("That name is already used in this folder, or is not valid.")
+		var reason := OSState.consume_denial()
+		if reason != "":
+			AlertDialog.permission(self, "rename " + String(node["name"]), reason)
+		else:
+			OSState.notify("That name is already used in this folder, or is not valid.")
 		return
 	OSState.notify("Renamed " + String(node["name"]) + " to " + clean + ".")
 	if _path == path or _path.begins_with(path + "/"):
@@ -517,7 +525,11 @@ func _delete_confirmed(ok: bool, node: Dictionary) -> void:
 		return
 	var bin_path := OSState.recycle_item(String(node["path"]))
 	if bin_path == "":
-		OSState.notify("That item is already gone.")
+		var reason := OSState.consume_denial()
+		if reason != "":
+			AlertDialog.permission(self, "delete " + String(node["name"]), reason)
+		else:
+			OSState.notify("That item is already gone.")
 		return
 	OSState.notify("Moved " + String(node["name"]) + " to the Recycle Bin.")
 	OSState.save_if_changed()
@@ -541,7 +553,11 @@ func _delete_permanent_confirmed(ok: bool, node: Dictionary) -> void:
 	if not ok:
 		return
 	if not OSState.delete_item(String(node["path"])):
-		OSState.notify("That item is already gone.")
+		var reason := OSState.consume_denial()
+		if reason != "":
+			AlertDialog.permission(self, "delete " + String(node["name"]), reason)
+		else:
+			OSState.notify("That item is already gone.")
 		return
 	OSState.notify("Permanently deleted " + String(node["name"]) + ".")
 	OSState.save_if_changed()

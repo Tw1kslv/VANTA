@@ -39,7 +39,8 @@ const HELP := [
 	["find <name>", "Search the tree below the current directory"],
 	["findstr <text> [file]", "Filter piped text or search a file"],
 	["open <path>", "Open a file or folder on the desktop"],
-	["whoami", "Show the current user"],
+	["whoami", "Show the current user and group membership"],
+	["reg query|set|delete", "Read and write registry values"],
 	["hostname", "Show the machine name"],
 	["ssh <user>@<host>", "Open a shell on a discovered machine"],
 	["connect <host>", "Alias for ssh"],
@@ -306,7 +307,10 @@ func _run(stage: String, piped: Array) -> Dictionary:
 		"open", "start", "invoke-item":
 			return _open(args)
 		"whoami":
-			return {"out": ["vanta\\" + OSState.username], "err": ""}
+			var groups: Array = OSState.groups_for_account(OSState.session_user())
+			return {"out": [OSState.domain + "\\" + OSState.session_user(), ("Administrator · " if OSState.is_admin_account(OSState.session_user()) else "Standard user · ") + ", ".join(PackedStringArray(groups))], "err": ""}
+		"reg":
+			return _reg(args)
 		"hostname":
 			return {"out": [OSState.machine_name], "err": ""}
 		"ssh", "connect":
@@ -399,7 +403,47 @@ func _cat(args: Array) -> Dictionary:
 		return {"out": [], "err": "Cannot find path '%s' because it does not exist." % _display(path)}
 	if node["type"] != "file":
 		return {"out": [], "err": "'%s' is a directory." % _display(path)}
-	return {"out": _lines_of(String(node["content"])), "err": ""}
+	var text := OSState.read_file(path)
+	var denial := OSState.consume_denial()
+	if denial != "":
+		return {"out": [], "err": denial}
+	return {"out": _lines_of(text), "err": ""}
+
+func _reg(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": ["reg query <key>", "reg set <key> <name> <data> [String|DWORD]", "reg delete <key> <name>"], "err": ""}
+	var action := String(args[0]).to_lower()
+	if action == "query":
+		if args.size() < 2:
+			return {"out": [], "err": "reg query needs a key path."}
+		var key := String(args[1])
+		var values := OSState.registry_values(key)
+		if values.is_empty():
+			return {"out": [], "err": "The registry key '%s' was not found." % key}
+		var out: Array = ["", key, ""]
+		var names: Array = values.keys()
+		names.sort()
+		for raw in names:
+			var entry: Dictionary = values[raw]
+			out.append("    %s    %s    %s" % [String(raw), String(entry.get("type", "String")), String(entry.get("data", ""))])
+		out.append("")
+		return {"out": out, "err": ""}
+	if action == "set":
+		if args.size() < 4:
+			return {"out": [], "err": "reg set needs a key, a value name and data."}
+		var kind := String(args[4]) if args.size() > 4 else "String"
+		var error := OSState.registry_set(String(args[1]), String(args[2]), kind, String(args[3]))
+		if error != "":
+			return {"out": [], "err": error}
+		return {"out": ["The operation completed successfully."], "err": ""}
+	if action == "delete":
+		if args.size() < 3:
+			return {"out": [], "err": "reg delete needs a key and a value name."}
+		var error := OSState.registry_delete(String(args[1]), String(args[2]))
+		if error != "":
+			return {"out": [], "err": error}
+		return {"out": ["The operation completed successfully."], "err": ""}
+	return {"out": [], "err": "reg: unknown action '%s'." % action}
 
 func _echo(args: Array, piped: Array) -> Dictionary:
 	if args.is_empty():
@@ -419,7 +463,7 @@ func _mkdir(args: Array) -> Dictionary:
 		if not OSState.resolve(path).is_empty():
 			return {"out": [], "err": "An item named '%s' already exists." % _display(path)}
 		if not _ensure_dir(path):
-			return {"out": [], "err": "Cannot create '%s'." % _display(path)}
+			return {"out": [], "err": OSState.consume_denial() if OSState.last_denial != "" else "Cannot create '%s'." % _display(path)}
 	return {"out": [], "err": ""}
 
 func _touch(args: Array) -> Dictionary:
@@ -435,7 +479,7 @@ func _touch(args: Array) -> Dictionary:
 				return {"out": [], "err": "'%s' is a directory." % _display(path)}
 			continue
 		if not OSState.write_file(path, ""):
-			return {"out": [], "err": "Cannot create '%s'." % _display(path)}
+			return {"out": [], "err": OSState.consume_denial() if OSState.last_denial != "" else "Cannot create '%s'." % _display(path)}
 	return {"out": [], "err": ""}
 
 func _rm(args: Array) -> Dictionary:
@@ -449,7 +493,7 @@ func _rm(args: Array) -> Dictionary:
 		if path == "/":
 			return {"out": [], "err": "Refusing to delete the root of the file system."}
 		if not OSState.delete_item(path):
-			return {"out": [], "err": "Cannot delete '%s'." % _display(path)}
+			return {"out": [], "err": OSState.consume_denial() if OSState.last_denial != "" else "Cannot delete '%s'." % _display(path)}
 	return {"out": [], "err": ""}
 
 func _mv(args: Array) -> Dictionary:
@@ -473,7 +517,7 @@ func _mv(args: Array) -> Dictionary:
 	if not existing.is_empty():
 		return {"out": [], "err": "An item named '%s' already exists." % _display(target)}
 	if not OSState.move_item(src, target):
-		return {"out": [], "err": "Cannot move '%s'." % _display(src)}
+		return {"out": [], "err": OSState.consume_denial() if OSState.last_denial != "" else "Cannot move '%s'." % _display(src)}
 	return {"out": [], "err": ""}
 
 func _cp(args: Array) -> Dictionary:
@@ -488,7 +532,7 @@ func _cp(args: Array) -> Dictionary:
 	if dest_node.is_empty() or dest_node["type"] != "folder":
 		return {"out": [], "err": "Destination '%s' is not a directory." % _display(dest)}
 	if not OSState.copy_item(src, dest):
-		return {"out": [], "err": "Cannot copy '%s'." % _display(src)}
+		return {"out": [], "err": OSState.consume_denial() if OSState.last_denial != "" else "Cannot copy '%s'." % _display(src)}
 	return {"out": [], "err": ""}
 
 func _tree(args: Array) -> Dictionary:
