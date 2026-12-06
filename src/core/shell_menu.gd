@@ -121,7 +121,7 @@ func show_items(items: Array, at: Vector2, width: int, origin: String) -> void:
 
 func _row(item: Dictionary, width: int) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_ALL
 	b.custom_minimum_size = Vector2(width - 12, 30)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

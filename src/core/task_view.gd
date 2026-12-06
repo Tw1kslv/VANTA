@@ -181,7 +181,7 @@ func _desktop_column(index: int) -> Control:
 
 func _desk_backdrop(index: int) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.tooltip_text = "Switch to " + String(_layer.desktops[index])
@@ -217,7 +217,7 @@ func _window_card(w) -> Control:
 	var b := WindowCard.new()
 	b.window_ref = w
 	b.preview = _preview_for.bind(w)
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_ALL
 	b.custom_minimum_size = Vector2(0, 62)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL

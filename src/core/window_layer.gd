@@ -498,7 +498,9 @@ func snap_hover(win, cap: Control, on: bool) -> void:
 	else:
 		_snap_flyout.disarm()
 
-func _on_snap_pick(win, zone: String) -> void:
+# The window is bound to the callable, so it arrives after the zone the tile
+# passes in: swapping the parameters made every pick fail on a type error.
+func _on_snap_pick(zone: String, win) -> void:
 	if is_instance_valid(win):
 		win.snap_to(zone)
 

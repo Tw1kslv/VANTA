@@ -86,7 +86,7 @@ func _ready() -> void:
 
 func _arrow(kind: String) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(24, 24)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

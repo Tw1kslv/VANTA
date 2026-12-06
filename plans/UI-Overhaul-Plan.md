@@ -808,3 +808,25 @@ visual inspection: this host has no display.
 - Taskbar running indicators follow one language: a focused app draws a 16×5
   accent bar under its icon, an open background app a 5×5 grey dot, and a
   pinned app that is not running nothing.
+
+### Second review round
+
+- Removed the accent rail that drew a decorative line above each mode card's
+  title. The selected card still reads through its accent fill, 2px border and
+  accent title.
+- Taskbar focus now reads on the icon itself: the focused app's icon is
+  tinted brighter (`lightened(0.4)`) with no box behind it and no bar beneath
+  it. Background apps keep the small grey dot. The test harness checks that the
+  focused button has a brighter `UiIcon`, no `TaskbarIndicator` and an empty
+  normal stylebox.
+- Every app button that supplies its own `normal`/`hover`/`pressed`
+  styleboxes was `flat = true`, and a flat `Button` never draws those states -
+  which is why tab strips (Task Manager, Learning Guide, Computer Management),
+  sidebars and list rows had no hover or selection feedback. All 32 call sites
+  in `src/` now use `flat = false`; the styleboxes they define are what draws.
+- The maximize snap prompt threw a type error on every click: the callback was
+  bound as `_on_snap_pick.bind(win)` but declared `(win, zone)`, so the window
+  arrived as the zone argument. Bound arguments come after the call arguments,
+  so the handler is now `_on_snap_pick(zone: String, win)`. The harness clicks a
+  `left` tile and checks the window snaps to half the desktop.
+- Harness: 334 passes, `FAILS=0`, no script errors.

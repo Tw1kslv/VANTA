@@ -111,7 +111,7 @@ func _refresh_list() -> void:
 
 func _row(item: Dictionary, active: bool) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 62)
 	b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.14) if active else Color(0, 0, 0, 0), 6))

@@ -107,7 +107,7 @@ func configure(app: Dictionary, body: Control) -> void:
 
 func _cap(kind: String) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(38, 28)

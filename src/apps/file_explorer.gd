@@ -154,7 +154,7 @@ func _build() -> void:
 
 func _nav(kind: String, tip: String) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.tooltip_text = tip
 	b.custom_minimum_size = Vector2(32, 30)
@@ -170,7 +170,7 @@ func _nav(kind: String, tip: String) -> Button:
 
 func _side_row(text: String, kind: String, path: String) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 30)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -269,7 +269,7 @@ func _crumb(text: String, path: String) -> Button:
 
 func _item_button(node: Dictionary) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(104, 94)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

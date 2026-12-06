@@ -354,7 +354,7 @@ func _build_taskbar() -> void:
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(fill)
 	bell_button = Button.new()
-	bell_button.flat = true
+	bell_button.flat = false
 	bell_button.focus_mode = Control.FOCUS_NONE
 	bell_button.tooltip_text = "Notification center"
 	bell_button.custom_minimum_size = Vector2(34, 34)
@@ -385,7 +385,7 @@ func _build_taskbar() -> void:
 	bell_button.pressed.connect(_toggle_notifications)
 	row.add_child(bell_button)
 	tray_button = Button.new()
-	tray_button.flat = true
+	tray_button.flat = false
 	tray_button.focus_mode = Control.FOCUS_NONE
 	tray_button.custom_minimum_size = Vector2(104, 34)
 	tray_button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
@@ -552,7 +552,7 @@ func _refresh_taskbar() -> void:
 
 func _taskbar_icon_button(kind: String, px: int, tint: Color, tip: String) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(46, 42)
@@ -572,15 +572,15 @@ func _taskbar_icon_button(kind: String, px: int, tint: Color, tip: String) -> Bu
 func _window_button(w, active) -> Button:
 	var lit: bool = w == active and w.visible
 	var app := _app_for(w.app_id)
-	var b := _taskbar_icon_button(String(app.get("icon", "folder")), 24, app.get("tint", Ui.TEXT_DIM), w.app_name)
-	# The running indicator follows one visual language: a focused app carries a
-	# wide accent bar under its icon, an app that is open but in the background
-	# carries a small grey dot, and an app that is not running carries nothing.
+	# Focus reads on the icon itself: the focused app is drawn a little brighter,
+	# with no box behind it. An app open in the background keeps a small grey dot
+	# under its icon, and an app that is not running carries nothing.
+	var tint: Color = app.get("tint", Ui.TEXT_DIM)
 	if lit:
-		b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.1), 7, Color(1, 1, 1, 0.08)))
-		b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.16), 7))
-		b.add_child(_running_indicator(16.0, 5.0, Color("#5cc8ff")))
-	else:
+		tint = tint.lightened(0.4)
+	var b := _taskbar_icon_button(String(app.get("icon", "folder")), 24, tint, w.app_name)
+	b.set_meta("focused", lit)
+	if not lit:
 		b.add_child(_running_indicator(5.0, 5.0, Color(1, 1, 1, 0.55)))
 	b.gui_input.connect(_on_window_button_input.bind(w))
 	b.pressed.connect(windows.toggle_from_taskbar.bind(w))
@@ -1205,7 +1205,7 @@ func _build_start_menu() -> void:
 	who_role.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	who.add_child(who_role)
 	var power := Button.new()
-	power.flat = true
+	power.flat = false
 	power.focus_mode = Control.FOCUS_NONE
 	power.custom_minimum_size = Vector2(34, 32)
 	power.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
@@ -1225,7 +1225,7 @@ func _build_start_menu() -> void:
 
 func _app_tile(app: Dictionary, installed: bool) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	Ui.focus_ring(b, 8)

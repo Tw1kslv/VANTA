@@ -114,7 +114,7 @@ static func table_label(text: String, width: int, size: int, color: Color) -> La
 
 static func row_button(height: int = 28) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(0, height)

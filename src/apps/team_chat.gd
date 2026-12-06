@@ -100,7 +100,7 @@ func _refresh_channels() -> void:
 		var name := String(key)
 		var active := name == _channel
 		var b := Button.new()
-		b.flat = true
+		b.flat = false
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, 30)
 		b.text = "# " + name

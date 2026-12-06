@@ -96,7 +96,7 @@ func _top() -> Control:
 
 func _tab_button(text: String) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.text = text
 	b.add_theme_font_size_override("font_size", 12)
@@ -268,7 +268,7 @@ func _process_row(p: Dictionary) -> Control:
 	var selected := pid == _selected_pid
 	var is_app := String(p["kind"]) == "app"
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 27)
 	var bg := Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.16) if selected else Color(0, 0, 0, 0)

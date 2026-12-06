@@ -116,7 +116,7 @@ func _nav_bar() -> Control:
 
 func _nav_button(kind: String, callback: Callable) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(30, 30)
 	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.04), 7))

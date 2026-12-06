@@ -219,7 +219,7 @@ static func gap(height: float) -> Control:
 static func flat_button(text: String, size: int = 13) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.flat = true
+	b.flat = false
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.focus_mode = Control.FOCUS_ALL
 	b.add_theme_font_size_override("font_size", size)

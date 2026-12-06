@@ -106,7 +106,7 @@ func _subnet_row(subnet: Dictionary) -> Button:
 	var cidr := String(subnet["cidr"])
 	var active := cidr == _subnet
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 44)
 	var bg := Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.14) if active else Color(0, 0, 0, 0)

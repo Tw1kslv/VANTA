@@ -128,7 +128,7 @@ func _nav_column() -> Control:
 	for raw in PAGES:
 		var page: Dictionary = raw
 		var b := Button.new()
-		b.flat = true
+		b.flat = false
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, 34)
 		b.tooltip_text = String(page["hint"])
@@ -318,7 +318,7 @@ func _process_row(p: Dictionary) -> Control:
 	var selected := pid == _selected_pid
 	var depth := int(p.get("depth", 0))
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 25)
 	var bg := Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.16) if selected else Color(0, 0, 0, 0)
@@ -604,7 +604,7 @@ func _build_users() -> void:
 		var name := String(account["name"])
 		var selected := name == _selected_account
 		var b := Button.new()
-		b.flat = true
+		b.flat = false
 		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, 26)
 		var bg := Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.16) if selected else Color(0, 0, 0, 0)

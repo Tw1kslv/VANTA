@@ -75,7 +75,7 @@ func _ready() -> void:
 
 func _side_button(text: String, kind: String, page: String) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 32)
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())

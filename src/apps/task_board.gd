@@ -169,7 +169,7 @@ func _row(task: Dictionary) -> Button:
 	var id := String(task["id"])
 	var selected := id == _selected
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 40)
 	b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.15) if selected else Color(0, 0, 0, 0), 6))

@@ -102,7 +102,7 @@ func _sidebar() -> Control:
 
 func _nav_row(text: String, kind: String, badge: String, active: bool) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 31)
 	var bg := Color(0, 0, 0, 0)

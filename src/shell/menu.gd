@@ -243,18 +243,6 @@ func _mode_button(mode: String) -> Button:
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.34), 9, Ui.ACCENT))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.pressed.connect(_on_mode_pressed.bind(mode))
-	if selected:
-		# An accent rail across the top, so the choice reads even at a glance.
-		var rail := Panel.new()
-		rail.name = "ModeSelected"
-		rail.add_theme_stylebox_override("panel", Ui.box(Ui.ACCENT, 1))
-		rail.anchor_right = 1.0
-		rail.offset_left = 10
-		rail.offset_right = -10
-		rail.offset_top = 4
-		rail.offset_bottom = 7
-		rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(rail)
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -283,7 +271,7 @@ func _on_mode_pressed(mode: String) -> void:
 
 func _big_button(title: String, subtitle: String) -> Button:
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 62)
 	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.05), 10, Color(1, 1, 1, 0.08)))

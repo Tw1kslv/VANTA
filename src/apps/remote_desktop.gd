@@ -306,7 +306,7 @@ func _desktop_icon(raw: Dictionary, accent: Color) -> Control:
 	var node: Dictionary = raw
 	var folder := String(node["type"]) == "folder"
 	var button := Button.new()
-	button.flat = true
+	button.flat = false
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(104, 74)
 	button.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.04), 6, Color(1, 1, 1, 0.06)))

@@ -136,7 +136,7 @@ func _refresh() -> void:
 func _tile(photo: Dictionary) -> Button:
 	var path := String(photo["path"])
 	var b := Button.new()
-	b.flat = true
+	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 132)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL

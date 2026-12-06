@@ -127,7 +127,7 @@ func _build_side() -> void:
 		var lesson: Dictionary = raw
 		var id := String(lesson["id"])
 		var button := Button.new()
-		button.flat = true
+		button.flat = false
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(0, 52)
 		button.tooltip_text = String(lesson["summary"])
@@ -179,7 +179,7 @@ func _build_side() -> void:
 
 func _view_button(text: String, view: String, hint: String) -> Button:
 	var button := Button.new()
-	button.flat = true
+	button.flat = false
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(0, 40)
 	button.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.08 if _view == view else 0.03), 8, Color(1, 1, 1, 0.06)))
