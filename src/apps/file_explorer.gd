@@ -21,6 +21,8 @@ var _up: Button
 var _count: Label
 var _search: LineEdit
 
+var _empty_bin: Button
+
 var _menu: PopupMenu
 var _menu_actions: Array = []
 
@@ -62,6 +64,10 @@ func _build() -> void:
 	var new_folder := _nav("folder", "New folder")
 	new_folder.pressed.connect(_new_folder)
 	brow.add_child(new_folder)
+	_empty_bin = _nav("bin", "Empty the Recycle Bin")
+	_empty_bin.visible = false
+	_empty_bin.pressed.connect(_empty_bin_ask)
+	brow.add_child(_empty_bin)
 	var addr := PanelContainer.new()
 	addr.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.05), 8))
 	addr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -222,6 +228,11 @@ func _refresh() -> void:
 	_back.disabled = _index <= 0
 	_fwd.disabled = _index >= _history.size() - 1
 	_up.disabled = _path == "/"
+	if _empty_bin != null:
+		_empty_bin.visible = _path == OSState.BIN_PATH
+		var parked := OSState.bin_count()
+		_empty_bin.tooltip_text = "Empty the Recycle Bin (%d item%s)" % [parked, "" if parked == 1 else "s"]
+		_empty_bin.disabled = parked == 0
 	_build_crumbs()
 	for c in _grid.get_children():
 		_grid.remove_child(c)
@@ -282,6 +293,8 @@ func _item_button(node: Dictionary) -> Button:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(l)
+	if OSState.is_bin_path(String(node["path"])):
+		b.tooltip_text = "Originally " + OSState.bin_origin(node) + " · deleted " + OSState.bin_deleted(node)
 	b.pressed.connect(_activate.bind(node))
 	b.gui_input.connect(_on_item_input.bind(node))
 	b.set_drag_forwarding(_drag_item.bind(node), _can_drop_item.bind(node), _drop_item.bind(node))
@@ -354,6 +367,15 @@ func _open_context(node: Dictionary) -> void:
 					label += "  (current)"
 				_menu.add_item("   " + label, _menu_action(_always_open_with.bind(node, String(app["id"]))))
 	_menu.add_separator()
+	if OSState.is_bin_path(String(node["path"])):
+		# Items in the bin keep their original location, so the only actions
+		# that matter are putting them back or throwing them away for good.
+		_menu.add_item("Restore", _menu_action(_restore.bind(node)))
+		_menu.add_item("Delete permanently", _menu_action(_delete_permanent.bind(node)))
+		_menu.add_separator()
+		_menu.add_item("Properties", _menu_action(_show_properties.bind(node)))
+		_popup_menu()
+		return
 	_menu.add_item("Copy path", _menu_action(_copy_path.bind(node)))
 	_menu.add_item("Copy contents" if node["type"] == "file" else "Copy name", _menu_action(_copy_contents.bind(node)))
 	_menu.add_separator()
@@ -363,6 +385,9 @@ func _open_context(node: Dictionary) -> void:
 	_menu.add_item("Delete", _menu_action(_delete.bind(node)))
 	_menu.add_separator()
 	_menu.add_item("Properties", _menu_action(_show_properties.bind(node)))
+	_popup_menu()
+
+func _popup_menu() -> void:
 	var need := maxf(_menu.get_contents_minimum_size().y, 24.0 * float(maxi(_menu.item_count, 1)))
 	var mp := get_global_mouse_position()
 	_menu.popup(Rect2i(Vector2i(int(mp.x), int(mp.y)), Vector2i(236, int(need))))
@@ -483,18 +508,60 @@ func _delete(node: Dictionary) -> void:
 	if String(node["path"]) == "/" or String(node["path"]) == "/Recycle Bin":
 		AlertDialog.permission(self, "delete " + String(node["name"]), "This folder belongs to the operating system and is protected.")
 		return
-	var dialog := ConfirmDialog.ask(self, "Delete " + String(node["name"]), "Delete " + String(node["name"]) + "?" + (" Everything inside it is deleted too." if String(node["type"]) == "folder" else " This cannot be undone."), "Delete", true)
+	var dialog := ConfirmDialog.ask(self, "Delete " + String(node["name"]), "Move " + String(node["name"]) + " to the Recycle Bin?" + (" Everything inside it goes with it." if String(node["type"]) == "folder" else " You can restore it from there."), "Delete", true)
 	if dialog != null:
 		dialog.answered.connect(_delete_confirmed.bind(node))
 
 func _delete_confirmed(ok: bool, node: Dictionary) -> void:
 	if not ok:
 		return
+	var bin_path := OSState.recycle_item(String(node["path"]))
+	if bin_path == "":
+		OSState.notify("That item is already gone.")
+		return
+	OSState.notify("Moved " + String(node["name"]) + " to the Recycle Bin.")
+	OSState.save_if_changed()
+	_refresh()
+
+func _restore(node: Dictionary) -> void:
+	var restored := OSState.restore_item(String(node["path"]))
+	if restored == "":
+		OSState.notify("That item could not be restored.")
+		return
+	OSState.notify("Restored " + String(node["name"]) + " to " + OSState.parent_path(restored) + ".")
+	OSState.save_if_changed()
+	_refresh()
+
+func _delete_permanent(node: Dictionary) -> void:
+	var dialog := ConfirmDialog.ask(self, "Delete permanently", "Permanently delete " + String(node["name"]) + "? This cannot be undone.", "Delete", true)
+	if dialog != null:
+		dialog.answered.connect(_delete_permanent_confirmed.bind(node))
+
+func _delete_permanent_confirmed(ok: bool, node: Dictionary) -> void:
+	if not ok:
+		return
 	if not OSState.delete_item(String(node["path"])):
 		OSState.notify("That item is already gone.")
 		return
-	OSState.notify("Deleted " + String(node["name"]) + ".")
+	OSState.notify("Permanently deleted " + String(node["name"]) + ".")
 	OSState.save_if_changed()
+	_refresh()
+
+func _empty_bin_ask() -> void:
+	var count := OSState.bin_count()
+	if count == 0:
+		OSState.notify("The Recycle Bin is already empty.")
+		return
+	var dialog := ConfirmDialog.ask(self, "Empty Recycle Bin", "Permanently delete %d item%s? This cannot be undone." % [count, "" if count == 1 else "s"], "Empty", true)
+	if dialog != null:
+		dialog.answered.connect(_empty_bin_confirmed)
+
+func _empty_bin_confirmed(ok: bool) -> void:
+	if not ok:
+		return
+	var removed := OSState.empty_bin()
+	OSState.save_if_changed()
+	OSState.notify("Recycle Bin emptied · %d item%s deleted." % [removed, "" if removed == 1 else "s"])
 	_refresh()
 
 func _file_icon(name: String) -> Array:

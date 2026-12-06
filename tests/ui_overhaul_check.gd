@@ -507,6 +507,26 @@ func _ready() -> void:
 		reader._turn(1)
 		await get_tree().process_frame
 		_check(reader._page == 1, "the reader turns to the next page")
+		var zoom_before: float = reader._zoom
+		reader._zoom_by(1)
+		await get_tree().process_frame
+		_check(reader._zoom > zoom_before, "the reader zooms in")
+		_check(String(reader._zoom_label.text).ends_with("%"), "and reports the zoom level")
+		reader._zoom_by(-1)
+		reader._on_search("testing")
+		await get_tree().process_frame
+		_check(not reader._matches.is_empty(), "search finds text in the document")
+		_check(reader._page == int(reader._matches[0]["page"]), "search jumps to the first hit")
+		var marks_before: int = OSState.pdf_bookmark_pages("/Documents/Clients/ACME/scope_of_work.pdf").size()
+		reader._toggle_bookmark()
+		_check(OSState.pdf_bookmark_pages("/Documents/Clients/ACME/scope_of_work.pdf").size() == marks_before + 1, "a page can be bookmarked")
+		reader._toggle_bookmark()
+		_check(OSState.pdf_bookmark_pages("/Documents/Clients/ACME/scope_of_work.pdf").size() == marks_before, "and un-bookmarked")
+		var meta_found := false
+		for node in reader.find_children("*", "Label", true, false):
+			if String((node as Label).text).contains("VANTA Document Engine"):
+				meta_found = true
+		_check(meta_found, "the sidebar shows document metadata")
 		main.windows.close(pdf_window)
 		await get_tree().process_frame
 	main.windows.open_file("/Documents/Clients/ACME/engagement_brief.html")
@@ -532,6 +552,86 @@ func _ready() -> void:
 		_check(heading_found and not markup_leaked, "the local page renders its content instead of its markup")
 		main.windows.close(html_window)
 		await get_tree().process_frame
+
+	# --- Recycle Bin --------------------------------------------------------
+	OSState.make_folder("/Documents", "Codebuff bin test")
+	OSState.write_file("/Documents/Codebuff bin test/note.txt", "restore me")
+	_check(OSState.recycle_item("/Documents/Codebuff bin test").begins_with("/Recycle Bin/"), "deleting moves the item into the Recycle Bin")
+	var parked: Dictionary = OSState.resolve("/Recycle Bin/Codebuff bin test")
+	_check(not parked.is_empty() and OSState.bin_origin(parked) == "/Documents/Codebuff bin test", "the bin remembers where the item came from")
+	_check(parked.get("deleted", "") != "", "and when it was deleted")
+	_check(OSState.resolve("/Documents/Codebuff bin test").is_empty(), "the original location is empty")
+	var restored_path := OSState.restore_item("/Recycle Bin/Codebuff bin test")
+	_check(restored_path == "/Documents/Codebuff bin test" and not OSState.resolve(restored_path).is_empty(), "restoring returns the item to its original folder")
+	_check(OSState.resolve("/Recycle Bin/Codebuff bin test").is_empty(), "and removes it from the bin")
+	OSState.recycle_item("/Documents/Codebuff bin test")
+	var emptied := OSState.empty_bin()
+	_check(emptied >= 1 and OSState.bin_count() == 0, "emptying the bin permanently deletes everything")
+
+	# --- Desktop icons never share a cell -----------------------------------
+	OSState.set_icon_position("This PC", Vector2i(4, 2))
+	OSState.set_icon_position("File Explorer", Vector2i(4, 2))
+	main._refresh_desktop_icons()
+	await get_tree().process_frame
+	var cells: Array = []
+	var duplicates := false
+	for node in main.desktop_icons.get_children():
+		var ic := node as DesktopIcon
+		if ic == null:
+			continue
+		if cells.has(ic.cell):
+			duplicates = true
+		cells.append(ic.cell)
+	_check(not duplicates, "two desktop icons never occupy the same cell")
+	var target_icon: DesktopIcon = null
+	for node in main.desktop_icons.get_children():
+		var ic2 := node as DesktopIcon
+		if ic2 != null and ic2.label_text == "This PC":
+			target_icon = ic2
+	var busy_cell := Vector2i(-1, -1)
+	for node in main.desktop_icons.get_children():
+		var ic3 := node as DesktopIcon
+		if ic3 != null and ic3.label_text == "Browser":
+			busy_cell = ic3.cell
+	if target_icon != null and busy_cell.x >= 0:
+		main._on_icon_moved(busy_cell, "This PC")
+		await get_tree().process_frame
+		_check(target_icon.cell != busy_cell, "dropping an icon on an occupied cell slides it to the nearest free one")
+	main._align_desktop_icons()
+	await get_tree().process_frame
+
+	# --- Processes, services and priorities ---------------------------------
+	var sample: Array = OSState.sample_processes()
+	var has_background := false
+	var has_parent := true
+	for raw in sample:
+		var proc: Dictionary = raw
+		if String(proc["kind"]) == "background":
+			has_background = true
+		if not proc.has("parent") or not proc.has("priority"):
+			has_parent = false
+	_check(has_background, "background programs appear in the process list")
+	_check(has_parent, "every process lists its parent and priority")
+	OSState.set_service("VantaEDR", false)
+	_check(OSState.edr_state == "Service Stopped", "stopping the endpoint service changes the tray state")
+	var edr_row := OSState.process_by_pid(2140)
+	_check(edr_row.is_empty(), "a stopped service leaves the process list")
+	var ended := OSState.end_process(1440)
+	_check(bool(ended.get("ok", false)) and String(ended.get("kind", "")) == "service", "End task stops a service-backed process")
+	_check(not OSState.service_running("WinDefend"), "and the service reports stopped")
+	var protected_end := OSState.end_process(720)
+	_check(not bool(protected_end.get("ok", true)), "protected system processes refuse to end")
+	OSState.set_service("VantaEDR", true)
+	OSState.set_service("WinDefend", true)
+	var soc_pid := 2088
+	var normal_cpu := OSState.priority_multiplier(soc_pid)
+	OSState.set_process_level(soc_pid, "High")
+	_check(OSState.priority_multiplier(soc_pid) > normal_cpu, "raising a process priority raises its CPU share")
+	OSState.set_process_level(soc_pid, "Normal")
+	var startup_before := OSState.service_running("VantaEDR")
+	OSState.set_startup("edr", not startup_before)
+	_check(OSState.service_running("VantaEDR") != startup_before, "a startup entry turns its service on and off")
+	OSState.set_startup("edr", startup_before)
 
 	# --- Downloads land in the file system ----------------------------------
 	# A previous run may have left the export behind, so start from a known state.

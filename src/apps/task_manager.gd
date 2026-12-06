@@ -13,6 +13,7 @@ var _summary: Array = []
 var _proc_rows: VBoxContainer
 var _selected_pid := -1
 var _end_button: Button
+var _priority_button: Button
 var _selected_label: Label
 var _timer: Timer
 var _perf: Dictionary = {}
@@ -222,6 +223,16 @@ func _build_processes() -> void:
 	_end_button.add_theme_stylebox_override("disabled", Ui.box(Color(1, 1, 1, 0.04), 6))
 	_end_button.pressed.connect(_end_task)
 	foot.add_child(_end_button)
+	_priority_button = Button.new()
+	_priority_button.text = "Priority: Normal"
+	_priority_button.focus_mode = Control.FOCUS_NONE
+	_priority_button.custom_minimum_size = Vector2(132, 28)
+	_priority_button.add_theme_font_size_override("font_size", 11)
+	_priority_button.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.06), 6, LINE))
+	_priority_button.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.12), 6))
+	_priority_button.add_theme_stylebox_override("disabled", Ui.box(Color(1, 1, 1, 0.03), 6))
+	_priority_button.pressed.connect(_cycle_priority)
+	foot.add_child(_priority_button)
 	_refresh_processes()
 
 func _refresh_processes() -> void:
@@ -265,6 +276,7 @@ func _process_row(p: Dictionary) -> Control:
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.07), 4))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 4))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.tooltip_text = "%s · PID %d · parent %d · %s priority%s" % [String(p["name"]), pid, int(p.get("parent", 0)), String(p.get("priority", "Normal")), (" · " + String(p["service"])) if String(p.get("service", "")) != "" else ""]
 	b.pressed.connect(_select.bind(pid))
 	var row := HBoxContainer.new()
 	b.add_child(row)
@@ -304,36 +316,63 @@ func _update_selection() -> void:
 		_selected_label.text = "That process is no longer running."
 		_end_button.disabled = true
 		return
-	_selected_label.text = "PID %d · %s · %s · %s" % [_selected_pid, String(p["name"]), String(p["user"]), String(p["path"])]
-	_end_button.disabled = String(p["kind"]) != "app"
+	_selected_label.text = "PID %d · %s · %s · parent %d · %s priority" % [_selected_pid, String(p["name"]), String(p["user"]), int(p.get("parent", 0)), String(p.get("priority", "Normal"))]
+	_end_button.disabled = bool(p.get("protected", false))
+	if _priority_button != null and is_instance_valid(_priority_button):
+		_priority_button.disabled = bool(p.get("protected", false))
+		_priority_button.text = "Priority: " + String(p.get("priority", "Normal"))
 
 func _end_task() -> void:
 	var p := _find_process(_selected_pid)
 	if p.is_empty():
 		return
-	if String(p["kind"]) != "app":
-		AlertDialog.permission(self, "end " + String(p["name"]) + " (PID " + str(_selected_pid) + ")", "Protected system processes can only be stopped by the operating system.")
+	if bool(p.get("protected", false)):
+		AlertDialog.permission(self, "end " + String(p["name"]) + " (PID " + str(_selected_pid) + ")", "This process belongs to the operating system and cannot be ended from Task Manager.")
 		return
 	var pid := _selected_pid
 	var pname := String(p["name"])
-	var dialog := ConfirmDialog.ask(self, "End task", "Closing %s (PID %d) closes its windows and discards unsaved work." % [pname, pid], "End task", true)
+	var kind := String(p["kind"])
+	var message := "Closing %s (PID %d) closes its windows and discards unsaved work." % [pname, pid]
+	if kind == "service" or kind == "background":
+		message = "Ending %s (PID %d) stops what it is doing until the next sign-in." % [pname, pid]
+	var dialog := ConfirmDialog.ask(self, "End task", message, "End task", true)
 	if dialog != null:
 		dialog.answered.connect(_on_end_task_answered.bind(pid, pname))
 
 func _on_end_task_answered(ok: bool, pid: int, pname: String) -> void:
 	if not ok:
 		return
-	var layer = get_tree().get_first_node_in_group("window_layer")
-	if layer == null:
+	var result := OSState.end_process(pid)
+	if not bool(result.get("ok", false)):
+		OSState.notify("That process could not be ended.")
 		return
-	for w in layer.get_windows():
-		if w.pid == pid:
-			layer.close(w)
-			OSState.notify("%s (PID %d) was closed." % [pname, pid])
-			_selected_pid = -1
-			_refresh_processes()
-			return
-	OSState.notify("%s (PID %d) had no open windows to close." % [pname, pid])
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer != null:
+		for w in layer.get_windows():
+			if w.pid == pid:
+				layer.close(w)
+	if String(result.get("kind", "")) == "service":
+		OSState.notify("%s stopped · %s service is now stopped." % [pname, String(result.get("service", ""))])
+	elif String(result.get("kind", "")) == "background":
+		OSState.notify("%s (PID %d) was ended." % [pname, pid])
+	else:
+		OSState.notify("%s (PID %d) was closed." % [pname, pid])
+	_selected_pid = -1
+	_refresh_processes()
+
+# Priorities are real: the row's CPU share is weighted by the level.
+func _cycle_priority() -> void:
+	var p := _find_process(_selected_pid)
+	if p.is_empty():
+		return
+	var levels := OSState.PRIORITY_LEVELS
+	var at := levels.find(String(p.get("priority", "Normal")))
+	if at < 0:
+		at = 2
+	var next := String(levels[(at + 1) % levels.size()])
+	OSState.set_process_level(_selected_pid, next)
+	OSState.notify("%s (PID %d) is now %s priority." % [String(p["name"]), _selected_pid, next.to_lower()])
+	_refresh_processes()
 
 func _build_performance() -> void:
 	var grid := GridContainer.new()
@@ -486,23 +525,20 @@ func _refresh_jobs() -> void:
 
 func _build_startup() -> void:
 	var v := _panel("Startup applications")
-	v.add_child(Ui.label("Applications the system launches when " + OSState.user_name + " signs in.", 10, DIM))
+	v.add_child(Ui.label("Programs the system starts when " + OSState.user_name + " signs in. Each entry owns the service or process behind it.", 10, DIM))
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	v.add_child(head)
 	head.add_child(_cell("Name", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
 	head.add_child(_cell("Publisher", 150, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
 	head.add_child(_cell("Impact", 80, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
-	head.add_child(_cell("Status", 90, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Status", 150, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
 	head.add_child(_cell("", 74, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
-	var items := []
-	for app in OSState.apps:
-		items.append([String(app["id"]), String(app["name"]), String(app["icon"]), app["tint"], "VANTA Corporation", "Medium"])
-	items.append(["edr", "VANTA Endpoint Sensor", "shield", Ui.OK, "VANTA Security", "High"])
-	items.append(["update", "VANTA Update Agent", "gear", DIM, "VANTA Security", "Low"])
-	for item in items:
-		var id := String(item[0])
+	for raw in OSState.STARTUP_ITEMS:
+		var item: Dictionary = raw
+		var id := String(item["id"])
 		var enabled: bool = OSState.startup_enabled(id)
+		var running := OSState.service_running(String(item["service"]))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		v.add_child(row)
@@ -510,13 +546,14 @@ func _build_startup() -> void:
 		name_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_row.add_theme_constant_override("separation", 7)
 		row.add_child(name_row)
-		name_row.add_child(UiIcon.new(String(item[2]), 13, item[3]))
-		var l := Ui.label(String(item[1]), 10, Ui.TEXT)
+		name_row.add_child(UiIcon.new(String(item["icon"]), 13, Color(String(item["tint"]))))
+		var l := Ui.label(String(item["name"]), 10, Ui.TEXT)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		name_row.add_child(l)
-		row.add_child(_cell(String(item[4]), 150, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
-		row.add_child(_cell(String(item[5]), 80, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
-		row.add_child(_cell("Enabled" if enabled else "Disabled", 90, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.OK if enabled else DIM, 10))
+		row.add_child(_cell(String(item["publisher"]), 150, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(item["impact"]), 80, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		var state := "Enabled · running" if enabled and running else ("Enabled · stopped" if enabled else "Disabled")
+		row.add_child(_cell(state, 150, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.OK if enabled and running else DIM, 10))
 		var toggle := Ui.flat_button("Disable" if enabled else "Enable", 10)
 		toggle.custom_minimum_size = Vector2(74, 24)
 		toggle.pressed.connect(_toggle_startup.bind(id, enabled))
@@ -524,7 +561,11 @@ func _build_startup() -> void:
 
 func _toggle_startup(id: String, enabled: bool) -> void:
 	OSState.set_startup(id, not enabled)
-	OSState.notify("%s will %s at sign-in." % [id.capitalize(), "start" if not enabled else "no longer start"])
+	var label := id.capitalize()
+	for raw in OSState.STARTUP_ITEMS:
+		if String(raw["id"]) == id:
+			label = String(raw["name"])
+	OSState.notify("%s %s and its service was %s." % [label, "enabled" if not enabled else "disabled", "started" if not enabled else "stopped"])
 	show_tab("startup")
 
 func _build_services() -> void:
@@ -558,8 +599,8 @@ func _build_services() -> void:
 		row.add_child(toggle)
 
 func _toggle_service(service: Dictionary, running: bool) -> void:
-	service["status"] = "Stopped" if running else "Running"
-	OSState.notify("%s service %s." % [String(service["description"]), "stopped" if running else "started"])
+	# Stopping VantaEDR repaints the tray shield as "Service Stopped".
+	OSState.set_service(String(service["name"]), not running)
 	show_tab("services")
 
 func _tick() -> void:

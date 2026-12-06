@@ -516,3 +516,42 @@ per-process and desktop-mirror checks; `FAILS=0`. Still **no visual inspection**
 Harness opens both seeded documents through the real dispatcher and checks the
 reader's page count and paging, plus that the local page renders over `file://`
 with no markup leaking into the labels. `FAILS=0`. No visual inspection.
+
+## 12. Recycle Bin, icon collisions, process tree, reader features
+
+- **Recycle Bin.** `OSState.recycle_item()` moves a file or folder into
+  `/Recycle Bin` and stamps the node with `origin` and `deleted`, so the metadata
+  travels with the item and survives a save. `restore_item()` puts it back where
+  it came from (or into Documents when that folder is gone), `empty_bin()`
+  deletes everything with a notification, and `bin_count()` drives the toolbar
+  button. Explorer's Delete now moves to the bin; the bin view swaps its context
+  menu for Restore / Delete permanently, offers "Empty Recycle Bin" in the
+  toolbar, and every parked row shows its original location in the tooltip.
+  Properties gained Original location and Deleted rows. Desktop Delete recycles
+  too.
+- **Icon collisions.** `Main._free_desktop_cell()` keeps a list of taken cells:
+  icons are placed through it on refresh, and a dropped icon that lands on an
+  occupied cell slides to the nearest free neighbour before its position is
+  saved.
+- **Process tree.** Every process carries `parent`, `priority`, `protected` and
+  `service`. New background rows (VANTA-Sync, OneDrive, SecurityHealthService)
+  and a dedicated VantaEDR process sit beside the services, whose CPU now rises
+  with reported workload. `set_service()` is the single switch: stopping
+  VantaEDR repaints the tray shield as "Service Stopped", stopping VantaVPN
+  disconnects the VPN, and stopped services drop out of the process list.
+  `end_process()` refuses protected system processes, stops service-backed ones
+  and ends background programs; `ended_processes` hides the latter until the
+  next boot. `priority_of()` / `set_process_level()` weight a row's CPU share
+  (Low 0.5× to High 1.6×), cycled from the Task Manager footer. Startup entries
+  are now a curated `STARTUP_ITEMS` table, each owning a service, and the Startup
+  tab shows Enabled · running / stopped.
+- **PDF Reader.** The reader gained zoom (75–200 %), in-document search with hit
+  markers and a jump to the first match, a metadata sidebar (title, file, pages,
+  size, producer, location), persisted per-document bookmarks in
+  `OSState.pdf_bookmarks`, and Print through the print dialog with a queued
+  notification.
+
+Harness gained recycle/restore/empty, unique-cell placement, background and
+parent rows, service termination with tray state, protected refusal, priority
+weighting, startup-service linkage, zoom, search, bookmarks and metadata checks.
+`FAILS=0`, 157 passes. No visual inspection (no GPU/display).

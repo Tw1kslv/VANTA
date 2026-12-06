@@ -37,6 +37,13 @@ var display_scale := "100%"
 
 var startup_disabled: Dictionary = {}
 var system_processes: Array = []
+# Processes the user ended and the priority they asked for, keyed by PID.
+var ended_processes: Dictionary = {}
+var process_priorities: Dictionary = {}
+const PRIORITY_LEVELS := ["Low", "Below normal", "Normal", "Above normal", "High"]
+const PRIORITY_WEIGHT := {"Low": 0.5, "Below normal": 0.75, "Normal": 1.0, "Above normal": 1.25, "High": 1.6}
+# Bookmarks per document path, so a reader remembers where the reader left off.
+var pdf_bookmarks: Dictionary = {}
 var services: Array = []
 var net_subnets: Array = []
 var hosts: Array = []
@@ -69,6 +76,16 @@ var desktop_index := 0
 var induction_steps: Dictionary = {}
 var induction_done := false
 var induction_dismissed := false
+
+# Startup entries own a real service or background program, so toggling one
+# changes what is actually running.
+const STARTUP_ITEMS := [
+	{"id": "edr", "name": "VANTA Endpoint Sensor", "icon": "shield", "tint": "#5cd79a", "publisher": "VANTA Security", "impact": "High", "service": "VantaEDR", "start": "Automatic"},
+	{"id": "vpn", "name": "VANTA VPN Client", "icon": "wifi", "tint": "#4cc9f0", "publisher": "VANTA Security", "impact": "Medium", "service": "VantaVPN", "start": "Automatic"},
+	{"id": "agent", "name": "VANTA Agent", "icon": "monitor", "tint": "#8b9dff", "publisher": "VANTA Security", "impact": "Medium", "service": "VantaAgent", "start": "Automatic"},
+	{"id": "update", "name": "VANTA Update Agent", "icon": "gear", "tint": "#b2b9c8", "publisher": "VANTA Security", "impact": "Low", "service": "wuauserv", "start": "Manual"},
+	{"id": "search", "name": "Windows Search", "icon": "search", "tint": "#b2b9c8", "publisher": "Microsoft Corporation", "impact": "Low", "service": "WSearch", "start": "Automatic"},
+]
 
 const JOB_CATALOG := [
 	{"id": "endpoint_sync", "title": "Endpoint sync", "detail": "Pull the latest sensor policy from VANTA cloud", "seconds": 18.0},
@@ -1281,6 +1298,90 @@ func delete_item(path: String) -> bool:
 	files_changed.emit(parent_path(path))
 	return true
 
+# --- Recycle Bin ---------------------------------------------------------
+
+const BIN_PATH := "/Recycle Bin"
+
+func is_bin_path(path: String) -> bool:
+	return path == BIN_PATH or path.begins_with(BIN_PATH + "/")
+
+func _unique_child_path(parent: String, name: String) -> String:
+	var base := (parent if parent == "/" else parent + "/")
+	var ext := name.get_extension()
+	var stem := name.get_basename() if ext != "" else name
+	var suffix := "." + ext if ext != "" else ""
+	var candidate := base + name
+	var index := 1
+	while not resolve(candidate).is_empty():
+		index += 1
+		candidate = base + stem + " (" + str(index) + ")" + suffix
+	return candidate
+
+# Deleting from the shell parks the item in the Recycle Bin with its original
+# location recorded on the node, so it can be restored or thrown away on purpose.
+func recycle_item(path: String) -> String:
+	if is_bin_path(path):
+		return ""
+	var node := resolve(path)
+	var bin := resolve(BIN_PATH)
+	if node.is_empty() or bin.is_empty():
+		return ""
+	var target := _unique_child_path(BIN_PATH, String(node["name"]))
+	if not move_item(path, target):
+		return ""
+	node["origin"] = path
+	node["deleted"] = sim_long_stamp()
+	files_changed.emit(BIN_PATH)
+	return target
+
+func bin_items() -> Array:
+	var out: Array = []
+	for node in children_of(BIN_PATH):
+		if String(node.get("origin", "")) != "":
+			out.append(node)
+	return out
+
+func bin_count() -> int:
+	return bin_items().size()
+
+func bin_origin(node: Dictionary) -> String:
+	return String(node.get("origin", ""))
+
+func bin_deleted(node: Dictionary) -> String:
+	return String(node.get("deleted", ""))
+
+# Restoring puts the item back where it came from, or into Documents when that
+# folder no longer exists.
+func restore_item(path: String) -> String:
+	var node := resolve(path)
+	if node.is_empty() or not is_bin_path(path):
+		return ""
+	var origin := String(node.get("origin", ""))
+	var target := origin
+	var parent := resolve(parent_path(origin))
+	if origin == "" or parent.is_empty() or String(parent["type"]) != "folder":
+		target = "/Documents/" + String(node["name"])
+	if not resolve(target).is_empty() and resolve(target) != node:
+		target = _unique_child_path(parent_path(target), String(node["name"]))
+	if not move_item(path, target):
+		return ""
+	node.erase("origin")
+	node.erase("deleted")
+	files_changed.emit(BIN_PATH)
+	files_changed.emit(parent_path(target))
+	push_notification("Recycle Bin", String(node["name"]) + " restored to " + parent_path(target) + ".", "Storage")
+	return target
+
+func empty_bin() -> int:
+	var removed := 0
+	for node in bin_items():
+		if delete_item(String(node["path"])):
+			removed += 1
+	if removed > 0:
+		files_changed.emit(BIN_PATH)
+		push_notification("Recycle Bin", "%d item%s permanently deleted." % [removed, "" if removed == 1 else "s"], "Storage")
+	return removed
+
 func write_file(path: String, content: String) -> bool:
 	var name := path.get_file()
 	var parent := resolve(parent_path(path))
@@ -1403,19 +1504,25 @@ func _child_path(parent: Dictionary, name: String) -> String:
 	return (base if base == "/" else base + "/") + name
 
 func _build_processes() -> void:
+	# parent and service make the list a tree: a service owns its process, and
+	# every app process descends from explorer.exe.
 	system_processes = [
-		{"pid": 4, "name": "System", "status": "Running", "cpu": 0.2, "ram": 24.0, "user": "SYSTEM", "kind": "system", "path": "C:\\Windows\\System32\\ntoskrnl.exe"},
-		{"pid": 108, "name": "Registry", "status": "Running", "cpu": 0.1, "ram": 12.0, "user": "SYSTEM", "kind": "system", "path": "C:\\Windows\\System32\\ntoskrnl.exe"},
-		{"pid": 412, "name": "smss.exe", "status": "Running", "cpu": 0.0, "ram": 2.0, "user": "SYSTEM", "kind": "system", "path": "C:\\Windows\\System32\\smss.exe"},
-		{"pid": 720, "name": "svchost.exe (NetworkService)", "status": "Running", "cpu": 0.4, "ram": 78.0, "user": "NETWORK SERVICE", "kind": "system", "path": "C:\\Windows\\System32\\svchost.exe"},
-		{"pid": 816, "name": "explorer.exe", "status": "Running", "cpu": 1.1, "ram": 182.0, "user": username, "kind": "shell", "path": "C:\\Windows\\explorer.exe"},
-		{"pid": 1120, "name": "dwm.exe", "status": "Running", "cpu": 0.7, "ram": 96.0, "user": username, "kind": "system", "path": "C:\\Windows\\System32\\dwm.exe"},
-		{"pid": 1440, "name": "MsMpEng.exe", "status": "Running", "cpu": 1.6, "ram": 240.0, "user": "SYSTEM", "kind": "service", "path": "C:\\ProgramData\\Microsoft\\Windows Defender\\MsMpEng.exe"},
-		{"pid": 2088, "name": "VANTA-Agent.exe", "status": "Running", "cpu": 2.2, "ram": 214.0, "user": "SYSTEM", "kind": "service", "path": "C:\\Program Files\\VANTA\\Agent\\VANTA-Agent.exe"},
-		{"pid": 3320, "name": "SearchIndexer.exe", "status": "Running", "cpu": 0.3, "ram": 68.0, "user": "SYSTEM", "kind": "service", "path": "C:\\Windows\\System32\\SearchIndexer.exe"},
-		{"pid": 4188, "name": "OUTLOOK.EXE", "status": "Running", "cpu": 0.9, "ram": 186.0, "user": username, "kind": "app", "path": "C:\\Program Files\\Microsoft Office\\root\\Office16\\OUTLOOK.EXE"},
-		{"pid": 4420, "name": "ms-teams.exe", "status": "Running", "cpu": 1.4, "ram": 312.0, "user": username, "kind": "app", "path": "C:\\Program Files\\WindowsApps\\MSTeams\\ms-teams.exe"},
-		{"pid": 4652, "name": "vpncli.exe", "status": "Running", "cpu": 0.2, "ram": 48.0, "user": username, "kind": "app", "path": "C:\\Program Files\\VANTA\\VPN\\vpncli.exe"},
+		{"pid": 4, "name": "System", "status": "Running", "cpu": 0.2, "ram": 24.0, "user": "SYSTEM", "kind": "system", "path": "C:\\Windows\\System32\\ntoskrnl.exe", "parent": 0, "priority": "Normal", "protected": true, "service": ""},
+		{"pid": 108, "name": "Registry", "status": "Running", "cpu": 0.1, "ram": 12.0, "user": "SYSTEM", "kind": "system", "path": "C:\\Windows\\System32\\ntoskrnl.exe", "parent": 4, "priority": "Normal", "protected": true, "service": ""},
+		{"pid": 412, "name": "smss.exe", "status": "Running", "cpu": 0.0, "ram": 2.0, "user": "SYSTEM", "kind": "system", "path": "C:\\Windows\\System32\\smss.exe", "parent": 4, "priority": "Normal", "protected": true, "service": ""},
+		{"pid": 720, "name": "svchost.exe (NetworkService)", "status": "Running", "cpu": 0.4, "ram": 78.0, "user": "NETWORK SERVICE", "kind": "system", "path": "C:\\Windows\\System32\\svchost.exe", "parent": 412, "priority": "Normal", "protected": true, "service": ""},
+		{"pid": 816, "name": "explorer.exe", "status": "Running", "cpu": 1.1, "ram": 182.0, "user": username, "kind": "shell", "path": "C:\\Windows\\explorer.exe", "parent": 412, "priority": "Normal", "protected": false, "service": ""},
+		{"pid": 1120, "name": "dwm.exe", "status": "Running", "cpu": 0.7, "ram": 96.0, "user": username, "kind": "system", "path": "C:\\Windows\\System32\\dwm.exe", "parent": 412, "priority": "Normal", "protected": true, "service": ""},
+		{"pid": 1440, "name": "MsMpEng.exe", "status": "Running", "cpu": 1.6, "ram": 240.0, "user": "SYSTEM", "kind": "service", "path": "C:\\ProgramData\\Microsoft\\Windows Defender\\MsMpEng.exe", "parent": 720, "priority": "Normal", "protected": false, "service": "WinDefend"},
+		{"pid": 2088, "name": "VANTA-Agent.exe", "status": "Running", "cpu": 2.2, "ram": 214.0, "user": "SYSTEM", "kind": "service", "path": "C:\\Program Files\\VANTA\\Agent\\VANTA-Agent.exe", "parent": 720, "priority": "Above normal", "protected": false, "service": "VantaAgent"},
+		{"pid": 2140, "name": "VantaEDR.exe", "status": "Running", "cpu": 1.8, "ram": 228.0, "user": "SYSTEM", "kind": "service", "path": "C:\\Program Files\\VANTA\\EDR\\VantaEDR.exe", "parent": 720, "priority": "High", "protected": false, "service": "VantaEDR"},
+		{"pid": 3320, "name": "SearchIndexer.exe", "status": "Running", "cpu": 0.3, "ram": 68.0, "user": "SYSTEM", "kind": "service", "path": "C:\\Windows\\System32\\SearchIndexer.exe", "parent": 720, "priority": "Low", "protected": false, "service": "WSearch"},
+		{"pid": 2964, "name": "VANTA-Sync.exe", "status": "Running", "cpu": 0.5, "ram": 96.0, "user": username, "kind": "background", "path": "C:\\Program Files\\VANTA\\Sync\\VANTA-Sync.exe", "parent": 720, "priority": "Low", "protected": false, "service": ""},
+		{"pid": 3108, "name": "OneDrive.exe", "status": "Running", "cpu": 0.4, "ram": 132.0, "user": username, "kind": "background", "path": "C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe", "parent": 816, "priority": "Normal", "protected": false, "service": ""},
+		{"pid": 3400, "name": "SecurityHealthService.exe", "status": "Running", "cpu": 0.2, "ram": 54.0, "user": "SYSTEM", "kind": "background", "path": "C:\\Windows\\System32\\SecurityHealthService.exe", "parent": 720, "priority": "Normal", "protected": false, "service": ""},
+		{"pid": 4188, "name": "OUTLOOK.EXE", "status": "Running", "cpu": 0.9, "ram": 186.0, "user": username, "kind": "app", "path": "C:\\Program Files\\Microsoft Office\\root\\Office16\\OUTLOOK.EXE", "parent": 816, "priority": "Normal", "protected": false, "service": ""},
+		{"pid": 4420, "name": "ms-teams.exe", "status": "Running", "cpu": 1.4, "ram": 312.0, "user": username, "kind": "app", "path": "C:\\Program Files\\WindowsApps\\MSTeams\\ms-teams.exe", "parent": 816, "priority": "Normal", "protected": false, "service": ""},
+		{"pid": 4652, "name": "vpncli.exe", "status": "Running", "cpu": 0.2, "ram": 48.0, "user": username, "kind": "app", "path": "C:\\Program Files\\VANTA\\VPN\\vpncli.exe", "parent": 816, "priority": "Normal", "protected": false, "service": "VantaVPN"},
 	]
 	services = [
 		{"name": "Audiosrv", "description": "Windows Audio", "start": "Automatic", "status": "Running"},
@@ -1424,18 +1531,37 @@ func _build_processes() -> void:
 		{"name": "Dnscache", "description": "DNS Client", "start": "Automatic", "status": "Running"},
 		{"name": "MpsSvc", "description": "Windows Defender Firewall", "start": "Automatic", "status": "Running"},
 		{"name": "VantaEDR", "description": "VANTA Endpoint Sensor", "start": "Automatic", "status": "Running"},
+		{"name": "VantaAgent", "description": "VANTA Agent", "start": "Automatic", "status": "Running"},
+		{"name": "VantaVPN", "description": "VANTA VPN Client", "start": "Automatic", "status": "Running"},
+		{"name": "WinDefend", "description": "Microsoft Defender Antivirus Service", "start": "Automatic", "status": "Running"},
+		{"name": "WSearch", "description": "Windows Search", "start": "Automatic", "status": "Running"},
 		{"name": "SamSs", "description": "Security Accounts Manager", "start": "Automatic", "status": "Running"},
 		{"name": "Spooler", "description": "Print Spooler", "start": "Automatic", "status": "Stopped"},
 		{"name": "wuauserv", "description": "Windows Update", "start": "Manual", "status": "Stopped"},
-		{"name": "VantaVPN", "description": "VANTA VPN Client", "start": "Automatic", "status": "Running"},
 		{"name": "TermService", "description": "Remote Desktop Services", "start": "Manual", "status": "Stopped"},
 	]
 
 func sample_processes() -> Array:
 	var out: Array = []
 	for p in system_processes:
+		var pid := int(p["pid"])
+		if ended_processes.has(pid):
+			continue
+		var svc := String(p.get("service", ""))
+		if svc != "" and not service_running(svc):
+			continue
 		var q: Dictionary = p.duplicate()
-		q["cpu"] = maxf(0.0, float(q["cpu"]) + randf_range(-0.1, 0.1))
+		# Workload moves the background rows too: a scan shows up in the
+		# indexer and the sensor, not only in the tool that started it.
+		var load := 0.0
+		match String(q["kind"]):
+			"service":
+				load = activity_disk * 0.02 + activity_cpu * 0.06
+			"background":
+				load = activity_cpu * 0.04 + activity_net * 0.01
+			_:
+				load = randf_range(-0.05, 0.05)
+		q["cpu"] = maxf(0.0, (float(q["cpu"]) + load) * priority_multiplier(pid))
 		out.append(q)
 	var layer = null
 	if is_inside_tree():
@@ -1454,15 +1580,83 @@ func sample_processes() -> Array:
 				"pid": w.pid,
 				"name": String(w.app_name) + ".exe",
 				"status": "Running",
-				"cpu": process_cpu_for(String(w.app_id)),
+				"cpu": process_cpu_for(String(w.app_id)) * priority_multiplier(int(w.pid)),
 				"ram": process_ram_for(String(w.app_id)),
 				"user": username,
 				"kind": "app",
 				"path": "C:\\Program Files\\VANTA\\" + String(w.app_name) + ".exe",
 				"icon": icon,
 				"tint": tint,
+				"parent": 816,
+				"priority": priority_of(int(w.pid)),
+				"protected": false,
+				"service": "",
 			})
 	return out
+
+func process_by_pid(pid: int) -> Dictionary:
+	for p in sample_processes():
+		if int(p["pid"]) == pid:
+			return p
+	return {}
+
+func priority_of(pid: int) -> String:
+	return String(process_priorities.get(pid, "Normal"))
+
+func priority_multiplier(pid: int) -> float:
+	return float(PRIORITY_WEIGHT.get(priority_of(pid), 1.0))
+
+func set_process_level(pid: int, level: String) -> bool:
+	if not PRIORITY_WEIGHT.has(level):
+		return false
+	process_priorities[pid] = level
+	return true
+
+func service_by_name(service_name: String) -> Dictionary:
+	for s in services:
+		if String(s["name"]) == service_name:
+			return s
+	return {}
+
+func service_running(service_name: String) -> bool:
+	var s := service_by_name(service_name)
+	return not s.is_empty() and String(s["status"]) == "Running"
+
+# Services own the tray: stopping the endpoint sensor is what changes the
+# shield, exactly as it would on a real workstation.
+func set_service(service_name: String, running: bool) -> bool:
+	var s := service_by_name(service_name)
+	if s.is_empty():
+		return false
+	var was := String(s["status"]) == "Running"
+	if was == running:
+		return true
+	s["status"] = "Running" if running else "Stopped"
+	push_notification("Services", String(s["description"]) + (" started." if running else " stopped."), "System")
+	match service_name:
+		"VantaEDR":
+			set_edr("Protected" if running else "Service Stopped")
+		"VantaVPN":
+			set_vpn(running)
+	return true
+
+# Task Manager's End task. Window processes are closed by the caller; services
+# stop and background programs leave the list until the machine restarts them.
+func end_process(pid: int) -> Dictionary:
+	var p := process_by_pid(pid)
+	if p.is_empty():
+		return {"ok": false, "reason": "missing", "name": ""}
+	if bool(p.get("protected", false)):
+		return {"ok": false, "reason": "protected", "name": String(p["name"])}
+	var svc := String(p.get("service", ""))
+	if svc != "":
+		set_service(svc, false)
+		return {"ok": true, "kind": "service", "service": svc, "name": String(p["name"])}
+	ended_processes[pid] = true
+	return {"ok": true, "kind": String(p["kind"]), "name": String(p["name"])}
+
+func start_process(pid: int) -> void:
+	ended_processes.erase(pid)
 
 func _app_by_id(app_id: String) -> Dictionary:
 	for a in apps:
@@ -1478,6 +1672,17 @@ func set_startup(id: String, enabled: bool) -> void:
 		startup_disabled.erase(id)
 	else:
 		startup_disabled[id] = true
+	# A startup entry owns a real service or background program, so switching it
+	# off stops that program the way a startup change would on a real machine.
+	match id:
+		"edr":
+			set_service("VantaEDR", enabled)
+		"vpn":
+			set_service("VantaVPN", enabled)
+		"agent":
+			set_service("VantaAgent", enabled)
+		"update":
+			set_service("wuauserv", enabled)
 
 func disk_usage_bytes(path: String = "/") -> int:
 	var node := resolve(path)
@@ -2862,6 +3067,27 @@ func set_file_default(ext: String, app_id: String) -> void:
 	save_if_changed()
 	settings_changed.emit()
 
+func pdf_bookmark_pages(path: String) -> Array:
+	var out: Array = []
+	for page in pdf_bookmarks.get(path, []):
+		out.append(int(page))
+	out.sort()
+	return out
+
+func is_pdf_bookmarked(path: String, page: int) -> bool:
+	return pdf_bookmark_pages(path).has(page)
+
+func toggle_pdf_bookmark(path: String, page: int) -> bool:
+	var pages := pdf_bookmark_pages(path)
+	if pages.has(page):
+		pages.erase(page)
+		pdf_bookmarks[path] = pages
+		return false
+	pages.append(page)
+	pdf_bookmarks[path] = pages
+	save_if_changed()
+	return true
+
 func copy_text(text: String) -> void:
 	clipboard = text
 
@@ -3302,6 +3528,9 @@ func _after_session() -> void:
 		chat_changed.emit(String(channel))
 
 func _reset_session() -> void:
+	ended_processes.clear()
+	process_priorities.clear()
+	pdf_bookmarks.clear()
 	_company_ready = false
 	_mission_ready = false
 	_career_ready = false
@@ -3556,6 +3785,7 @@ func _payload() -> Dictionary:
 			"icon_size": desktop_icon_size,
 			"positions": icon_positions.duplicate(true),
 			"defaults": file_defaults.duplicate(true),
+			"pdf_bookmarks": pdf_bookmarks.duplicate(true),
 		},
 		"tray": {"vpn": vpn_connected, "network": network_connected, "edr": edr_state},
 		"pinned": pinned_apps.duplicate(),
@@ -3570,6 +3800,11 @@ func _payload() -> Dictionary:
 	}
 
 func _apply_saved(data: Dictionary) -> void:
+	var shell_data = data.get("shell")
+	if typeof(shell_data) == TYPE_DICTIONARY:
+		var marks = (shell_data as Dictionary).get("pdf_bookmarks")
+		if typeof(marks) == TYPE_DICTIONARY:
+			pdf_bookmarks = (marks as Dictionary).duplicate(true)
 	var settings: Dictionary = data["settings"] if typeof(data.get("settings")) == TYPE_DICTIONARY else {}
 	if settings.has("volume"):
 		volume = clampi(int(settings["volume"]), 0, 100)

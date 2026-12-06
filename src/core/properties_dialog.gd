@@ -67,6 +67,10 @@ func build(node: Dictionary) -> void:
 	v.add_child(Ui.gap(2))
 	_row(v, "Type", "File folder" if is_folder else _type_text(String(node.get("name", "")), String(node.get("path", ""))))
 	_row(v, "Location", OSState.parent_path(String(node.get("path", "/"))))
+	# Items parked in the Recycle Bin remember where they came from.
+	if String(node.get("origin", "")) != "":
+		_row(v, "Original location", String(node["origin"]))
+		_row(v, "Deleted", String(node.get("deleted", "Unknown")))
 	_row(v, "Size", _size_text(node, is_folder))
 	if is_folder:
 		_row(v, "Contains", _contains_text(String(node.get("path", "/"))))

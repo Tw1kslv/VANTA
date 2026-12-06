@@ -137,6 +137,9 @@ func _refresh_desktop_icons() -> void:
 		return
 	var px := OSState.icon_px()
 	var index := 0
+	# Two icons never share a cell, so a stale saved position cannot stack one
+	# icon on top of another.
+	var taken: Array = []
 	for raw in OSState.desktop_shortcuts():
 		var d: Dictionary = raw
 		var name := String(d["name"])
@@ -144,7 +147,9 @@ func _refresh_desktop_icons() -> void:
 		var ic := DesktopIcon.new()
 		ic.setup(name, String(d["icon"]), Color(String(d["tint"])), px)
 		ic.set_icon_size(px)
-		ic.place(OSState.icon_position(name, index))
+		var cell := _free_desktop_cell(OSState.icon_position(name, index), taken)
+		taken.append(cell)
+		ic.place(cell)
 		if path != "":
 			ic.activated.connect(_open_desktop_path.bind(path))
 		else:
@@ -170,7 +175,35 @@ func _open_desktop_path(path: String) -> void:
 		windows.open_file(path)
 
 func _on_icon_moved(cell: Vector2i, name: String) -> void:
-	OSState.set_icon_position(name, cell)
+	var taken: Array = []
+	for node in desktop_icons.get_children():
+		var other := node as DesktopIcon
+		if other != null and other.label_text != name:
+			taken.append(other.cell)
+	var free := _free_desktop_cell(cell, taken)
+	OSState.set_icon_position(name, free)
+	for node in desktop_icons.get_children():
+		var moved := node as DesktopIcon
+		if moved != null and moved.label_text == name:
+			moved.place(free)
+
+# Nearest unoccupied cell: the drop target wins unless another shortcut already
+# lives there, in which case the icon slides to the closest free neighbour.
+func _free_desktop_cell(preferred: Vector2i, taken: Array) -> Vector2i:
+	var cell := Vector2i(maxi(preferred.x, 0), maxi(preferred.y, 0))
+	if not taken.has(cell):
+		return cell
+	for radius in range(1, 32):
+		for dx in range(-radius, radius + 1):
+			for dy in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dy)) != radius:
+					continue
+				var candidate := Vector2i(cell.x + dx, cell.y + dy)
+				if candidate.x < 0 or candidate.y < 0:
+					continue
+				if not taken.has(candidate):
+					return candidate
+	return cell
 
 func _on_icon_menu(at: Vector2, entry: Dictionary) -> void:
 	var name := String(entry["name"])
@@ -224,12 +257,12 @@ func _delete_desktop_item(path: String) -> void:
 	var node := OSState.resolve(path)
 	if node.is_empty():
 		return
-	var dialog := ConfirmDialog.ask(self, "Delete " + String(node["name"]), "Delete " + String(node["name"]) + " from the desktop?" + (" Everything inside it is deleted too." if String(node["type"]) == "folder" else " This cannot be undone."), "Delete", true)
+	var dialog := ConfirmDialog.ask(self, "Delete " + String(node["name"]), "Move " + String(node["name"]) + " to the Recycle Bin?" + (" Everything inside it goes with it." if String(node["type"]) == "folder" else " You can restore it from there."), "Delete", true)
 	if dialog != null:
 		dialog.answered.connect(_delete_desktop_confirmed.bind(path, String(node["name"])))
 
 func _delete_desktop_confirmed(ok: bool, path: String, name: String) -> void:
-	if not ok or not OSState.delete_item(path):
+	if not ok or OSState.recycle_item(path) == "":
 		return
 	OSState.icon_positions.erase(name)
 	OSState.save_if_changed()
