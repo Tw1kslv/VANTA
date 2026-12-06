@@ -152,15 +152,21 @@ func _attempt() -> void:
 		return
 	_attempts += 1
 	var reason := String(result.get("reason", "Sign-in failed."))
-	if _attempts >= 2:
-		var account := OSState.account_by_name(OSState.session_user())
-		var known := String(account.get("password", ""))
-		if known != "":
-			reason += " Training hint: this workstation's password is " + known + "."
+	if _attempts >= 2 and OSState.is_learning():
+		reason += " " + _learning_hint()
 	_hint.text = reason
 	_hint.add_theme_color_override("font_color", Ui.DANGER)
 	_entry.clear()
 	_entry.grab_focus()
+
+# Learning Mode explains how to find the password without printing it: a hint
+# that hands over the answer teaches the wrong habit, and Normal Mode gets no
+# hint at all.
+func _learning_hint() -> String:
+	var account := OSState.account_by_name(OSState.session_user())
+	if String(account.get("password", "")) == OSState.DEFAULT_PASSWORD:
+		return "Hint: default VANTA accounts use the product name, a # and the build year."
+	return "Hint: this account's password follows the onboarding pattern: a word, a symbol and a four-digit year."
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _end_of_shift and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:

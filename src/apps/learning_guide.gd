@@ -15,6 +15,8 @@ const SIDE_W := 306.0
 var _view := "lesson"
 var _lesson := ""
 var _why_open := false
+var _behind_open := false
+var _improve_open := false
 var _signature := ""
 var _side: VBoxContainer
 var _main: VBoxContainer
@@ -95,6 +97,8 @@ func _state_signature() -> String:
 	parts.append(str(OSState.denial_count))
 	parts.append(str(_view))
 	parts.append(str(_why_open))
+	parts.append(str(_behind_open))
+	parts.append(str(_improve_open))
 	return ";".join(PackedStringArray(parts))
 
 func _clear(node: Node) -> void:
@@ -304,13 +308,15 @@ func _step_card(lesson_id: String, index: int, step: Dictionary, done: bool, cur
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
+	# Only the step the player is on shows its instructions. Completed and later
+	# steps stay a single row, so the next action is never ambiguous.
+	if not current:
+		return panel
 	var detail := Ui.label(String(step["detail"]), 10, DIM)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(detail)
 	var hints := OSState.learning_hints_for(lesson_id, index)
 	var revealed := OSState.learning_hint_level(lesson_id, index)
-	if done:
-		return panel
 	for h in range(mini(revealed, hints.size())):
 		var hint := Ui.label("Hint %d · %s" % [h + 1, String(hints[h])], 10, Ui.WARN)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -351,14 +357,9 @@ func _after_action(lesson_id: String, lesson: Dictionary) -> Control:
 		var used := Ui.label("%d steps completed · %d hints · %d recorded denials" % [int(report.get("steps", 0)), int(report.get("hints", 0)), int(report.get("denials", 0))], 10, GREEN)
 		used.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(used)
-	v.add_child(Ui.gap(4))
-	v.add_child(Ui.label("What happened behind the scenes", 12, Ui.TEXT))
-	for raw in lesson["behind"]:
-		v.add_child(_bullet(String(raw), Ui.INFO))
-	v.add_child(Ui.gap(4))
-	v.add_child(Ui.label("What you could improve", 12, Ui.TEXT))
-	for raw in lesson["improve"]:
-		v.add_child(_bullet(String(raw), Ui.WARN))
+	v.add_child(Ui.gap(6))
+	v.add_child(_section("What happened behind the scenes", lesson["behind"], Ui.INFO, _behind_open, "behind"))
+	v.add_child(_section("What you could improve", lesson["improve"], Ui.WARN, _improve_open, "improve"))
 	if not report.is_empty():
 		var notes: Array = report.get("notes", [])
 		if not notes.is_empty():
@@ -367,6 +368,38 @@ func _after_action(lesson_id: String, lesson: Dictionary) -> Control:
 			for raw in notes:
 				v.add_child(_bullet(String(raw), DIM))
 	return panel
+
+# The completion result stays in view; the longer explanations open on request.
+func _section(title: String, items: Array, color: Color, open: bool, key: String) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var button := Button.new()
+	button.flat = false
+	button.focus_mode = Control.FOCUS_NONE
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.custom_minimum_size = Vector2(0, 30)
+	button.text = ("▾ " if open else "▸ ") + title + ("  (%d)" % items.size())
+	button.tooltip_text = "Hide this section" if open else "Show this section"
+	button.add_theme_font_size_override("font_size", 12)
+	button.add_theme_color_override("font_color", Ui.TEXT)
+	button.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.035), 7, Color(1, 1, 1, 0.06)))
+	button.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.08), 7, Color(1, 1, 1, 0.14)))
+	button.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.1), 7, color))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	button.pressed.connect(_on_section_pressed.bind(key))
+	box.add_child(button)
+	if open:
+		for raw in items:
+			box.add_child(_bullet(String(raw), color))
+	return box
+
+func _on_section_pressed(key: String) -> void:
+	if key == "behind":
+		_behind_open = not _behind_open
+	else:
+		_improve_open = not _improve_open
+	_signature = _state_signature()
+	_rebuild()
 
 func _on_why_pressed() -> void:
 	_why_open = not _why_open

@@ -1039,6 +1039,10 @@ func _ready() -> void:
 	_check(OSState.is_learning(), "the session starts in Learning Mode")
 	_check(not _app_by_name("Learning Guide").is_empty(), "Learning Mode installs the Learning Guide")
 	_check(OSState.learning_lessons().size() >= 6, "the guide ships with lessons")
+	var max_objectives := 0
+	for raw_lesson in LearningCatalog.LESSONS:
+		max_objectives = maxi(max_objectives, ((raw_lesson as Dictionary)["learn"] as Array).size())
+	_check(max_objectives <= 4, "every lesson keeps its learning objectives to four or fewer")
 	_check(not OSState.can("write", "/Documents/Clients", "svc_backup"), "Learning Mode enforces the same ACLs as Normal Mode")
 	_check(OSState.learning_hint_level("process_investigation", 0) == 0, "hints begin hidden")
 	var first_hint := OSState.learning_reveal_hint("process_investigation", 0)
@@ -1049,6 +1053,21 @@ func _ready() -> void:
 	if guide_window != null and guide_window.content != null:
 		await get_tree().process_frame
 		_check(guide_window.content._side.get_child_count() > 0, "the guide builds its lesson list and reference")
+		var raw_steps: Array = (LearningCatalog.lesson("process_investigation")["steps"] as Array)
+		var later_card: Control = guide_window.content._step_card("process_investigation", 1, raw_steps[1], false, false)
+		var later_detail := false
+		for node in later_card.find_children("*", "Label", true, false):
+			if String((node as Label).text) == String((raw_steps[1] as Dictionary)["detail"]):
+				later_detail = true
+		_check(not later_detail, "steps the player has not reached keep their instructions collapsed")
+		later_card.queue_free()
+		var current_card: Control = guide_window.content._step_card("process_investigation", 0, raw_steps[0], false, true)
+		var current_detail := false
+		for node in current_card.find_children("*", "Label", true, false):
+			if String((node as Label).text) == String((raw_steps[0] as Dictionary)["detail"]):
+				current_detail = true
+		_check(current_detail, "the current step shows its instructions")
+		current_card.queue_free()
 	OSState.learning_start_lesson("process_investigation")
 	OSState.note_app_opened("taskmgr")
 	OSState.note_process_inspected(2964)
@@ -1059,6 +1078,20 @@ func _ready() -> void:
 	var after_action: Dictionary = OSState.learning_report("process_investigation")
 	_check(not after_action.is_empty() and not (after_action["behind"] as Array).is_empty(), "finishing a lesson writes an after-action report")
 	_check(int(after_action.get("hints", 0)) == 1, "the report records how much help the attempt needed")
+	var lock := LockScreen.new()
+	add_child(lock)
+	lock.setup(false)
+	await get_tree().process_frame
+	var real_password := String(OSState.account_by_name(OSState.session_user()).get("password", ""))
+	lock._entry.text = "definitely-wrong"
+	lock._attempt()
+	lock._entry.text = "definitely-wrong"
+	lock._attempt()
+	var lock_hint := String(lock._hint.text)
+	_check(real_password != "" and not lock_hint.contains(real_password), "the lock screen never prints the real password")
+	_check(lock_hint.to_lower().contains("hint"), "a second failed sign-in offers a non-spoiling hint in Learning Mode")
+	lock.queue_free()
+	await get_tree().process_frame
 	if guide_window != null and is_instance_valid(guide_window):
 		main.windows.close(guide_window)
 		await get_tree().process_frame

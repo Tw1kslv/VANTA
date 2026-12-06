@@ -830,3 +830,29 @@ visual inspection: this host has no display.
   so the handler is now `_on_snap_pick(zone: String, win)`. The harness clicks a
   `left` tile and checks the window snaps to half the desktop.
 - Harness: 334 passes, `FAILS=0`, no script errors.
+
+### Third review round
+
+- Lesson steps now collapse: only the step the player is actually on draws its
+  instruction text and hint controls. Completed steps show a `DONE` badge and
+  their title; steps not reached yet show `LATER` and their title, so the next
+  action is unambiguous and the page is shorter.
+- Learning objectives were trimmed to at most four per lesson. The suspicious
+  process lesson now has three (process trees, identifying by owner/path/behaviour,
+  containment and what termination preserves); the permissions lesson dropped
+  its fifth bullet, which duplicated the ACL bullet. The removed detail is
+  already explained in the steps.
+- The after-action report leads with the completion result (accomplishment,
+  summary, steps/hints/denials), then two collapsed sections - "What happened
+  behind the scenes" and "What you could improve" - each a toggle that remembers
+  its state for the open window. "On this attempt" notes stay below them.
+- `src/shell/lock_screen.gd` no longer prints the real password after two failed
+  sign-ins. That reveal ran in every mode. A second failure in Learning Mode now
+  appends a pattern hint that describes how to work the password out without
+  giving it away ("default VANTA accounts use the product name, a # and the build
+  year"); Normal Mode gets no extra hint. The hint is derived from the account's
+  own password value, so it never states the password itself.
+- Harness: 339 passes, `FAILS=0`, no script errors. New coverage: objectives
+  capped at four, later steps keeping their instructions collapsed, the current
+  step showing them, the lock screen never printing the real password, and the
+  Learning Mode hint appearing.

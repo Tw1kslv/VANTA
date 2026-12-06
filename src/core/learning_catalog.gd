@@ -14,11 +14,9 @@ const LESSONS := [
 		"minutes": 6,
 		"summary": "Something on this workstation is running as your user but was not started by your desktop. Find it, read its history, and contain it.",
 		"learn": [
-			"Processes, and what a process tree tells you about who started what",
-			"Why parent PID and executable path matter more than a process name",
-			"How resource usage distinguishes idle malware from a working tool",
-			"What ending a process does, and what it does not do",
-			"Containment as an evidence-preserving first response",
+			"Processes, and what a parent-child tree tells you about who started what",
+			"Identifying a suspicious process from its owner, executable path and behaviour",
+			"Ending a process as containment, and what termination does and does not preserve",
 		],
 		"why": "Most real intrusions are found by noticing one process that does not fit. Names lie, paths and parents rarely do. The same checks work whether you are looking at a workstation, a server, or a container.",
 		"steps": [
@@ -197,7 +195,6 @@ const LESSONS := [
 			"ACLs, group membership and inherited rights",
 			"Deny by omission versus an explicit denial",
 			"Changing a permission as an administrator, and the audit event it leaves",
-		"Why an explicit child entry beats widening access to a whole tree",
 		],
 		"why": "Privilege is not a badge on your profile; it is the answer to 'who is asking?' on every operation. Trying the same action as two accounts is the fastest way to understand an access problem.",
 		"steps": [
