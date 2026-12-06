@@ -395,3 +395,64 @@ Headless harness extended again (desktop-card switching, system menu, edge resiz
 snap flyout, calendar, dismiss, themed scrollbars/tooltips, focus ring, synthetic
 click on the confirmation prompt); `FAILS=0`. **No visuals were inspected**: this VM
 has no GPU/display, so the icon redraw and the motion timing are unverified by eye.
+
+## 9. Desktop realism: Start, desktop, tray, associations, metrics (2026-12-06)
+
+Worked through the ranked list in `VANTA_Desktop_Realism_Improvements.md`, in its
+own priority order.
+
+- **Pinned / All Apps.** `OSState.pinned_apps` is now the only source for the
+  Pinned grid (12 max, 6 columns), with right-click pin/unpin, move left/right and
+  drag-free reordering (`_move_pin`). All Apps is a separate alphabetical list with
+  category chips (Security, Analysis, Productivity, System) and an explicit "Not
+  installed" group, so a store app never looks like a broken shortcut.
+  `_start_mode` replaces the old `_all_apps` flag; `_on_all_apps` keeps both.
+- **Recommended.** Recently used applications (derived from open windows) sit under
+  the pinned grid, and Recommended now shows four recent files with More/Show less.
+- **Profile menu.** The Start footer profile row is a button: account settings,
+  switch user, lock, sign out, with the account name and handle as the header.
+- **Desktop.** Shortcuts reduced to This PC, Recycle Bin, File Explorer, Browser and
+  the user folder. `DesktopIcon` is size-aware (26/34/46 px), draggable with grid
+  snapping, keeps its cell in `OSState.icon_positions`, and reports a context menu.
+  The desktop menu gained New folder, Align icons, icon size (small/medium/large,
+  checked), Show/Hide desktop icons and Display settings. Settings grew a Desktop
+  page that mirrors all of it.
+- **Taskbar and tray.** Tray icons read `OSState.tray_state()`: endpoint shield
+  (Protected / Updating / Threat Detected / Service Stopped), wifi vs `wifi_off`,
+  speaker vs `volume_off`. The shift countdown left the clock and lives in Quick
+  settings, which also gained VPN and Network toggles; both publish notifications
+  and repaint the tray.
+- **Notifications.** Sign-in publishes a VANTA OS notification, downloads announce
+  themselves, VPN/network changes and endpoint state changes report, and
+  `Settings · VANTA Update` runs a check that ends in an update notification.
+- **System dialogs.** `AlertDialog` (icon, title, body, one OK) plus
+  `AlertDialog.permission()` for protected processes in Task Manager and system
+  folders in File Explorer. Rename/delete prompts stay on `ConfirmDialog` and
+  `TextPromptDialog`.
+- **File associations.** `FileTypes` holds icons, default apps, handler lists and
+  type names. `WindowLayer.open_file` / `open_file_with` route every path through
+  it; File Explorer, Mail attachments, Start search and the shell all use it. The
+  Explorer context menu gained Open with (default marked) and Copy path / Copy
+  contents; `Settings · Default apps` changes a type's handler. Packet captures
+  open in Packet Analyzer, `.log` in Log Analyzer, images in Photos, archives in
+  Archive Manager, markdown in Notes.
+- **Downloads and clipboard.** `OSState.download_file` writes into `/Downloads`,
+  reports activity and notifies. Mail saves an attachment copy on first open;
+  Browser has a Save action, a Downloads list and history. `OSState.copy_text` /
+  `paste_text` back the Explorer copy actions.
+- **Task Manager.** `perf_cpu` (system processes + open windows + reported
+  activity), `perf_memory` (open windows, jobs, disk load), `perf_disk` and
+  `perf_network` (0 when disconnected) feed both the summary cards and the
+  performance graphs. Network Scanner, Vulnerability Scanner, opening windows and
+  downloads call `OSState.note_activity`, which decays in `Main._process`.
+- **Branding.** Boot menu and lock screen carry the VANTA mark, `os_name` and
+  `os_build`; Settings · System shows "Licensed to".
+- **Shortcuts.** `_global_shortcut` owns Win+E/D/L/I/R, Alt+Tab (`cycle_windows`),
+  Ctrl+Shift+Esc, and the new Run dialog maps cmd, powershell, taskmgr, control,
+  services.msc, ncpa.cpl and explorer to their simulated targets.
+
+Harness gained pinned/all-apps/category checks, desktop size/hide/position, tray
+state, associations, clipboard, downloads, performance deltas, the permission
+dialog, the Run dialog and Win+E / Win+D; `FAILS=0` over two consecutive runs.
+**No visuals were inspected** — this VM has no GPU/display, so icon sizes, drag
+snapping and flyout placement are unverified by eye.

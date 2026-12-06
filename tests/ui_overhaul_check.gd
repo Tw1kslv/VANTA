@@ -10,6 +10,12 @@ func _check(ok: bool, label: String) -> void:
 func _on_prompt_answered(ok: bool, answer: Array) -> void:
 	answer[0] = ok
 
+func _app_by_name(title: String) -> Dictionary:
+	for app in OSState.apps:
+		if String(app["name"]) == title:
+			return app
+	return {}
+
 func _find_grid(node: Node):
 	if node is GridContainer:
 		return node
@@ -306,9 +312,15 @@ func _ready() -> void:
 	OSState.notify("Check the desk queue")
 	OSState.notify("Report draft saved")
 	await get_tree().process_frame
-	var logged: int = OSState.notification_log.size()
-	OSState.dismiss_notification(int(OSState.notification_log[0]["id"]))
-	_check(OSState.notification_log.size() == logged - 1, "a notification can be dismissed from the list")
+	# Dismiss by id: a background job finishing during the frame must not make
+	# the entry count look wrong.
+	var doomed := int(OSState.notification_log[0]["id"])
+	OSState.dismiss_notification(doomed)
+	var still_listed := false
+	for raw in OSState.notification_log:
+		if typeof(raw) == TYPE_DICTIONARY and int((raw as Dictionary).get("id", -1)) == doomed:
+			still_listed = true
+	_check(not still_listed, "a notification can be dismissed from the list")
 	main.notification_center.visible = true
 	main.notification_center._refresh()
 	await get_tree().process_frame
@@ -338,5 +350,160 @@ func _ready() -> void:
 		if b.get_theme_stylebox("normal") is StyleBoxFlat and b.find_children("*", "Panel", true, false).size() == 0:
 			power_line += 1
 	_check(power_line >= 1, "a focused app keeps a lit overlay with no underline")
+
+	# --- Pinned and All Apps are separate, and pins persist -------------------
+	main._set_start(true)
+	main._start_mode = "pinned"
+	main._all_apps = false
+	main._fill_start_body()
+	for i in range(3):
+		await get_tree().process_frame
+	# Only the pinned grid counts: the Recently used row below it reuses tiles.
+	var pinned_grid: GridContainer = null
+	for node in main.start_body.find_children("*", "GridContainer", true, false):
+		if pinned_grid == null:
+			pinned_grid = node as GridContainer
+	var pinned_tiles: int = pinned_grid.get_child_count() if pinned_grid != null else 0
+	_check(pinned_tiles == mini(OSState.pinned_apps.size(), 12), "pinned grid shows exactly the pinned apps")
+	if pinned_tiles != mini(OSState.pinned_apps.size(), 12):
+		print("pinned tiles: %d of %d" % [pinned_tiles, OSState.pinned_apps.size()])
+	var before_pins: Array = OSState.pinned_apps.duplicate()
+	main._toggle_start_pin("calc")
+	_check(OSState.is_pinned("calc"), "an app can be pinned from the Start menu")
+	main._move_pin("calc", -1)
+	_check(OSState.pinned_apps.find("calc") == before_pins.size() - 1, "a pin can be reordered")
+	main._toggle_start_pin("calc")
+	_check(not OSState.is_pinned("calc"), "and unpinned again")
+	main._on_all_apps()
+	for i in range(3):
+		await get_tree().process_frame
+	var all_apps_rows: int = main.start_body.get_child_count()
+	_check(main._start_mode == "all" and all_apps_rows > 3, "All apps is a separate, longer list")
+	main._on_category("Security")
+	for i in range(3):
+		await get_tree().process_frame
+	var security_only := true
+	for node in main.start_body.find_children("*", "Button", true, false):
+		var b := node as Button
+		if b.custom_minimum_size != Vector2(96, 84):
+			continue
+		var app := _app_by_name(String(b.tooltip_text))
+		if app.is_empty() or main._app_category(app) != "Security":
+			security_only = false
+	_check(security_only, "category chips filter All apps")
+	main._on_category("All")
+	main._on_all_apps()
+	main._set_start(false)
+	await get_tree().process_frame
+
+	# --- Desktop shortcuts, icon size and visibility ------------------------
+	_check(main.desktop_icons.get_child_count() == OSState.desktop_shortcuts().size(), "desktop shows the reduced shortcut set")
+	_check(main.desktop_icons.get_child_count() <= 6, "desktop no longer lists every application")
+	OSState.set_icon_size("large")
+	await get_tree().process_frame
+	var big_icon: DesktopIcon = main.desktop_icons.get_child(0)
+	_check(big_icon != null and big_icon.icon_px == 46, "desktop icons follow the size setting")
+	OSState.set_icon_size("medium")
+	main._toggle_desktop_icons()
+	await get_tree().process_frame
+	_check(not main.desktop_icons.visible, "desktop icons can be hidden")
+	main._toggle_desktop_icons()
+	await get_tree().process_frame
+	_check(main.desktop_icons.visible, "and shown again")
+	OSState.set_icon_position("This PC", Vector2i(0, 3))
+	main._refresh_desktop_icons()
+	await get_tree().process_frame
+	var placed := false
+	for node in main.desktop_icons.get_children():
+		var ic := node as DesktopIcon
+		if ic != null and ic.label_text == "This PC" and ic.position.y > 300.0:
+			placed = true
+	_check(placed, "a dragged icon keeps its position")
+	main._align_desktop_icons()
+	await get_tree().process_frame
+
+	# --- Tray reflects the simulated machine -------------------------------
+	var tray: Dictionary = OSState.tray_state()
+	_check(tray.has("vpn") and tray.has("network") and tray.has("edr"), "the tray reports vpn, network and endpoint state")
+	OSState.set_vpn(false)
+	_check(not OSState.vpn_connected and not main._tray_icons.is_empty(), "turning the VPN off updates the tray")
+	OSState.set_vpn(true)
+	var vol_icon: UiIcon = main._tray_icons.get("volume")
+	var mute_before := OSState.volume
+	OSState.set_volume(0)
+	main._refresh_tray()
+	_check(vol_icon != null and vol_icon.kind == "volume_off", "a muted tray shows the muted glyph")
+	OSState.set_volume(mute_before)
+	main._refresh_tray()
+
+	# --- File associations --------------------------------------------------
+	_check(FileTypes.default_app("pcap") == "packets", "packet captures open in Packet Analyzer")
+	_check(FileTypes.default_app("png") == "photos", "images open in Photos")
+	_check(FileTypes.default_app("txt") == "viewer", "text files open in the text viewer")
+	_check(FileTypes.icon("capture.pcapng")[0] == "activity", "capture files get their own icon")
+	OSState.set_file_default("log", "logs")
+	_check(OSState.file_default("log") == "logs", "a default app can be changed")
+	OSState.set_file_default("log", FileTypes.default_app("log"))
+	OSState.copy_text("/Documents/Clients/ACME/scope_of_work.txt")
+	_check(OSState.paste_text() == "/Documents/Clients/ACME/scope_of_work.txt", "clipboard text survives between apps")
+
+	# --- Downloads land in the file system ----------------------------------
+	# A previous run may have left the export behind, so start from a known state.
+	if not OSState.resolve("/Downloads/scan_export.txt").is_empty():
+		OSState.delete_item("/Downloads/scan_export.txt")
+	var downloads_before := OSState.children_of("/Downloads").size()
+	var saved := OSState.download_file("scan_export.txt", "host,port\n10.20.4.31,8080\n", "Browser")
+	_check(saved == "/Downloads/scan_export.txt" and not OSState.resolve(saved).is_empty(), "a download appears in Downloads")
+	_check(OSState.children_of("/Downloads").size() == downloads_before + 1, "the download is a real file")
+
+	# --- Performance comes from the simulation ------------------------------
+	var cpu_idle: float = OSState.perf_cpu()
+	var mem_idle: Dictionary = OSState.perf_memory()
+	main.windows.open("notes")
+	await get_tree().process_frame
+	_check(OSState.perf_cpu() > cpu_idle, "opening an application raises the reported CPU load")
+	_check(float(OSState.perf_memory()["used"]) > float(mem_idle["used"]), "and the reported memory use")
+	var disk_idle: float = OSState.perf_disk()
+	OSState.note_activity(0.0, 40.0, 0.0)
+	_check(OSState.perf_disk() > disk_idle, "disk activity follows what the tools do")
+	OSState.activity_disk = 0.0
+	OSState.set_network(false)
+	_check(is_equal_approx(OSState.perf_network(), 0.0), "a disconnected adapter reports no network traffic")
+	OSState.set_network(true)
+
+	# --- Dialogs ------------------------------------------------------------
+	var alert := AlertDialog.permission(main, "delete C:\\Windows\\System32\\drivers", "Protected system files are read-only.")
+	await get_tree().process_frame
+	_check(alert != null and alert.find_children("*", "Label", true, false).size() >= 2, "a permission dialog explains the block")
+	if alert != null:
+		alert._close()
+	await get_tree().process_frame
+
+	# --- Global shortcuts and the Run dialog --------------------------------
+	var run_target: Array = [""]
+	var run_dialog := TextPromptDialog.ask(main, "Run", "Type the name of a program.", "", "OK")
+	await get_tree().process_frame
+	if run_dialog != null:
+		run_dialog.answered.connect(func(text: String) -> void: run_target[0] = text)
+		run_dialog._close("taskmgr")
+		await get_tree().process_frame
+	_check(run_target[0] == "taskmgr", "the Run dialog returns the typed command")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_E
+	key.meta_pressed = true
+	var wins_before: int = main.windows.get_windows().size()
+	main._global_shortcut(key)
+	await get_tree().process_frame
+	_check(main.windows.get_windows().size() == wins_before + 1, "Win + E opens File Explorer")
+	key.keycode = KEY_D
+	main._global_shortcut(key)
+	await get_tree().process_frame
+	var visible_windows := 0
+	for w in main.windows.get_windows():
+		if is_instance_valid(w) and w.visible and not w.minimized:
+			visible_windows += 1
+	_check(visible_windows == 0, "Win + D shows the desktop")
+
 	print("FAILS=" + str(fails))
 	get_tree().quit()

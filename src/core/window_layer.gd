@@ -187,6 +187,36 @@ func open(app_id: String, args: Dictionary = {}):
 			OSState.induction_step("report")
 	return win
 
+# File associations live on the window layer so every app can hand a path to
+# the same opener instead of deciding for itself what a .pcap is.
+func open_file(path: String) -> void:
+	open_file_with(path, OSState.file_default(path.get_extension().to_lower()))
+
+func open_file_with(path: String, app_id: String) -> void:
+	var node := OSState.resolve(path)
+	if node.is_empty():
+		OSState.notify("That file is no longer in the file system.")
+		return
+	if String(node["type"]) == "folder":
+		open("explorer", {"path": path})
+		return
+	OSState.note_activity(0.5, 2.5, 0.3)
+	match app_id:
+		"photos":
+			open("photos", {"path": path})
+		"archive":
+			open("archive", {"archive": path.get_file()})
+		"packets":
+			open("packets", {"path": path})
+		"logs":
+			open("logs", {"path": path})
+		"notes":
+			open("notes", {"file": path})
+		"calc":
+			open("calc", {"file": path})
+		_:
+			open("viewer", {"path": path})
+
 func _describe(app_id: String) -> Dictionary:
 	for a in OSState.apps:
 		if String(a["id"]) == app_id:
@@ -208,6 +238,7 @@ func _make_content(app_id: String, args: Dictionary):
 		"notes":
 			var nt = load("res://src/apps/notes.gd").new()
 			nt.initial_note = String(args.get("note", ""))
+			nt.initial_file = String(args.get("file", ""))
 			return nt
 		"calc":
 			return load("res://src/apps/calculator.gd").new()
@@ -234,11 +265,15 @@ func _make_content(app_id: String, args: Dictionary):
 		"netscan":
 			return load("res://src/apps/network_scanner.gd").new()
 		"packets":
-			return load("res://src/apps/packet_analyzer.gd").new()
+			var pa = load("res://src/apps/packet_analyzer.gd").new()
+			pa.capture_path = String(args.get("path", ""))
+			return pa
 		"vulnscan":
 			return load("res://src/apps/vuln_scanner.gd").new()
 		"logs":
-			return load("res://src/apps/log_analyzer.gd").new()
+			var la = load("res://src/apps/log_analyzer.gd").new()
+			la.log_path = String(args.get("path", ""))
+			return la
 		"hashes":
 			return load("res://src/apps/hash_calculator.gd").new()
 		"report":
@@ -357,6 +392,22 @@ func minimize(win) -> void:
 
 func close(win) -> void:
 	_on_close(win)
+
+# Alt + Tab: walk the windows on the current desktop in stacking order.
+func cycle_windows(step: int = 1) -> void:
+	var live: Array = []
+	for w in _windows:
+		if is_instance_valid(w) and w.desktop == current_desktop:
+			live.append(w)
+	if live.is_empty():
+		return
+	var index := live.find(_active)
+	if index < 0:
+		index = live.size() - 1
+	var next := (index + step) % live.size()
+	if next < 0:
+		next += live.size()
+	restore(live[next])
 
 func toggle_from_taskbar(win) -> void:
 	if win == null or not is_instance_valid(win):

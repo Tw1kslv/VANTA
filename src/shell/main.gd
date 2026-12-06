@@ -38,6 +38,8 @@ var task_view: TaskView
 var quick_panel: Panel
 var quick_night: Button
 var quick_notify: Button
+var quick_vpn: Button = null
+var quick_network: Button = null
 var quick_brightness: HSlider
 var quick_brightness_read: Label
 var quick_volume: HSlider
@@ -61,6 +63,11 @@ var _start_open := false
 var _quick_open := false
 var _idle := 0.0
 var _sleep_layer: Control = null
+var desktop_icons: Control = null
+var _start_mode := "pinned"
+var _start_category := "All"
+var _icon_size_menu: ShellMenu = null
+var _tray_icons: Dictionary = {}
 
 func _ready() -> void:
 	OSState.ensure_session()
@@ -81,6 +88,7 @@ func _ready() -> void:
 	OSState.notifications_changed.connect(_on_notifications_changed)
 	OSState.settings_changed.connect(_apply_display)
 	OSState.shift_ended.connect(_on_shift_ended)
+	OSState.push_notification("VANTA OS", "Signed in as " + OSState.user_name + " on " + OSState.machine_name + ".", "System")
 	_start_clock()
 	_build_display_layer()
 	_apply_display()
@@ -90,6 +98,7 @@ func _ready() -> void:
 	_build_jump_menu()
 	_build_calendar_flyout()
 	_build_task_view()
+	OSState.settings_changed.connect(_on_shell_settings)
 	windows.set_desktops(OSState.desktop_names, OSState.desktop_index)
 	if not OSState.window_session.is_empty():
 		windows.restore_session(OSState.window_session)
@@ -108,37 +117,88 @@ func _build_background() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func _build_desktop_icons() -> void:
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 0)
-	grid.add_theme_constant_override("v_separation", 4)
-	add_child(grid)
-	grid.position = Vector2(14, 14)
-	var defs := [
-		["This PC", "monitor", Color("#b6bdcb"), "thispc"],
-		["Recycle Bin", "bin", Color("#b6bdcb"), "bin"],
-		["File Explorer", "folder", Color("#ffc65c"), "explorer"],
-		["Browser", "browser", Color("#62c8ff"), "browser"],
-		["SOC Sentinel", "shield", Color("#8b9dff"), "soc"],
-		["Terminal", "terminal", Color("#cbd1dc"), "terminal"],
-		["Network Scanner", "wifi", Color("#4cc9f0"), "netscan"],
-		["Vulnerability Scanner", "bug", Color("#ff9f6e"), "vulnscan"],
-		["Career", "user", Color("#ffd98a"), "career"],
-		["Notes", "notes", Color("#ffd98a"), "notes"],
-		["Calculator", "calc", Color("#aeb5c6"), "calc"],
-		["Photos", "image", Color("#ff9ad5"), "photos"],
-		["Archive Manager", "archive", Color("#c8b48a"), "archive"],
-		["Settings", "gear", Color("#b2b9c8"), "settings"],
-		["Report", "notes", Color("#5cd79a"), "report"],
-	]
-	for d in defs:
+	desktop_icons = Control.new()
+	desktop_icons.name = "DesktopIcons"
+	add_child(desktop_icons)
+	desktop_icons.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	desktop_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_refresh_desktop_icons()
+
+# The desktop is a small, familiar set of shortcuts the user can move, resize
+# and hide. Cybersecurity tools stay in Start and search.
+func _refresh_desktop_icons() -> void:
+	if desktop_icons == null:
+		return
+	for c in desktop_icons.get_children():
+		desktop_icons.remove_child(c)
+		c.queue_free()
+	desktop_icons.visible = OSState.desktop_icons_visible
+	if not OSState.desktop_icons_visible:
+		return
+	var px := OSState.icon_px()
+	var index := 0
+	for raw in OSState.desktop_shortcuts():
+		var d: Dictionary = raw
+		var name := String(d["name"])
 		var ic := DesktopIcon.new()
-		ic.setup(String(d[0]), String(d[1]), d[2])
-		ic.activated.connect(_launch_and_close.bind(String(d[3])))
-		grid.add_child(ic)
+		ic.setup(name, String(d["icon"]), Color(String(d["tint"])), px)
+		ic.set_icon_size(px)
+		ic.place(OSState.icon_position(name, index))
+		ic.activated.connect(_launch_and_close.bind(String(d["app"])))
+		ic.moved.connect(_on_icon_moved.bind(name))
+		ic.context_menu.connect(_on_icon_menu.bind(name, String(d["app"])))
+		desktop_icons.add_child(ic)
+		index += 1
+
+func _on_icon_moved(cell: Vector2i, name: String) -> void:
+	OSState.set_icon_position(name, cell)
+
+func _on_icon_menu(at: Vector2, name: String, app_id: String) -> void:
+	var items: Array = [
+		{"id": "open", "label": "Open", "icon": "folder", "action": _launch_and_close.bind(app_id)},
+		{"separator": true},
+		{"id": "size", "label": "Icon size", "icon": "grid", "hint": String(OSState.desktop_icon_size).capitalize()},
+		{"id": "refresh", "label": "Refresh", "icon": "activity", "action": _refresh_desktop},
+		{"id": "sort", "label": "Align icons to grid", "icon": "grid", "action": _align_desktop_icons},
+		{"separator": true},
+		{"id": "hide", "label": "Hide desktop icons", "icon": "monitor", "action": _toggle_desktop_icons},
+		{"id": "display", "label": "Display settings", "icon": "gear", "action": _launch_and_close.bind("settings")},
+		{"id": "props", "label": "Properties", "icon": "notes", "action": _show_icon_properties.bind(name)},
+	]
+	ShellMenu.open_in(self, at, items, 236, "below-left")
+
+func _show_icon_properties(name: String) -> void:
+	var node := {"name": name, "type": "shortcut", "path": "/Desktop", "content": "Desktop shortcut"}
+	PropertiesDialog.ask(self, node)
+
+func _align_desktop_icons() -> void:
+	var index := 0
+	for raw in OSState.desktop_shortcuts():
+		var name := String((raw as Dictionary)["name"])
+		OSState.icon_positions[name] = Vector2i(0, index)
+		index += 1
+	OSState.save_if_changed()
+	_refresh_desktop_icons()
+	OSState.notify("Desktop icons aligned.")
+
+func _toggle_desktop_icons() -> void:
+	OSState.set_icons_visible(not OSState.desktop_icons_visible)
+	_refresh_desktop_icons()
+
+func _cycle_icon_size() -> void:
+	var order := ["small", "medium", "large"]
+	var next: String = String(order[(order.find(OSState.desktop_icon_size) + 1) % order.size()])
+	OSState.set_icon_size(String(next))
+	_refresh_desktop_icons()
+	OSState.notify("Desktop icons: " + String(next) + ".")
+
+func _cycle_icon_size_named(size: String) -> void:
+	OSState.set_icon_size(size)
+	_refresh_desktop_icons()
 
 func _build_taskbar() -> void:
 	var bar := Panel.new()
+	bar.name = "Taskbar"
 	# Slightly translucent so the wallpaper's warm bloom bleeds through the bar.
 	bar.add_theme_stylebox_override("panel", Ui.box(Color(0.048, 0.053, 0.066, 0.9), 0, Color(1, 1, 1, 0.07)))
 	add_child(bar)
@@ -234,11 +294,14 @@ func _build_taskbar() -> void:
 	tray_icons.add_theme_constant_override("separation", 9)
 	tray_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tray_button.add_child(tray_icons)
-	tray_icons.add_child(Ui.icon("shield", 15, Ui.OK))
-	tray_icons.add_child(Ui.icon("wifi", 15, Ui.TEXT_DIM))
-	volume_icon = Ui.icon("volume", 15, Ui.TEXT_DIM)
-	tray_icons.add_child(volume_icon)
-	tray_icons.add_child(Ui.icon("battery", 17, Ui.TEXT_DIM))
+	# Tray icons answer the state of the simulated machine: VPN, endpoint
+	# protection, network and volume, not a fixed picture.
+	_tray_icons = {}
+	for raw in [["shield", "edr"], ["wifi", "network"], ["volume", "volume"]]:
+		var ic := Ui.icon(String(raw[0]), 15, Ui.TEXT_DIM)
+		_tray_icons[String(raw[1])] = ic
+		tray_icons.add_child(ic)
+	_refresh_tray()
 	var clock_box := VBoxContainer.new()
 	clock_box.add_theme_constant_override("separation", 0)
 	clock_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -250,10 +313,6 @@ func _build_taskbar() -> void:
 	clock_top.alignment = BoxContainer.ALIGNMENT_END
 	clock_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clock_box.add_child(clock_top)
-	shift_label = Ui.label("", 9, Ui.TEXT_FAINT)
-	shift_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	shift_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clock_top.add_child(shift_label)
 	clock_label = Ui.label("", 12, Ui.TEXT)
 	clock_top.add_child(clock_label)
 	var clock_bottom := HBoxContainer.new()
@@ -267,7 +326,7 @@ func _build_taskbar() -> void:
 	clock_bottom.add_child(desktop_label)
 	date_label = Ui.label("", 10, Ui.TEXT_DIM)
 	clock_bottom.add_child(date_label)
-	for l in [shift_label, clock_label, desktop_label, date_label]:
+	for l in [clock_label, desktop_label, date_label]:
 		_wire_clock(l)
 	_refresh_taskbar()
 
@@ -301,25 +360,45 @@ func _update_clock() -> void:
 	var suffix := "AM" if hour < 12 else "PM"
 	clock_label.text = "%d:%02d %s" % [h, int(now["minute"]), suffix]
 	date_label.text = OSState.sim_date_text()
-	_refresh_shift()
+	_refresh_tray()
 
+# The shift countdown belongs to the engagement, not the system clock, so it is
+# no longer printed beside the time. Quick settings carries it instead.
 func _refresh_shift() -> void:
-	if shift_label == null:
-		return
-	if OSState.shift_over():
-		shift_label.text = "Shift over"
-		shift_label.add_theme_color_override("font_color", Ui.DANGER)
-		_refresh_quick_status()
-		return
-	var left := OSState.shift_remaining_minutes()
-	shift_label.text = "Shift ends in " + OSState.shift_remaining_text()
-	var tint := Ui.TEXT_FAINT
-	if left <= 30:
-		tint = Ui.DANGER
-	elif left <= 60:
-		tint = Ui.WARN
-	shift_label.add_theme_color_override("font_color", tint)
 	_refresh_quick_status()
+
+func _refresh_tray() -> void:
+	if _tray_icons.is_empty():
+		return
+	var shield: UiIcon = _tray_icons.get("edr")
+	if shield != null:
+		var tint := Ui.OK
+		if OSState.edr_state == "Threat Detected":
+			tint = Ui.DANGER
+		elif OSState.edr_state == "Updating":
+			tint = Ui.WARN
+		elif OSState.edr_state == "Service Stopped":
+			tint = Ui.TEXT_FAINT
+		shield.tint = tint
+		shield.queue_redraw()
+	var net: UiIcon = _tray_icons.get("network")
+	if net != null:
+		net.kind = "wifi" if OSState.network_connected else "wifi_off"
+		net.tint = Ui.TEXT_DIM if OSState.network_connected else Ui.DANGER
+		net.queue_redraw()
+	var vol: UiIcon = _tray_icons.get("volume")
+	if vol != null:
+		vol.kind = "volume" if OSState.volume > 0 else "volume_off"
+		vol.tint = Ui.DANGER if OSState.volume == 0 else Ui.TEXT_DIM
+		vol.queue_redraw()
+	if tray_button != null:
+		var vpn := "on" if OSState.vpn_connected else "off"
+		tray_button.tooltip_text = "Quick settings · VPN " + vpn + " · " + OSState.edr_state
+
+func _on_shell_settings() -> void:
+	_refresh_tray()
+	_refresh_desktop_icons()
+	_sync_quick()
 
 func _refresh_taskbar() -> void:
 	for c in running_box.get_children():
@@ -478,20 +557,50 @@ func _show_desktop_all() -> void:
 			windows.minimize(w)
 
 func _open_desktop_menu(at: Vector2) -> void:
+	var sizes: Array = []
+	for size in OSState.ICON_SIZES:
+		sizes.append({
+			"id": "size_" + String(size),
+			"label": String(size).capitalize(),
+			"icon": "grid",
+			"checked": OSState.desktop_icon_size == String(size),
+			"action": _cycle_icon_size_named.bind(String(size)),
+		})
 	var items: Array = [
+		{"id": "new_folder", "label": "New folder", "icon": "folder", "action": _new_desktop_folder},
 		{"id": "terminal", "label": "Open Terminal", "icon": "terminal", "action": launch.bind("terminal")},
 		{"id": "explorer", "label": "Open File Explorer", "icon": "folder", "action": launch.bind("explorer")},
 		{"separator": true},
 		{"id": "view", "label": "Task View", "icon": "grid", "action": _toggle_task_view},
-		{"id": "display", "label": "Display settings", "icon": "monitor", "action": _launch_and_close.bind("settings")},
-		{"id": "personalize", "label": "Personalize", "icon": "image", "action": _launch_and_close.bind("settings")},
+		{"id": "sort", "label": "Align icons to grid", "icon": "grid", "action": _align_desktop_icons},
+		{"id": "refresh", "label": "Refresh", "icon": "activity", "action": _refresh_desktop},
 		{"separator": true},
-		{"id": "refresh", "label": "Refresh desktop", "icon": "activity", "action": _refresh_desktop},
+		{"id": "size", "label": "Icon size", "icon": "image", "hint": String(OSState.desktop_icon_size).capitalize()},
 	]
-	ShellMenu.open_in(self, at, items, 228, "below-left")
+	for raw in sizes:
+		items.append(raw)
+	items.append({"id": "hide", "label": "Show desktop icons" if not OSState.desktop_icons_visible else "Hide desktop icons", "icon": "monitor", "checked": OSState.desktop_icons_visible, "action": _toggle_desktop_icons})
+	items.append({"separator": true})
+	items.append({"id": "display", "label": "Display settings", "icon": "monitor", "action": _launch_and_close.bind("settings")})
+	items.append({"id": "personalize", "label": "Personalize", "icon": "image", "action": _launch_and_close.bind("settings")})
+	ShellMenu.open_in(self, at, items, 236, "below-left")
+
+func _new_desktop_folder() -> void:
+	var parent := OSState.resolve("/Desktop")
+	if parent.is_empty():
+		return
+	var name := "New folder"
+	var index := 1
+	while parent["children"].has(name.to_lower()):
+		index += 1
+		name = "New folder (" + str(index) + ")"
+	if OSState.make_folder("/Desktop", name):
+		OSState.notify("Created " + name + " on the desktop.")
+		OSState.save_if_changed()
 
 func _refresh_desktop() -> void:
 	get_tree().call_group("desktop_icons", "clear_selection")
+	_refresh_desktop_icons()
 	OSState.notify("Desktop refreshed.")
 
 func _app_for(app_id: String) -> Dictionary:
@@ -510,7 +619,7 @@ func _build_quick_settings() -> void:
 	quick_panel.anchor_bottom = 1.0
 	quick_panel.offset_left = -372
 	quick_panel.offset_right = -12
-	quick_panel.offset_top = -(TASKBAR_H + 344.0)
+	quick_panel.offset_top = -(TASKBAR_H + 392.0)
 	quick_panel.offset_bottom = -(TASKBAR_H + 10.0)
 	quick_panel.visible = false
 	quick_panel.z_index = Z_OVERLAY
@@ -544,6 +653,15 @@ func _build_quick_settings() -> void:
 	quick_notify = _quick_toggle("Notifications")
 	quick_notify.pressed.connect(_on_quick_notify)
 	toggles.add_child(quick_notify)
+	var second := HBoxContainer.new()
+	second.add_theme_constant_override("separation", 8)
+	v.add_child(second)
+	quick_vpn = _quick_toggle("VPN")
+	quick_vpn.pressed.connect(_on_quick_vpn)
+	second.add_child(quick_vpn)
+	quick_network = _quick_toggle("Network")
+	quick_network.pressed.connect(_on_quick_network)
+	second.add_child(quick_network)
 	v.add_child(_quick_slider("Brightness", true))
 	v.add_child(_quick_slider("Volume", false))
 	quick_status = Ui.label("", 10, Ui.TEXT_FAINT)
@@ -632,8 +750,14 @@ func _sync_quick() -> void:
 		return
 	_style_quick_toggle(quick_night, OSState.night_light, Ui.WARN)
 	_style_quick_toggle(quick_notify, OSState.notifications, Ui.ACCENT)
+	_style_quick_toggle(quick_vpn, OSState.vpn_connected, Ui.OK)
+	_style_quick_toggle(quick_network, OSState.network_connected, Ui.INFO)
 	quick_night.add_theme_color_override("font_color", Ui.TEXT if OSState.night_light else Ui.TEXT_DIM)
 	quick_notify.add_theme_color_override("font_color", Ui.TEXT if OSState.notifications else Ui.TEXT_DIM)
+	if quick_vpn != null:
+		quick_vpn.add_theme_color_override("font_color", Ui.TEXT if OSState.vpn_connected else Ui.TEXT_DIM)
+	if quick_network != null:
+		quick_network.add_theme_color_override("font_color", Ui.TEXT if OSState.network_connected else Ui.TEXT_DIM)
 	if quick_brightness != null:
 		quick_brightness.value = OSState.brightness
 	if quick_brightness_read != null:
@@ -644,19 +768,28 @@ func _sync_quick() -> void:
 		quick_volume_read.text = str(OSState.volume) + "%"
 	_refresh_quick_status()
 
+# The engagement countdown lives here rather than under the clock, so the
+# taskbar keeps to system time and date.
 func _refresh_quick_status() -> void:
 	if quick_status == null:
 		return
+	var link := "VPN on" if OSState.vpn_connected else "VPN off"
 	if OSState.shift_over():
-		quick_status.text = "Shift over  ·  next sign-in starts a new day"
+		quick_status.text = "Shift over  ·  next sign-in starts a new day  ·  " + link
 		return
-	quick_status.text = "Shift ends in " + OSState.shift_remaining_text() + "  ·  " + OSState.local_ip
+	quick_status.text = "Shift ends in " + OSState.shift_remaining_text() + "  ·  " + OSState.local_ip + "  ·  " + link
 
 func _on_quick_night() -> void:
 	OSState.set_night_light(not OSState.night_light)
 
 func _on_quick_notify() -> void:
 	OSState.set_notifications(not OSState.notifications)
+
+func _on_quick_vpn() -> void:
+	OSState.set_vpn(not OSState.vpn_connected)
+
+func _on_quick_network() -> void:
+	OSState.set_network(not OSState.network_connected)
 
 func _on_quick_brightness(value: float, readout: Label) -> void:
 	OSState.set_brightness(int(value))
@@ -932,13 +1065,30 @@ func _build_start_menu() -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 10)
 	v.add_child(foot)
-	foot.add_child(UiIcon.new("user", 30, Ui.ACCENT))
+	var profile := Ui.flat_button("", 11)
+	profile.custom_minimum_size = Vector2(0, 34)
+	profile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile.tooltip_text = "Account options"
+	profile.pressed.connect(_open_profile_menu)
+	foot.add_child(profile)
+	var prow := HBoxContainer.new()
+	profile.add_child(prow)
+	prow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	prow.offset_left = 2
+	prow.add_theme_constant_override("separation", 8)
+	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prow.add_child(UiIcon.new("user", 28, Ui.ACCENT))
 	var who := VBoxContainer.new()
 	who.add_theme_constant_override("separation", -2)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot.add_child(who)
-	who.add_child(Ui.label(OSState.user_name, 12, Ui.TEXT))
-	who.add_child(Ui.label(OSState.user_role, 11, Ui.TEXT_DIM))
+	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prow.add_child(who)
+	var who_name := Ui.label(OSState.user_name, 12, Ui.TEXT)
+	who_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	who.add_child(who_name)
+	var who_role := Ui.label(OSState.user_role, 10, Ui.TEXT_DIM)
+	who_role.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	who.add_child(who_role)
 	var power := Button.new()
 	power.flat = true
 	power.focus_mode = Control.FOCUS_NONE
@@ -964,21 +1114,22 @@ func _app_tile(app: Dictionary, installed: bool) -> Button:
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	Ui.focus_ring(b, 8)
-	b.custom_minimum_size = Vector2(96, 88)
+	b.custom_minimum_size = Vector2(96, 84)
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.08), 8))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.14), 8))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.tooltip_text = String(app["name"])
 	var v := VBoxContainer.new()
 	b.add_child(v)
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", 5)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ic := UiIcon.new(String(app["icon"]), 30, app["tint"])
+	var ic := UiIcon.new(String(app["icon"]), 28, app["tint"])
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(ic)
-	var l := Ui.label(String(app["name"]), 11, Ui.TEXT if installed else Ui.TEXT_DIM)
+	var l := Ui.label(String(app["name"]), 10, Ui.TEXT if installed else Ui.TEXT_DIM)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# One line per tile with an ellipsis, so long names never wrap the grid.
@@ -987,19 +1138,82 @@ func _app_tile(app: Dictionary, installed: bool) -> Button:
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.custom_minimum_size = Vector2(88, 0)
 	v.add_child(l)
-	b.pressed.connect(_launch_and_close.bind(String(app["id"])))
+	if installed:
+		b.pressed.connect(_launch_and_close.bind(String(app["id"])))
+		b.gui_input.connect(_on_tile_input.bind(app))
+	else:
+		b.pressed.connect(_notify_missing.bind(String(app["name"])))
 	return b
+
+# Right-clicking a tile pins or unpins it, and pins can be reordered by dragging
+# one tile onto another.
+func _on_tile_input(event: InputEvent, app: Dictionary) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if mb.button_index != MOUSE_BUTTON_RIGHT or not mb.pressed:
+		return
+	var app_id := String(app["id"])
+	var pinned: bool = OSState.is_pinned(app_id)
+	var items: Array = [
+		{"id": "open", "label": "Open", "icon": String(app.get("icon", "folder")), "action": _launch_and_close.bind(app_id)},
+		{"separator": true},
+		{"id": "pin", "label": "Unpin from Start" if pinned else "Pin to Start", "icon": "pin", "action": _toggle_start_pin.bind(app_id)},
+		{"id": "taskbar", "label": "Unpin from taskbar" if OSState.is_pinned(app_id) and OSState.pinned_apps.has(app_id) else "Pin to taskbar", "icon": "pin", "action": _toggle_taskbar_pin.bind(app_id)},
+	]
+	if OSState.is_pinned(app_id) and OSState.pinned_apps.size() > 1:
+		items.append({"id": "left", "label": "Move left", "icon": "chev_left", "action": _move_pin.bind(app_id, -1)})
+		items.append({"id": "right", "label": "Move right", "icon": "chev_right", "action": _move_pin.bind(app_id, 1)})
+	items.append({"separator": true})
+	items.append({"id": "props", "label": "App settings", "icon": "gear", "action": _launch_and_close.bind("settings")})
+	ShellMenu.open_in(self, get_global_mouse_position(), items, 226, "below-left")
+	get_viewport().set_input_as_handled()
+
+func _toggle_start_pin(app_id: String) -> void:
+	OSState.set_pinned(app_id, not OSState.is_pinned(app_id))
+	OSState.save_if_changed()
+	_refresh_taskbar()
+	_fill_start_body()
+
+func _toggle_taskbar_pin(app_id: String) -> void:
+	_toggle_pin(app_id)
+	_fill_start_body()
+
+func _move_pin(app_id: String, step: int) -> void:
+	var index := OSState.pinned_apps.find(app_id)
+	if index < 0:
+		return
+	var target := clampi(index + step, 0, OSState.pinned_apps.size() - 1)
+	if target == index:
+		return
+	OSState.pinned_apps.remove_at(index)
+	OSState.pinned_apps.insert(target, app_id)
+	OSState.save_if_changed()
+	_refresh_taskbar()
+	_fill_start_body()
 
 func _fill_start_body() -> void:
 	for c in start_body.get_children():
 		start_body.remove_child(c)
 		c.queue_free()
+	if _start_mode == "all":
+		_fill_all_apps()
+	else:
+		_fill_pinned()
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	start_body.add_child(fill)
+	_fit_start_menu()
+
+func _fill_pinned() -> void:
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
 	start_body.add_child(head)
-	var title := Ui.strong("All apps" if _all_apps else "Pinned", 14, Ui.TEXT)
+	var title := Ui.strong("Pinned", 14, Ui.TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	var toggle := Ui.flat_button("Pinned  <" if _all_apps else "All apps  >", 12)
+	var toggle := Ui.flat_button("All apps  >", 12)
 	toggle.pressed.connect(_on_all_apps)
 	head.add_child(toggle)
 	var grid := GridContainer.new()
@@ -1007,30 +1221,128 @@ func _fill_start_body() -> void:
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	start_body.add_child(grid)
-	for app in OSState.apps:
+	var shown := 0
+	for pin in OSState.pinned_apps:
+		var app := _app_for(String(pin))
+		if app.is_empty():
+			continue
 		grid.add_child(_app_tile(app, true))
-	if _all_apps:
-		for app in OSState.placeholder_apps:
-			grid.add_child(_app_tile(app, false))
+		shown += 1
+		if shown >= 12:
+			break
+	if shown == 0:
+		start_body.add_child(Ui.label("Nothing pinned yet — right-click any app to pin it here.", 10, Ui.TEXT_FAINT))
+	# Recently used applications, before the recent files below them.
+	var used := _recent_apps(3)
+	if not used.is_empty():
+		start_body.add_child(Ui.gap(2))
+		start_body.add_child(Ui.strong("Recently used", 12, Ui.TEXT))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		start_body.add_child(row)
+		for app in used:
+			row.add_child(_app_tile(app, true))
 	var rhead := HBoxContainer.new()
+	rhead.add_theme_constant_override("separation", 8)
 	start_body.add_child(rhead)
-	var rec := Ui.strong("Recent files", 14, Ui.TEXT)
+	var rec := Ui.strong("Recommended", 14, Ui.TEXT)
 	rec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rhead.add_child(rec)
-	var more := Ui.flat_button("Less  ^" if _more_recent else "More  >", 12)
+	var more := Ui.flat_button("Show less  ^" if _more_recent else "More  >", 12)
 	more.pressed.connect(_on_more)
 	rhead.add_child(more)
-	var shown := 0
-	for item in _recent_files(10 if _more_recent else 3):
+	var files := _recent_files(8 if _more_recent else 4)
+	for item in files:
 		start_body.add_child(_recent_row(item))
-		shown += 1
-	if shown == 0:
-		start_body.add_child(Ui.label("No files opened yet — try File Explorer.", 10, Ui.TEXT_FAINT))
-	var fill := Control.new()
-	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	start_body.add_child(fill)
-	_fit_start_menu()
+	if files.is_empty():
+		start_body.add_child(Ui.label("Files you open appear here — try File Explorer.", 10, Ui.TEXT_FAINT))
+
+# All apps: alphabetical, grouped by category, with uninstalled entries listed
+# separately so an installable app never looks like a broken shortcut.
+func _fill_all_apps() -> void:
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	start_body.add_child(head)
+	var title := Ui.strong("All apps", 14, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var toggle := Ui.flat_button("<  Back", 12)
+	toggle.pressed.connect(_on_all_apps)
+	head.add_child(toggle)
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 6)
+	start_body.add_child(chips)
+	for category in _app_categories():
+		var chip := Ui.flat_button(String(category), 11)
+		chip.custom_minimum_size = Vector2(0, 26)
+		var on: bool = String(category) == _start_category
+		chip.add_theme_color_override("font_color", Ui.TEXT if on else Ui.TEXT_FAINT)
+		chip.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.16), 7, Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.4)) if on else Ui.box(Color(1, 1, 1, 0.05), 7))
+		chip.pressed.connect(_on_category.bind(String(category)))
+		chips.add_child(chip)
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	start_body.add_child(grid)
+	var apps: Array = []
+	for app in OSState.apps:
+		if _start_category == "All" or _app_category(app) == _start_category:
+			apps.append(app)
+	apps.sort_custom(func(a, b): return String(a["name"]).to_lower() < String(b["name"]).to_lower())
+	for app in apps:
+		grid.add_child(_app_tile(app, true))
+	if _start_category == "All" and not OSState.placeholder_apps.is_empty():
+		start_body.add_child(Ui.gap(4))
+		start_body.add_child(Ui.strong("Not installed", 12, Ui.TEXT_DIM))
+		start_body.add_child(Ui.label("Available from the store — open Settings · Installed apps.", 9, Ui.TEXT_FAINT))
+		var missing := GridContainer.new()
+		missing.columns = 6
+		missing.add_theme_constant_override("h_separation", 6)
+		missing.add_theme_constant_override("v_separation", 6)
+		start_body.add_child(missing)
+		for app in OSState.placeholder_apps:
+			missing.add_child(_app_tile(app, false))
+
+func _app_categories() -> Array:
+	return ["All", "Security", "Analysis", "Productivity", "System"]
+
+func _app_category(app: Dictionary) -> String:
+	match String(app.get("id", "")):
+		"soc", "netscan", "vulnscan", "logs", "packets", "hashes", "report":
+			return "Security"
+		"mail", "portal", "taskboard", "chat", "browser":
+			return "Productivity"
+		"explorer", "terminal", "taskmgr", "settings", "calc", "archive", "photos":
+			return "System"
+	return "Analysis"
+
+func _on_category(category: String) -> void:
+	_start_category = category
+	_fill_start_body()
+
+func _recent_apps(limit: int) -> Array:
+	var out: Array = []
+	if windows == null:
+		return out
+	for i in range(windows.get_windows().size() - 1, -1, -1):
+		var w = windows.get_windows()[i]
+		if not is_instance_valid(w):
+			continue
+		var app := _app_for(String(w.app_id))
+		if app.is_empty():
+			continue
+		var known := false
+		for seen in out:
+			if String((seen as Dictionary)["id"]) == String(app["id"]):
+				known = true
+				break
+		if known:
+			continue
+		out.append(app)
+		if out.size() >= limit:
+			break
+	return out
 
 func _fit_start_menu() -> void:
 	if start_menu == null or _start_v == null or body_scroll == null or start_body == null:
@@ -1130,16 +1442,67 @@ func _recent_row(item: Dictionary) -> Button:
 	v.add_child(sub)
 	return b
 
+# One entry point for opening a file, so the shell, File Explorer and Start
+# search all honour the same file associations and Open With choice.
 func _open_file(path: String) -> void:
 	_set_start(false)
 	OSState.note_file_opened(path)
-	match path.get_extension().to_lower():
-		"png", "jpg", "jpeg":
+	open_path(path)
+
+func open_path(path: String) -> void:
+	var node := OSState.resolve(path)
+	if node.is_empty():
+		OSState.notify("That file is no longer there.")
+		return
+	if String(node["type"]) == "folder":
+		windows.open("explorer", {"path": path})
+		return
+	var ext := path.get_extension().to_lower()
+	open_with(path, OSState.file_default(ext))
+
+func open_with(path: String, app_id: String) -> void:
+	OSState.note_activity(0.6, 2.0, 0.4)
+	match app_id:
+		"photos":
 			windows.open("photos", {"path": path})
-		"zip":
+		"archive":
 			windows.open("archive", {"archive": path.get_file()})
+		"packets":
+			windows.open("packets", {"path": path})
+		"logs":
+			windows.open("logs", {"path": path})
+		"notes":
+			windows.open("notes", {"file": path})
+		"calc":
+			windows.open("calc", {"file": path})
 		_:
 			windows.open("viewer", {"path": path})
+
+func _open_with_menu(path: String) -> void:
+	var ext := path.get_extension().to_lower()
+	var items: Array = []
+	for id in FileTypes.handlers(ext):
+		var app := _app_for(id)
+		if id == "viewer":
+			app = {"name": "Text Viewer", "icon": "file"}
+		if app.is_empty():
+			continue
+		items.append({
+			"id": "ow_" + id,
+			"label": String(app.get("name", id)),
+			"icon": String(app.get("icon", "file")),
+			"checked": OSState.file_default(ext) == id,
+			"action": _choose_default_app.bind(path, id),
+		})
+	if items.is_empty():
+		return
+	ShellMenu.open_in(self, get_global_mouse_position(), items, 226, "below-left")
+
+func _choose_default_app(path: String, app_id: String) -> void:
+	var ext := path.get_extension().to_lower()
+	OSState.set_file_default(ext, app_id)
+	OSState.notify(ext.to_upper() + " files now open in " + app_id.capitalize() + ".")
+	open_with(path, app_id)
 
 func _toggle_start() -> void:
 	_set_start(not _start_open)
@@ -1338,12 +1701,78 @@ func _notify_missing(name: String) -> void:
 	OSState.notify(name + " isn't installed yet.")
 
 func _on_all_apps() -> void:
-	_all_apps = not _all_apps
+	_all_apps = _start_mode != "all"
+	_start_mode = "all" if _all_apps else "pinned"
 	_fill_start_body()
 
 func _on_more() -> void:
 	_more_recent = not _more_recent
 	_fill_start_body()
+
+# Global shortcuts, kept in one place so the shell, not each app, owns them.
+func _global_shortcut(event: InputEventKey) -> bool:
+	var meta: bool = event.meta_pressed or event.ctrl_pressed and event.alt_pressed
+	if not meta:
+		return false
+	match event.keycode:
+		KEY_E:
+			_launch_and_close("explorer")
+			return true
+		KEY_D:
+			_show_desktop_all()
+			return true
+		KEY_L:
+			lock()
+			return true
+		KEY_I:
+			_launch_and_close("settings")
+			return true
+		KEY_R:
+			_open_run_dialog()
+			return true
+	return false
+
+func _open_run_dialog() -> void:
+	_set_start(false)
+	var dialog := TextPromptDialog.ask(self, "Run", "Type the name of a program, folder or document.", "", "OK")
+	if dialog != null:
+		dialog.answered.connect(_on_run_submitted)
+
+func _on_run_submitted(text: String) -> void:
+	var command := text.strip_edges().to_lower()
+	if command == "":
+		return
+	var target := ""
+	match command:
+		"cmd", "powershell", "powershell.exe", "cmd.exe", "terminal":
+			target = "terminal"
+		"taskmgr", "taskmgr.exe":
+			target = "taskmgr"
+		"control", "control.exe", "settings":
+			target = "settings"
+		"explorer", "explorer.exe":
+			target = "explorer"
+		"notepad", "notepad.exe":
+			target = "notes"
+		"calc", "calc.exe":
+			target = "calc"
+		"ncpa.cpl":
+			windows.open("settings")
+			OSState.notify("Network settings are under Settings · Network & internet.")
+			return
+		"services.msc":
+			var win = windows.open("taskmgr")
+			if win != null:
+				win.content.show_tab.call_deferred("services")
+			return
+	if target == "":
+		var node := OSState.resolve("/" + text.strip_edges().trim_prefix("/"))
+		if not node.is_empty():
+			open_path(String(node["path"]))
+			return
+		OSState.notify("VANTA cannot find \"" + text.strip_edges() + "\". Check the name and try again.")
+		return
+	_launch_and_close(target)
 
 func _build_calendar_flyout() -> void:
 	calendar_flyout = CalendarFlyout.new()
@@ -1364,6 +1793,24 @@ func _toggle_calendar() -> void:
 		notification_center.visible = false
 	ShellMenu.close_all(get_tree())
 	calendar_flyout.open(clock_button, self)
+
+# Profile menu: account picture, settings, switch user, lock, sign out.
+func _open_profile_menu() -> void:
+	var items: Array = [
+		{"id": "account", "label": OSState.user_name, "icon": "user", "hint": OSState.username},
+		{"separator": true},
+		{"id": "settings", "label": "Account settings", "icon": "gear", "action": _launch_and_close.bind("settings")},
+		{"id": "switch", "label": "Switch user", "icon": "user", "action": _switch_user},
+		{"id": "lock", "label": "Lock", "icon": "monitor", "action": lock},
+		{"id": "signout", "label": "Sign out", "icon": "terminal", "action": _sign_out},
+	]
+	ShellMenu.open_in(self, power_button.get_global_rect().position + Vector2(0.0, -6.0) - get_global_rect().position, items, 226, "above-right")
+
+func _switch_user() -> void:
+	_set_start(false)
+	var dialog := ConfirmDialog.ask(self, "Switch user", "Your session is saved. The next sign-in continues from here.", "Switch user", false)
+	if dialog != null:
+		dialog.answered.connect(_on_sign_out_answered)
 
 func _open_power_menu() -> void:
 	if power_button == null:
@@ -1455,11 +1902,18 @@ func _launch_and_close(app_id: String) -> void:
 	launch(app_id)
 
 func launch(app_id: String) -> void:
+	OSState.note_activity(1.4, 3.0, 0.6)
 	match app_id:
 		"thispc":
 			windows.open("explorer", {"path": "/"})
 		"bin":
 			windows.open("explorer", {"path": "/Recycle Bin"})
+		"userfolder":
+			windows.open("explorer", {"path": "/Documents"})
+		"taskmgr":
+			windows.open("taskmgr")
+		"settings":
+			windows.open("settings")
 		"explorer", "soc", "settings", "terminal", "taskmgr", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes", "report", "career", "browser", "notes", "calc", "photos", "archive":
 			windows.open(app_id)
 		_:
@@ -1537,9 +1991,21 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	_idle = 0.0
+	if event is InputEventKey and event.pressed and not event.echo and lock_layer == null and _sleep_layer == null:
+		if _global_shortcut(event):
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_TAB and (event.meta_pressed or (event.ctrl_pressed and event.alt_pressed)):
 			_toggle_task_view()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_TAB and event.alt_pressed and windows != null:
+			windows.cycle_windows(-1 if event.shift_pressed else 1)
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_ESCAPE and event.ctrl_pressed and event.shift_pressed:
+			_launch_and_close("taskmgr")
 			get_viewport().set_input_as_handled()
 			return
 		if event.ctrl_pressed and event.alt_pressed and (event.keycode == KEY_LEFT or event.keycode == KEY_RIGHT):
@@ -1670,6 +2136,7 @@ func _process(delta: float) -> void:
 		if _sleep_layer == null:
 			_idle += delta
 			OSState.tick_jobs(delta)
+			OSState.tick_activity(delta)
 			if _idle >= IDLE_LOCK_SECONDS:
 				lock()
 	OSState.tick_shift(delta)

@@ -7,6 +7,9 @@ const DIM := Color("#a6adbb")
 
 var _filter := ""
 var _selected_no := 1
+# Set when the window was opened from a .pcap file: the header then names the
+# capture instead of claiming to be live.
+var capture_path := ""
 
 func _ready() -> void:
 	OSState._build_cyber()
@@ -31,7 +34,10 @@ func _build() -> void:
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("separation", 0)
-	root.add_child(CyberUi.header("Packet Analyzer", "VANTA PacketScope · live capture on Ethernet", "activity", Ui.OK))
+	var subtitle := "VANTA PacketScope · live capture on Ethernet"
+	if capture_path != "":
+		subtitle = "VANTA PacketScope · " + capture_path.get_file() + " · " + str(OSState.packet_capture.size()) + " packets"
+	root.add_child(CyberUi.header("Packet Analyzer", subtitle, "activity", Ui.OK))
 	var pad := MarginContainer.new()
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL

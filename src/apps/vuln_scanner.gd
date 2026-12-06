@@ -89,6 +89,7 @@ func _toolbar() -> Control:
 
 func _scan() -> void:
 	_last_scan = "just now"
+	OSState.note_activity(7.0, 5.0, 18.0)
 	var counts := OSState.vuln_counts()
 	OSState.notify("Scan complete · %d findings across the ACME hosts (%d critical)" % [int(counts["total"]), int(counts["critical"])])
 	OSState.collect_evidence("t4", 0, "finding", "Service versions fingerprinted", "%d findings checked for version disclosure on the ACME hosts." % int(counts["total"]), "Vulnerability Scanner")

@@ -44,8 +44,10 @@ func _ready() -> void:
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_theme_constant_override("separation", 10)
 	m.add_child(_body)
-	for key in ["cpu", "ram", "disk", "net"]:
-		_hist[key] = _series(60)
+	_hist["cpu"] = _series(60, OSState.perf_cpu())
+	_hist["ram"] = _series(60, OSState.perf_memory()["percent"])
+	_hist["disk"] = _series(60, OSState.perf_disk())
+	_hist["net"] = _series(60, clampf(OSState.perf_network(), 0.0, 100.0))
 	_timer = Timer.new()
 	_timer.wait_time = 1.2
 	_timer.autostart = true
@@ -53,11 +55,13 @@ func _ready() -> void:
 	add_child(_timer)
 	show_tab("processes")
 
-func _series(count: int) -> Array:
+# The history starts from the real figures, so the graph is a record of what
+# the machine did rather than decoration.
+func _series(count: int, start: float = 40.0) -> Array:
 	var out: Array = []
-	var value := 40.0
+	var value := start
 	for i in range(count):
-		value = clampf(value + randf_range(-9.0, 9.0), 8.0, 92.0)
+		value = clampf(value + randf_range(-1.2, 1.2), 0.0, 100.0)
 		out.append(value)
 	return out
 
@@ -234,14 +238,18 @@ func _refresh_processes() -> void:
 		ram += float(p["ram"])
 		_proc_rows.add_child(_process_row(p))
 	if _summary.size() == 4:
-		_summary[0]["value"].text = "%d%%" % int(clampf(cpu + 5.0, 0.0, 100.0))
+		# Every figure comes from the simulated machine: processes, open
+		# windows and the activity tools report through OSState.
+		var memory := OSState.perf_memory()
+		_summary[0]["value"].text = "%d%%" % int(round(OSState.perf_cpu()))
 		_summary[0]["sub"].text = "16 logical processors"
-		_summary[1]["value"].text = "%.1f GB" % (ram / 1024.0)
-		_summary[1]["sub"].text = "of 32.0 GB"
-		_summary[2]["value"].text = "%d%%" % int(randf_range(2.0, 9.0))
+		_summary[1]["value"].text = "%.1f GB" % float(memory["used"])
+		_summary[1]["sub"].text = "of %.1f GB" % float(memory["total"])
+		_summary[2]["value"].text = "%d%%" % int(round(OSState.perf_disk()))
 		_summary[2]["sub"].text = "NVMe SSD"
-		_summary[3]["value"].text = "%.1f Mbps" % randf_range(0.4, 3.6)
-		_summary[3]["sub"].text = "Ethernet"
+		var mbps := OSState.perf_network()
+		_summary[3]["value"].text = "%.1f Mbps" % mbps if mbps >= 1.0 else "%d Kbps" % int(mbps * 1000.0)
+		_summary[3]["sub"].text = "Ethernet" if OSState.network_connected else "Disconnected"
 	_update_selection()
 
 func _process_row(p: Dictionary) -> Control:
@@ -304,7 +312,7 @@ func _end_task() -> void:
 	if p.is_empty():
 		return
 	if String(p["kind"]) != "app":
-		OSState.notify("Access denied. That process is protected by the system.")
+		AlertDialog.permission(self, "end " + String(p["name"]) + " (PID " + str(_selected_pid) + ")", "Protected system processes can only be stopped by the operating system.")
 		return
 	var pid := _selected_pid
 	var pname := String(p["name"])
@@ -358,6 +366,9 @@ func _build_performance() -> void:
 		var value := Ui.label("—", 24, Ui.TEXT)
 		v.add_child(value)
 		var sub := Ui.label(String(d[3]), 9, DIM)
+		if String(d[1]) == "net" and not OSState.network_connected:
+			sub.text = "Disconnected"
+			sub.add_theme_color_override("font_color", Ui.DANGER)
 		v.add_child(sub)
 		var spark := Sparkline.new(_hist[String(d[1])], d[2])
 		spark.custom_minimum_size = Vector2(0, 86)
@@ -366,9 +377,15 @@ func _build_performance() -> void:
 	_refresh_perf()
 
 func _push_perf() -> void:
+	var current := {
+		"cpu": clampf(OSState.perf_cpu(), 0.0, 100.0),
+		"ram": clampf(float(OSState.perf_memory()["percent"]), 0.0, 100.0),
+		"disk": clampf(OSState.perf_disk(), 0.0, 100.0),
+		"net": clampf(OSState.perf_network() * 0.12, 0.0, 100.0),
+	}
 	for key in _hist.keys():
 		var arr: Array = _hist[key]
-		arr.append(clampf(randf_range(8.0, 92.0), 0.0, 100.0))
+		arr.append(float(current.get(key, 0.0)))
 		if arr.size() > 60:
 			arr.remove_at(0)
 		if _perf.has(key):
@@ -379,17 +396,13 @@ func _push_perf() -> void:
 func _refresh_perf() -> void:
 	if _perf.is_empty():
 		return
-	var procs := OSState.sample_processes()
-	var cpu := 0.0
-	var ram := 0.0
-	for p in procs:
-		cpu += float(p["cpu"])
-		ram += float(p["ram"])
+	var memory := OSState.perf_memory()
+	var mbps := OSState.perf_network()
 	var values := {
-		"cpu": "%d%%" % int(clampf(cpu + 5.0, 0.0, 100.0)),
-		"ram": "%.1f GB" % (ram / 1024.0),
-		"disk": "%d%%" % int(randf_range(2.0, 9.0)),
-		"net": "%.1f Mbps" % randf_range(0.4, 3.6),
+		"cpu": "%d%%" % int(round(OSState.perf_cpu())),
+		"ram": "%.1f GB" % float(memory["used"]),
+		"disk": "%d%%" % int(round(OSState.perf_disk())),
+		"net": "%.1f Mbps" % mbps if mbps >= 1.0 else "%d Kbps" % int(mbps * 1000.0),
 	}
 	for key in values.keys():
 		if _perf.has(key):

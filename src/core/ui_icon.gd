@@ -198,6 +198,24 @@ func _draw() -> void:
 			_frame(o, 0.04, 0.28, 0.77, 0.44, tint, 0.1)
 			_fill(o, 0.84, 0.4, 0.11, 0.2, tint, 0.03)
 			_fill(o, 0.13, 0.36, 0.42, 0.28, tint, 0.05)
+		"wifi_off":
+			# Same arcs, cut through with the classic diagonal so a lost link is
+			# obvious at 15 px without relying on colour alone.
+			draw_arc(c + Vector2(0, s * 0.4), s * 0.86, PI * 1.24, PI * 1.76, 26, Color(tint, 0.35), lw * 1.15, true)
+			draw_arc(c + Vector2(0, s * 0.4), s * 0.56, PI * 1.24, PI * 1.76, 26, Color(tint, 0.35), lw * 1.15, true)
+			draw_arc(c + Vector2(0, s * 0.4), s * 0.27, PI * 1.24, PI * 1.76, 26, Color(tint, 0.35), lw * 1.15, true)
+			draw_circle(o + Vector2(s * 0.5, s * 0.86), s * 0.09, Color(tint, 0.35))
+			_line(o, Vector2(0.12, 0.12), Vector2(0.88, 0.88), tint, 0.12)
+		"volume_off":
+			draw_colored_polygon(PackedVector2Array([
+				o + Vector2(s * 0.28, s * 0.38),
+				o + Vector2(s * 0.5, s * 0.16),
+				o + Vector2(s * 0.5, s * 0.84),
+				o + Vector2(s * 0.28, s * 0.62),
+			]), tint)
+			_fill(o, 0.06, 0.4, 0.2, 0.2, tint, 0.03)
+			_line(o, Vector2(0.66, 0.36), Vector2(0.9, 0.64), tint, 0.11)
+			_line(o, Vector2(0.9, 0.36), Vector2(0.66, 0.64), tint, 0.11)
 		"pin":
 			_line(o, Vector2(0.36, 0.62), Vector2(0.64, 0.34), tint, 0.14)
 			_line(o, Vector2(0.36, 0.62), Vector2(0.24, 0.76), tint, 0.14)

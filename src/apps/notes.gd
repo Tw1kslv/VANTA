@@ -10,6 +10,8 @@ var _title: LineEdit
 var _body: TextEdit
 var _status: Label
 var initial_note := ""
+# A text file opened from File Explorer becomes a new note with its contents.
+var initial_file := ""
 
 var _current := ""
 var _loading := false
@@ -41,7 +43,13 @@ func _ready() -> void:
 	drop.setup("Drop a text file to insert its contents")
 	drop.dropped.connect(_on_file_dropped)
 	add_child(drop)
-	if initial_note != "" and not OSState.note_by_id(initial_note).is_empty():
+	if initial_file != "":
+		var id := OSState.new_note()
+		var content := OSState.read_file(initial_file)
+		if id != "":
+			OSState.update_note(id, initial_file.get_file(), content)
+			_select(id)
+	elif initial_note != "" and not OSState.note_by_id(initial_note).is_empty():
 		_select(initial_note)
 	else:
 		_select(_first_id())

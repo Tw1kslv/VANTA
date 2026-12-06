@@ -8,13 +8,15 @@ const PAGES := [
 	["Display", "image", "display"],
 	["Sound", "volume", "sound"],
 	["Network & internet", "wifi", "network"],
+	["Desktop", "monitor", "desktop"],
+	["Default apps", "file", "defaults"],
 	["Accounts", "user", "accounts"],
 	["Privacy & security", "shield", "privacy"],
 	["Storage", "folder", "storage"],
 	["Date & time", "clock", "datetime"],
 	["Environment", "terminal", "environment"],
 	["Installed apps", "grid", "apps"],
-	["VANTA Update", "gear", ""],
+	["VANTA Update", "gear", "update"],
 ]
 
 var _content: VBoxContainer
@@ -131,6 +133,10 @@ func _show(page: String) -> void:
 			_page_sound()
 		"network":
 			_page_network()
+		"desktop":
+			_page_desktop()
+		"defaults":
+			_page_defaults()
 		"accounts":
 			_page_accounts()
 		"privacy":
@@ -143,6 +149,8 @@ func _show(page: String) -> void:
 			_page_environment()
 		"apps":
 			_page_apps()
+		"update":
+			_page_update()
 
 func _heading(title: String, subtitle: String) -> void:
 	_content.add_child(Ui.label(title, 20, Ui.TEXT))
@@ -267,6 +275,7 @@ func _page_system() -> void:
 		["Device name", OSState.machine_name],
 		["Operating system", OSState.os_name],
 		["Build", OSState.os_build],
+		["Licensed to", OSState.user_name + " · " + OSState.company],
 		["Processor", "Intel Core i7-13700H"],
 		["Installed RAM", "32.0 GB"],
 		["Storage", "1.0 TB SSD"],
@@ -340,7 +349,11 @@ func _on_notifications(on: bool) -> void:
 
 func _page_network() -> void:
 	_heading("Network & internet", "Values are simulated for the assessment environment.")
+	var v := _panel("Connections")
+	_toggle_row(v, "Ethernet", "Intel I219-V · " + ("connected" if OSState.network_connected else "cable unplugged"), OSState.network_connected, _on_network)
+	_toggle_row(v, "VANTA Corporate VPN", "Tunnel to the assessment network", OSState.vpn_connected, _on_vpn)
 	_card("Ethernet", [
+		["Status", "Connected" if OSState.network_connected else "Disconnected"],
 		["Adapter", "Intel I219-V"],
 		["IPv4 address", OSState.local_ip],
 		["Subnet mask", OSState.subnet_mask],
@@ -354,6 +367,131 @@ func _page_network() -> void:
 		["Outbound rules", "96"],
 	])
 
+# Desktop: what the icons look like, and whether they are shown at all.
+func _page_desktop() -> void:
+	_heading("Desktop", "Shortcuts, icon size and how the desktop is arranged.")
+	var v := _panel("Desktop icons")
+	_toggle_row(v, "Show desktop icons", "Turn off for a completely clean desktop", OSState.desktop_icons_visible, _on_icons_visible)
+	_choice_row(v, "Icon size", OSState.ICON_SIZES, OSState.desktop_icon_size, _on_icon_size)
+	var align := Ui.flat_button("Align icons to grid", 11)
+	align.custom_minimum_size = Vector2(0, 28)
+	align.pressed.connect(_on_align)
+	v.add_child(align)
+	var w := _panel("Shortcuts")
+	for raw in OSState.desktop_shortcuts():
+		var item: Dictionary = raw
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		w.add_child(row)
+		row.add_child(UiIcon.new(String(item["icon"]), 15, Color(String(item["tint"]))))
+		var l := Ui.label(String(item["name"]), 11, Ui.TEXT)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(l)
+		row.add_child(Ui.pill("Shortcut", Ui.TEXT_FAINT))
+
+func _on_icons_visible(on: bool) -> void:
+	OSState.set_icons_visible(on)
+
+func _on_icon_size(size: String) -> void:
+	OSState.set_icon_size(size)
+	_show.call_deferred("desktop")
+
+func _on_align() -> void:
+	var index := 0
+	for raw in OSState.desktop_shortcuts():
+		OSState.icon_positions[String((raw as Dictionary)["name"])] = Vector2i(0, index)
+		index += 1
+	OSState.save_if_changed()
+	OSState.settings_changed.emit()
+	OSState.notify("Desktop icons aligned.")
+
+# Default apps: which application opens which kind of file.
+func _page_defaults() -> void:
+	_heading("Default apps", "The application VANTA uses when you open a file.")
+	var v := _panel("File types")
+	var seen: Dictionary = {}
+	for ext in FileTypes.DEFAULTS.keys():
+		var key := String(ext)
+		if seen.has(key):
+			continue
+		seen[key] = true
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		v.add_child(row)
+		var icon: Array = FileTypes.icon("file." + key)
+		row.add_child(UiIcon.new(String(icon[0]), 14, Color(String(icon[1]))))
+		var l := Ui.label("." + key, 11, Ui.TEXT)
+		l.custom_minimum_size = Vector2(80, 0)
+		row.add_child(l)
+		var type_label := Ui.label(FileTypes.type_name(key), 10, Ui.TEXT_FAINT)
+		type_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(type_label)
+		var current := OSState.file_default(key)
+		var pick := OptionButton.new()
+		pick.focus_mode = Control.FOCUS_NONE
+		pick.custom_minimum_size = Vector2(170, 26)
+		pick.add_theme_font_size_override("font_size", 10)
+		pick.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.07), 6, Color(1, 1, 1, 0.1)))
+		pick.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6, Color(1, 1, 1, 0.14)))
+		pick.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 6, Ui.ACCENT))
+		pick.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var options: Array = FileTypes.handlers(key)
+		var selected := 0
+		for i in range(options.size()):
+			var app_id := String(options[i])
+			var app: Dictionary = OSState._app_by_id(app_id)
+			var label := "Text Viewer" if app_id == "viewer" else String(app.get("name", app_id))
+			pick.add_item(label)
+			if app_id == current:
+				selected = i
+		pick.selected = selected
+		pick.item_selected.connect(_on_default_picked.bind(key, options))
+		row.add_child(pick)
+
+func _on_default_picked(index: int, ext: String, options: Array) -> void:
+	if index < 0 or index >= options.size():
+		return
+	OSState.set_file_default(ext, String(options[index]))
+
+# VANTA Update: the OS reports its own identity and update state.
+func _page_update() -> void:
+	_heading("VANTA Update", OSState.os_name + " · " + OSState.os_build)
+	_card("Update status", [
+		["Device", OSState.machine_name],
+		["Edition", "VANTA OS Enterprise"],
+		["Version", OSState.os_name],
+		["Build", OSState.os_build],
+		["Channel", "Semi-annual · general availability"],
+		["Last checked", "Today, " + OSState.sim_clock_text()],
+		["Status", "Up to date"],
+	])
+	var v := _panel("Quality updates")
+	var counts := OSState.vuln_counts()
+	_key_value(v, "Endpoint protection definitions", OSState.edr_state)
+	_key_value(v, "Policy source", OSState.domain + "\\VANTA\\Endpoint")
+	_key_value(v, "Managed by", OSState.company)
+	var check := Ui.flat_button("Check for updates", 11)
+	check.custom_minimum_size = Vector2(0, 28)
+	check.pressed.connect(_on_check_updates)
+	v.add_child(check)
+	if counts.is_empty():
+		v.add_child(Ui.label("No pending updates for this workstation.", 10, Ui.TEXT_FAINT))
+
+func _on_check_updates() -> void:
+	OSState.set_edr("Updating")
+	OSState.notify("VANTA Update is checking for definitions.")
+	var timer := get_tree().create_timer(3.0)
+	timer.timeout.connect(_finish_update)
+
+func _finish_update() -> void:
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	OSState.set_edr("Protected")
+	OSState.push_notification("VANTA Update", "Update downloaded and ready to install. No restart is required.", "System")
+	if _page == "update":
+		_show("update")
+
 func _page_accounts() -> void:
 	_heading("Accounts", "This account exists only inside the simulation.")
 	_card("Profile", [
@@ -365,9 +503,18 @@ func _page_accounts() -> void:
 		["Access tier", "Analyst — standard"],
 	])
 
+func _on_network(on: bool) -> void:
+	OSState.set_network(on)
+	_show.call_deferred("network")
+
+func _on_vpn(on: bool) -> void:
+	OSState.set_vpn(on)
+	_show.call_deferred("network")
+
 func _page_privacy() -> void:
 	_heading("Privacy & security", "Protection status for this simulated workstation.")
 	_card("Security", [
+		["VANTA Endpoint Protection", OSState.edr_state],
 		["Virus & threat protection", "VANTA Endpoint Sensor — up to date"],
 		["Firewall", "Domain, private and public profiles on"],
 		["Last scan", "Today, 08:12 (quick scan)"],

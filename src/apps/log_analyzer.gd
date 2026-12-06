@@ -8,6 +8,8 @@ const DIM := Color("#a6adbb")
 var _source := "All"
 var _search := ""
 var _selected := 0
+# A .log file opened from File Explorer arrives here with its path.
+var log_path := ""
 
 func _ready() -> void:
 	OSState._build_cyber()
@@ -29,7 +31,10 @@ func _build() -> void:
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("separation", 0)
-	root.add_child(CyberUi.header("Log Analyzer", "VANTA LogScope · Windows events and application logs", "notes", Color("#cbd1dc")))
+	var subtitle := "VANTA LogScope · Windows events and application logs"
+	if log_path != "":
+		subtitle = "VANTA LogScope · " + log_path.get_file() + " · " + str(OSState.event_log.size()) + " events"
+	root.add_child(CyberUi.header("Log Analyzer", subtitle, "notes", Color("#cbd1dc")))
 	var pad := MarginContainer.new()
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL

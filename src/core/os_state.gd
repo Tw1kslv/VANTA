@@ -2678,6 +2678,188 @@ func web_resolve(query: String) -> String:
 			return String(key)
 	return ""
 
+# --- Shell preferences, tray state and live activity ---------------------
+
+# Desktop: what is shown, how big, and where the user dragged it.
+var desktop_icons_visible := true
+var desktop_icon_size := "medium"
+var icon_positions: Dictionary = {}
+var file_defaults: Dictionary = {}
+var clipboard := ""
+
+# System tray reflects the simulated machine, not a fixed picture.
+var vpn_connected := true
+var network_connected := true
+var edr_state := "Protected"
+var endpoint_updating := false
+
+# Live activity feeds Task Manager so its numbers come from the simulation.
+var activity_cpu := 0.0
+var activity_disk := 0.0
+var activity_net := 0.0
+
+const ICON_SIZES := ["small", "medium", "large"]
+const DESKTOP_ICON_PX := {"small": 26, "medium": 34, "large": 46}
+
+# The familiar shortcuts a workstation ships with. Everything else lives in
+# Start, and the player can pin whatever they use most.
+const DESKTOP_SHORTCUTS := [
+	{"name": "This PC", "icon": "monitor", "tint": "#b6bdcb", "app": "thispc"},
+	{"name": "Recycle Bin", "icon": "bin", "tint": "#b6bdcb", "app": "bin"},
+	{"name": "File Explorer", "icon": "folder", "tint": "#ffc65c", "app": "explorer"},
+	{"name": "Browser", "icon": "browser", "tint": "#62c8ff", "app": "browser"},
+]
+
+func desktop_shortcuts() -> Array:
+	var out: Array = []
+	for raw in DESKTOP_SHORTCUTS:
+		var item: Dictionary = raw.duplicate()
+		out.append(item)
+	# The user folder follows the signed-in account, so it is not a constant.
+	out.append({"name": user_name + " (user)", "icon": "user", "tint": "#ffd98a", "app": "userfolder"})
+	return out
+
+func icon_px() -> int:
+	return int(DESKTOP_ICON_PX.get(desktop_icon_size, 34))
+
+func set_icon_size(size: String) -> void:
+	if not ICON_SIZES.has(size):
+		return
+	desktop_icon_size = size
+	settings_changed.emit()
+
+func set_icons_visible(on: bool) -> void:
+	desktop_icons_visible = on
+	settings_changed.emit()
+
+func icon_position(name: String, fallback: int) -> Vector2i:
+	if icon_positions.has(name):
+		var raw = icon_positions[name]
+		if typeof(raw) == TYPE_VECTOR2I:
+			return raw
+		if typeof(raw) == TYPE_DICTIONARY:
+			return Vector2i(int((raw as Dictionary).get("x", 0)), int((raw as Dictionary).get("y", fallback)))
+	return Vector2i(0, fallback)
+
+func set_icon_position(name: String, cell: Vector2i) -> void:
+	icon_positions[name] = cell
+	save_if_changed()
+
+func file_default(ext: String) -> String:
+	var key := ext.to_lower()
+	if file_defaults.has(key):
+		return String(file_defaults[key])
+	return FileTypes.default_app(key)
+
+func set_file_default(ext: String, app_id: String) -> void:
+	var key := ext.to_lower()
+	if key == "":
+		return
+	file_defaults[key] = app_id
+	save_if_changed()
+
+func copy_text(text: String) -> void:
+	clipboard = text
+
+func paste_text() -> String:
+	return clipboard
+
+func tray_state() -> Dictionary:
+	return {
+		"vpn": vpn_connected,
+		"network": network_connected,
+		"edr": edr_state,
+		"volume": volume,
+	}
+
+func set_vpn(on: bool) -> void:
+	if vpn_connected == on:
+		return
+	vpn_connected = on
+	push_notification("VANTA VPN", "Connected to VANTA Corporate VPN." if on else "VPN tunnel closed.", "Network")
+	settings_changed.emit()
+
+func set_network(on: bool) -> void:
+	if network_connected == on:
+		return
+	network_connected = on
+	push_notification("Network", "Ethernet connection restored." if on else "Network connection lost.", "Network")
+	settings_changed.emit()
+
+func set_edr(state: String) -> void:
+	if edr_state == state:
+		return
+	edr_state = state
+	push_notification("VANTA Endpoint Protection", state, "Security")
+	settings_changed.emit()
+
+# --- Live performance ---------------------------------------------------
+
+# Applications and tools report what they are doing; Task Manager reads the
+# accumulated figure instead of rolling its own dice.
+func note_activity(cpu: float, disk: float, net: float) -> void:
+	activity_cpu = minf(activity_cpu + cpu, 60.0)
+	activity_disk = minf(activity_disk + disk, 100.0)
+	activity_net = minf(activity_net + net, 240.0)
+
+func tick_activity(delta: float) -> void:
+	var decay := clampf(delta * 0.45, 0.0, 1.0)
+	activity_cpu = maxf(activity_cpu - activity_cpu * decay - delta * 0.2, 0.0)
+	activity_disk = maxf(activity_disk - activity_disk * decay - delta * 0.4, 0.0)
+	activity_net = maxf(activity_net - activity_net * decay, 0.0)
+
+func open_window_count() -> int:
+	if not is_inside_tree():
+		return 0
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer == null:
+		return 0
+	var count := 0
+	for w in layer.get_windows():
+		if is_instance_valid(w):
+			count += 1
+	return count
+
+func perf_cpu() -> float:
+	var base := 0.0
+	for p in system_processes:
+		base += float(p["cpu"])
+	base += 2.6 + float(open_window_count()) * 1.9 + activity_cpu
+	return clampf(base, 2.0, 100.0)
+
+func perf_memory() -> Dictionary:
+	var total := 32.0
+	var used := 7.8 + float(open_window_count()) * 0.34 + float(jobs.size()) * 0.08 + float(activity_disk) * 0.01
+	used = clampf(used, 4.0, total - 1.0)
+	return {"used": used, "total": total, "percent": used / total * 100.0}
+
+func perf_disk() -> float:
+	return clampf(activity_disk, 0.0, 100.0)
+
+func perf_network() -> float:
+	if not network_connected:
+		return 0.0
+	return clampf(0.2 + activity_net, 0.0, 1000.0)
+
+# A download lands in /Downloads and announces itself, so Browser and Mail feed
+# the same file system File Explorer shows.
+func download_file(name: String, content: String, source: String = "") -> String:
+	var clean := name.get_file()
+	if clean == "":
+		return ""
+	var path := "/Downloads/" + clean
+	var parent := resolve("/Downloads")
+	if parent.is_empty():
+		return ""
+	if not parent["children"].has(clean.to_lower()):
+		_add_file(parent, clean, content)
+	else:
+		write_file(path, content)
+	note_activity(1.2, 12.0, 9.0)
+	files_changed.emit("/Downloads")
+	push_notification("Download complete", clean + " saved to Downloads." if source == "" else clean + " from " + source + " saved to Downloads.", "Downloads")
+	return path
+
 # --- Session, persistence and display -----------------------------------
 
 const SAVE_PATH := "user://session.save"
@@ -3012,6 +3194,18 @@ func _reset_session() -> void:
 	calc_history = []
 	photo_favorites = {}
 	pinned_apps = ["explorer", "browser", "soc"]
+	desktop_icons_visible = true
+	desktop_icon_size = "medium"
+	icon_positions = {}
+	file_defaults = {}
+	clipboard = ""
+	vpn_connected = true
+	network_connected = true
+	edr_state = "Protected"
+	endpoint_updating = false
+	activity_cpu = 0.0
+	activity_disk = 0.0
+	activity_net = 0.0
 	window_session = []
 	recent_files = []
 	notification_log = []
@@ -3207,6 +3401,13 @@ func _payload() -> Dictionary:
 		"note_seq": note_seq,
 		"calc": calc_history,
 		"photo_favorites": photo_favorites,
+		"shell": {
+			"icons_visible": desktop_icons_visible,
+			"icon_size": desktop_icon_size,
+			"positions": icon_positions.duplicate(true),
+			"defaults": file_defaults.duplicate(true),
+		},
+		"tray": {"vpn": vpn_connected, "network": network_connected, "edr": edr_state},
 		"pinned": pinned_apps.duplicate(),
 		"recent": recent_files.duplicate(),
 		"windows": _capture_windows(),
@@ -3354,6 +3555,25 @@ func _apply_saved(data: Dictionary) -> void:
 	var pf = data.get("photo_favorites")
 	if typeof(pf) == TYPE_DICTIONARY:
 		photo_favorites = (pf as Dictionary).duplicate(true)
+	var shell = data.get("shell")
+	if typeof(shell) == TYPE_DICTIONARY:
+		var saved_shell: Dictionary = shell
+		desktop_icons_visible = bool(saved_shell.get("icons_visible", true))
+		var size_text := String(saved_shell.get("icon_size", "medium"))
+		desktop_icon_size = size_text if ICON_SIZES.has(size_text) else "medium"
+		var spots = saved_shell.get("positions")
+		if typeof(spots) == TYPE_DICTIONARY:
+			icon_positions = (spots as Dictionary).duplicate(true)
+		var defaults = saved_shell.get("defaults")
+		if typeof(defaults) == TYPE_DICTIONARY:
+			file_defaults = (defaults as Dictionary).duplicate(true)
+	var tray = data.get("tray")
+	if typeof(tray) == TYPE_DICTIONARY:
+		var saved_tray: Dictionary = tray
+		vpn_connected = bool(saved_tray.get("vpn", true))
+		network_connected = bool(saved_tray.get("network", true))
+		var edr := String(saved_tray.get("edr", "Protected"))
+		edr_state = edr
 	var pins = data.get("pinned")
 	if typeof(pins) == TYPE_ARRAY:
 		var cleaned: Array = []

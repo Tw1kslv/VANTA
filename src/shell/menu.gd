@@ -50,7 +50,11 @@ func _build() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.add_theme_constant_override("separation", 10)
 	row.add_child(left)
-	left.add_child(Ui.label("VANTA", 58, Ui.TEXT))
+	var brand := HBoxContainer.new()
+	brand.add_theme_constant_override("separation", 16)
+	left.add_child(brand)
+	brand.add_child(UiIcon.new("windows", 46, Ui.ACCENT))
+	brand.add_child(Ui.label("VANTA", 58, Ui.TEXT))
 	left.add_child(Ui.label("An operating system that happens to be a game.", 16, Ui.TEXT_DIM))
 	left.add_child(Ui.gap(12))
 	var badges := HBoxContainer.new()
@@ -67,7 +71,7 @@ func _build() -> void:
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(fill)
-	left.add_child(Ui.label("Alpha build · " + OSState.os_build, 10, Ui.TEXT_FAINT))
+	left.add_child(Ui.label(OSState.os_name + "  ·  " + OSState.os_build + "  ·  " + OSState.company, 10, Ui.TEXT_FAINT))
 	var right := VBoxContainer.new()
 	right.custom_minimum_size = Vector2(392, 0)
 	right.add_theme_constant_override("separation", 10)

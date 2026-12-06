@@ -40,6 +40,21 @@ func setup(end_of_shift: bool) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	margin.add_child(v)
+	# VANTA's own sign-in mark, so the lock screen belongs to this OS.
+	var brand := HBoxContainer.new()
+	brand.add_theme_constant_override("separation", 10)
+	brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(brand)
+	brand.add_child(UiIcon.new("windows", 26, Ui.ACCENT))
+	var brand_text := VBoxContainer.new()
+	brand_text.add_theme_constant_override("separation", -4)
+	brand_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brand.add_child(brand_text)
+	brand_text.add_child(Ui.label("VANTA", 22, Ui.TEXT))
+	var brand_sub := Ui.label(OSState.os_name + " · " + OSState.os_build, 10, Ui.TEXT_FAINT)
+	brand_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brand_text.add_child(brand_sub)
+	v.add_child(Ui.gap(18))
 	_date = Ui.label("", 18, Ui.TEXT_DIM)
 	v.add_child(_date)
 	_clock = Ui.label("", 110, Ui.TEXT)
@@ -60,7 +75,7 @@ func setup(end_of_shift: bool) -> void:
 	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	foot.add_child(who)
 	who.add_child(Ui.label(OSState.user_name, 14, Ui.TEXT))
-	who.add_child(Ui.label(OSState.machine_name, 11, Ui.TEXT_FAINT))
+	who.add_child(Ui.label(OSState.machine_name + " · " + OSState.domain, 11, Ui.TEXT_FAINT))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -16,6 +16,12 @@ var _page_box: VBoxContainer
 var _status: Label
 var _back_button: Button
 var _forward_button: Button
+var _downloads_box: VBoxContainer
+
+# Bookmarks and history are browser-local, the way a real browser keeps them.
+var _bookmarks: Array = ["acme/home", "intranet/kb", "intranet/policies"]
+var _visited: Array = []
+var _downloads: Array = []
 
 func _ready() -> void:
 	OSState._build_web()
@@ -133,17 +139,33 @@ func _sidebar() -> Control:
 	for site in OSState.web_sites:
 		v.add_child(_site_row(site))
 	v.add_child(Ui.gap(8))
-	v.add_child(Ui.label("QUICK LINKS", 9, DIM))
-	for link in [["Knowledge base", "intranet/kb"], ["Delivery policies", "intranet/policies"], ["ACME newsroom", "acme/news"], ["TechForum", "techforum/home"]]:
+	v.add_child(Ui.label("BOOKMARKS", 9, DIM))
+	for key in _bookmarks:
+		var page := OSState.web_page(String(key))
+		if page.is_empty():
+			continue
 		var b := CyberUi.row_button(24)
 		var row := CyberUi.row_content(b)
-		row.add_child(UiIcon.new("chev_right", 9, DIM))
-		var l := Ui.label(String(link[0]), 10, DIM)
+		row.add_child(UiIcon.new("pin", 9, DIM))
+		var l := Ui.label(String(page["title"]), 10, DIM)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(l)
-		b.pressed.connect(_navigate.bind(String(link[1])))
+		b.pressed.connect(_navigate.bind(String(key)))
 		v.add_child(b)
+	v.add_child(Ui.gap(8))
+	v.add_child(Ui.label("DOWNLOADS", 9, DIM))
+	_downloads_box = VBoxContainer.new()
+	_downloads_box.add_theme_constant_override("separation", 2)
+	v.add_child(_downloads_box)
+	_refresh_downloads()
+	v.add_child(Ui.gap(8))
+	v.add_child(Ui.label("HISTORY", 9, DIM))
+	var hist := VBoxContainer.new()
+	hist.add_theme_constant_override("separation", 2)
+	v.add_child(hist)
+	_refresh_history(hist)
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -174,6 +196,78 @@ func _site_row(site: Dictionary) -> Button:
 	b.pressed.connect(_navigate.bind(String(site["home"])))
 	return b
 
+func _refresh_downloads() -> void:
+	if _downloads_box == null:
+		return
+	for c in _downloads_box.get_children():
+		_downloads_box.remove_child(c)
+		c.queue_free()
+	if _downloads.is_empty():
+		_downloads_box.add_child(Ui.label("Nothing downloaded yet.", 9, Ui.TEXT_FAINT))
+		return
+	for raw in _downloads:
+		var entry: Dictionary = raw
+		var b := CyberUi.row_button(24)
+		var row := CyberUi.row_content(b)
+		row.add_child(UiIcon.new("file", 9, Ui.OK))
+		var l := Ui.label(String(entry["name"]), 10, DIM)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(l)
+		b.tooltip_text = String(entry["path"])
+		b.pressed.connect(_open_download.bind(String(entry["path"])))
+		_downloads_box.add_child(b)
+
+func _refresh_history(box: VBoxContainer) -> void:
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+	if _visited.is_empty():
+		box.add_child(Ui.label("Pages you open appear here.", 9, Ui.TEXT_FAINT))
+		return
+	var shown := 0
+	for key in _visited:
+		if shown >= 4:
+			break
+		var page := OSState.web_page(String(key))
+		if page.is_empty():
+			continue
+		var b := CyberUi.row_button(22)
+		var row := CyberUi.row_content(b)
+		row.add_child(UiIcon.new("clock", 9, Ui.TEXT_FAINT))
+		var l := Ui.label(String(page["title"]), 9, Ui.TEXT_FAINT)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(l)
+		b.pressed.connect(_navigate.bind(String(key)))
+		box.add_child(b)
+		shown += 1
+
+func _open_download(path: String) -> void:
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer == null:
+		return
+	layer.open_file(path)
+
+# Any page can hand out a file; the download lands in the simulated Downloads
+# folder and appears in this list.
+func _download(key: String) -> void:
+	var page := OSState.web_page(key)
+	if page.is_empty():
+		return
+	var name := String(page["title"]).to_lower().replace(" ", "_").replace("/", "-") + ".txt"
+	var body := String(page["title"]) + "\n" + String(OSState.web_site(String(page["site"])).get("url", "")) + String(page["path"]) + "\n\n"
+	for block in page["blocks"]:
+		body += String((block as Dictionary).get("text", (block as Dictionary).get("v", ""))) + "\n"
+	var path := OSState.download_file(name, body, String(OSState.web_site(String(page["site"])).get("url", "")))
+	if path == "":
+		return
+	_downloads.push_front({"name": name, "path": path})
+	_refresh_downloads()
+	OSState.note_activity(0.8, 9.0, 14.0)
+
 func _render() -> void:
 	if _page_box == null:
 		return
@@ -188,6 +282,11 @@ func _render() -> void:
 	var site := OSState.web_site(String(page["site"]))
 	var url := "http://" + String(site.get("url", "")) + String(page["path"])
 	_address.text = url
+	if _visited.is_empty() or String(_visited[0]) != _page_key:
+		_visited.push_front(_page_key)
+		if _visited.size() > 12:
+			_visited.pop_back()
+		OSState.note_activity(0.4, 1.0, 6.0)
 	_back_button.disabled = _history.is_empty()
 	_forward_button.disabled = _future.is_empty()
 	_status.text = String(site.get("tag", "")) + " · " + url + " · " + str(OSState.study_count()) + "/" + str(OSState.STUDY_CREDIT_TOTAL) + " articles studied"
@@ -199,6 +298,11 @@ func _render() -> void:
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	head.add_child(title)
 	head.add_child(Ui.pill(String(page["tag"]), Ui.ACCENT))
+	var star := CyberUi.action_button("  Save  ", Ui.WARN)
+	star.custom_minimum_size = Vector2(0, 26)
+	star.tooltip_text = "Download this page to the Downloads folder"
+	star.pressed.connect(_download.bind(_page_key))
+	head.add_child(star)
 	_page_box.add_child(CyberUi.mono_label(url, 9, DIM))
 	var divider := ColorRect.new()
 	divider.color = LINE

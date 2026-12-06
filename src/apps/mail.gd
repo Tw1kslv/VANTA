@@ -213,6 +213,8 @@ func _refresh_reader() -> void:
 	if _compose_open:
 		_reader.add_child(_compose_card())
 
+# Attachments open through the shared file associations, and a copy is saved
+# into Downloads the first time, the way a mail client saves an attachment.
 func _open_attachment(path: String) -> void:
 	var layer = get_tree().get_first_node_in_group("window_layer")
 	if path.begins_with("archive://"):
@@ -228,10 +230,17 @@ func _open_attachment(path: String) -> void:
 		return
 	if layer == null:
 		return
-	if node["type"] == "folder":
+	if String(node["type"]) == "folder":
 		layer.open("explorer", {"path": path})
+		return
+	if not OSState.resolve("/Downloads/" + path.get_file()).is_empty():
+		layer.open_file(path)
+		return
+	var saved := OSState.download_file(path.get_file(), OSState.read_file(path), "Mail")
+	if saved != "":
+		layer.open_file(saved)
 	else:
-		layer.open("viewer", {"path": path})
+		layer.open_file(path)
 
 func _open_compose(to_address: String = "", subject: String = "") -> void:
 	_compose_open = true

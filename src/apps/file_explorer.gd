@@ -336,8 +336,19 @@ func _open_context(node: Dictionary) -> void:
 	_menu_actions = []
 	_menu.add_item("Open", _menu_action(_activate.bind(node)))
 	if node["type"] == "file":
-		for app in _open_with_apps(String(node["name"])):
-			_menu.add_item("Open with " + String(app["name"]), _menu_action(_open_with.bind(node, String(app["id"]))))
+		var ext := String(node["name"]).get_extension().to_lower()
+		var current := OSState.file_default(ext)
+		if _open_with_apps(String(node["name"]), current).size() > 1:
+			_menu.add_item("Open with", -2)
+			_menu.set_item_disabled(_menu.item_count - 1, true)
+			for app in _open_with_apps(String(node["name"]), current):
+				var label := String(app["name"])
+				if String(app["id"]) == current:
+					label += "  (default)"
+				_menu.add_item("   " + label, _menu_action(_open_with.bind(node, String(app["id"]))))
+	_menu.add_separator()
+	_menu.add_item("Copy path", _menu_action(_copy_path.bind(node)))
+	_menu.add_item("Copy contents" if node["type"] == "file" else "Copy name", _menu_action(_copy_contents.bind(node)))
 	_menu.add_separator()
 	_menu.add_item("Add to archive", _menu_action(_add_to_archive.bind(node)))
 	_menu.add_separator()
@@ -359,21 +370,43 @@ func _on_menu_pressed(id: int) -> void:
 	var action: Callable = _menu_actions[id]
 	action.call()
 
-func _open_with_apps(name: String) -> Array:
-	var ext := name.get_extension().to_lower()
-	var out: Array = [{"id": "viewer", "name": "Text Viewer"}]
-	if ext in ["png", "jpg", "jpeg"]:
-		out.push_front({"id": "photos", "name": "Photos"})
+func _open_with_apps(name: String, current: String) -> Array:
+	var out: Array = []
+	for id in FileTypes.handlers(name.get_extension().to_lower()):
+		if id == "viewer":
+			out.append({"id": "viewer", "name": "Text Viewer"})
+			continue
+		var app: Dictionary = OSState._app_by_id(id)
+		if not app.is_empty():
+			out.append({"id": id, "name": String(app["name"])})
+	if out.is_empty():
+		out.append({"id": "viewer", "name": "Text Viewer"})
+	if current != "" and not out.is_empty() and String(out[0]["id"]) != current:
+		for app in out:
+			if String(app["id"]) == current:
+				out.erase(app)
+				out.push_front(app)
+				break
 	return out
 
 func _open_with(node: Dictionary, app_id: String) -> void:
 	var layer = get_tree().get_first_node_in_group("window_layer")
 	if layer == null:
 		return
-	if app_id == "photos":
-		layer.open("photos", {"path": String(node["path"])})
+	OSState.set_file_default(String(node["name"]).get_extension().to_lower(), app_id)
+	layer.open_file_with(String(node["path"]), app_id)
+
+func _copy_path(node: Dictionary) -> void:
+	OSState.copy_text(String(node["path"]))
+	OSState.notify("Copied the path.")
+
+func _copy_contents(node: Dictionary) -> void:
+	if String(node["type"]) == "file":
+		OSState.copy_text(OSState.read_file(String(node["path"])))
+		OSState.notify("Copied the file contents.")
 		return
-	layer.open("viewer", {"path": String(node["path"])})
+	OSState.copy_text(String(node["name"]))
+	OSState.notify("Copied the name.")
 
 func _add_to_archive(node: Dictionary) -> void:
 	var message := OSState.create_archive_of(String(node["path"]))
@@ -425,6 +458,10 @@ func _rename_to(text: String, node: Dictionary) -> void:
 	_refresh()
 
 func _delete(node: Dictionary) -> void:
+	# The system folders cannot be deleted from Explorer at all.
+	if String(node["path"]) == "/" or String(node["path"]) == "/Recycle Bin":
+		AlertDialog.permission(self, "delete " + String(node["name"]), "This folder belongs to the operating system and is protected.")
+		return
 	var dialog := ConfirmDialog.ask(self, "Delete " + String(node["name"]), "Delete " + String(node["name"]) + "?" + (" Everything inside it is deleted too." if String(node["type"]) == "folder" else " This cannot be undone."), "Delete", true)
 	if dialog != null:
 		dialog.answered.connect(_delete_confirmed.bind(node))
@@ -442,21 +479,8 @@ func _delete_confirmed(ok: bool, node: Dictionary) -> void:
 func _file_icon(name: String) -> Array:
 	if name == "":
 		return ["folder", Color("#ffc65c")]
-	var ext := name.get_extension().to_lower()
-	match ext:
-		"csv":
-			return ["calc", Color("#5cd79a")]
-		"txt", "log":
-			return ["notes", Color("#b2b9c8")]
-		"md":
-			return ["notes", Color("#8b9dff")]
-		"json":
-			return ["code", Color("#ffc25c")]
-		"png", "jpg", "jpeg":
-			return ["image", Color("#ff9ad5")]
-		"zip":
-			return ["bin", Color("#c8b48a")]
-	return ["file", Color("#b2b9c8")]
+	var kind: Array = FileTypes.icon(name)
+	return [String(kind[0]), Color(String(kind[1]))]
 
 func _activate(node: Dictionary) -> void:
 	if node["type"] == "folder":
@@ -465,10 +489,5 @@ func _activate(node: Dictionary) -> void:
 	var layer = get_tree().get_first_node_in_group("window_layer")
 	if layer == null:
 		return
-	match String(node["name"]).get_extension().to_lower():
-		"png", "jpg", "jpeg":
-			layer.open("photos", {"path": String(node["path"])})
-		"zip":
-			layer.open("archive", {"archive": String(node["name"])})
-		_:
-			layer.open("viewer", {"path": String(node["path"])})
+	OSState.note_file_opened(String(node["path"]))
+	layer.open_file(String(node["path"]))
