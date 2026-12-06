@@ -310,6 +310,7 @@ func _build_processes() -> void:
 	end_button.add_theme_stylebox_override("hover", Ui.box(Color(Ui.DANGER.r, Ui.DANGER.g, Ui.DANGER.b, 0.28), 6))
 	foot.add_child(end_button)
 	if _selected_pid > 0:
+		OSState.note_process_inspected(_selected_pid)
 		_details_panel(OSState.process_details(_selected_pid))
 
 func _process_row(p: Dictionary) -> Control:
@@ -1023,6 +1024,14 @@ func _build_machines() -> void:
 		{"title": "WORKSTATION", "value": OSState.machine_name.substr(0, 12), "sub": "this computer", "tint": DIM},
 	])
 	var v := _panel("Remote machines", "Every host keeps its own power, uptime and load. Powering one off ends its sessions and makes tools report it as unreachable.")
+	if OSState.is_sandbox():
+		var tools := HBoxContainer.new()
+		tools.add_theme_constant_override("separation", 8)
+		tools.add_child(_action("New machine", _new_machine, 110))
+		var note := Ui.label("Sandbox: add a computer to the asset list, then use it like any other host.", 9, DIM)
+		note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tools.add_child(note)
+		v.add_child(tools)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	v.add_child(head)
@@ -1085,7 +1094,30 @@ func _machine_row(raw: Dictionary) -> Control:
 	row.add_child(power)
 	if protocol == "" and on:
 		power.tooltip_text = "No remote shell is exposed on this host"
+	if OSState.is_sandbox() and OSState.is_custom_host(ip):
+		row.add_child(_action("Remove", _remove_machine.bind(ip), 74))
 	return row
+
+func _new_machine() -> void:
+	var dialog := TextPromptDialog.ask(self, "New sandbox machine", "Hostname for the new computer", "lab-host-01", "Create")
+	if dialog != null:
+		dialog.answered.connect(_create_machine)
+
+func _create_machine(hostname: String) -> void:
+	var error := OSState.create_sandbox_host(hostname, "Sandbox machine", "Ubuntu 24.04 LTS", "10.20.4.0/24", "")
+	if error != "":
+		OSState.push_notification("New machine", error, "Remote Machines")
+		return
+	_rebuild()
+
+func _remove_machine(ip: String) -> void:
+	var dialog := ConfirmDialog.ask(self, "Remove machine", "Remove " + ip + " from the sandbox asset list? Its remote state is discarded.", "Remove", true)
+	if dialog != null:
+		dialog.answered.connect(_on_remove_machine.bind(ip))
+
+func _on_remove_machine(ok: bool, ip: String) -> void:
+	if ok and OSState.remove_sandbox_host(ip):
+		_rebuild()
 
 func _noop() -> void:
 	pass

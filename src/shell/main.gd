@@ -88,6 +88,8 @@ func _ready() -> void:
 	OSState.notifications_changed.connect(_on_notifications_changed)
 	OSState.settings_changed.connect(_apply_display)
 	OSState.shift_ended.connect(_on_shift_ended)
+	OSState.environment_reset.connect(_on_environment_reset)
+	OSState.mode_changed.connect(_on_mode_changed)
 	OSState.push_notification("VANTA OS", "Signed in as " + OSState.user_name + " on " + OSState.machine_name + ".", "System")
 	_start_clock()
 	_build_display_layer()
@@ -105,6 +107,7 @@ func _ready() -> void:
 	_refresh_taskbar()
 	_refresh_notification_badge()
 	_show_induction_if_needed()
+	_maybe_open_learning_guide()
 	_start_autosave()
 
 func _build_background() -> void:
@@ -2240,9 +2243,41 @@ func _process(delta: float) -> void:
 			_idle += delta
 			OSState.tick_jobs(delta)
 			OSState.tick_activity(delta)
-			if _idle >= IDLE_LOCK_SECONDS:
+			# Sandbox has no shift and no idle lock: an experiment should not be
+			# interrupted by the engagement's clock.
+			if _idle >= IDLE_LOCK_SECONDS and not OSState.is_sandbox():
 				lock()
-	OSState.tick_shift(delta)
+	if not OSState.is_sandbox():
+		OSState.tick_shift(delta)
+
+# Learning Mode opens its guide once, the way a real machine would open the
+# manual it shipped with. Closing it is remembered per save.
+func _maybe_open_learning_guide() -> void:
+	if not OSState.is_learning() or OSState.learning_intro_seen():
+		return
+	OSState.mark_learning_intro()
+	if windows != null:
+		windows.open("learning")
+
+func _on_mode_changed(_mode: String) -> void:
+	if windows == null:
+		return
+	_refresh_taskbar()
+	_refresh_desktop_icons()
+
+# A snapshot restore or reset replaces the machine under the shell. Windows and
+# desktop icons belong to the old one, so they are rebuilt against the new state.
+func _on_environment_reset() -> void:
+	if windows == null:
+		return
+	windows.close_all()
+	windows.set_desktops(OSState.desktop_names, OSState.desktop_index)
+	_refresh_desktop_icons()
+	_refresh_taskbar()
+	_apply_display()
+	_refresh_notification_badge()
+	if OSState.is_learning():
+		_maybe_open_learning_guide()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:

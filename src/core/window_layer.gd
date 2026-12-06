@@ -180,6 +180,7 @@ func open(app_id: String, args: Dictionary = {}):
 	_windows.append(win)
 	bring_to_front(win)
 	win.animate_open()
+	OSState.note_app_opened(app_id)
 	windows_changed.emit()
 	match app_id:
 		"portal":
@@ -273,6 +274,8 @@ func _make_content(app_id: String, args: Dictionary):
 			var rdp = load("res://src/apps/remote_desktop.gd").new()
 			rdp.initial_ip = String(args.get("ip", ""))
 			return rdp
+		"learning":
+			return load("res://src/apps/learning_guide.gd").new()
 		"mail":
 			return load("res://src/apps/mail.gd").new()
 		"portal":
@@ -416,6 +419,16 @@ func minimize(win) -> void:
 
 func close(win) -> void:
 	_on_close(win)
+
+# Used when the simulated environment is replaced under the shell, such as a
+# sandbox snapshot restore: every open window belongs to the old machine.
+func close_all() -> void:
+	for win in _windows.duplicate():
+		if is_instance_valid(win):
+			_on_close(win)
+	_windows = []
+	_active = null
+	windows_changed.emit()
 
 # Alt + Tab: walk the windows on the current desktop in stacking order.
 func cycle_windows(step: int = 1) -> void:

@@ -719,3 +719,75 @@ blocking and cascade, crash recovery, registry policy effects, partition
 creation, adapter validation and DNS flush, remote account isolation, remote
 desktop build, correlation, and payload keys. `FAILS=0`, **287 passes**, no
 script errors. Still no visual inspection: this host has no display.
+
+## 15. Play modes: one simulation, three ways to interact (2026-12-06)
+
+Modes configure the experience around the simulation; they do not fork it.
+`OSState.game_mode` (`normal`, `learning`, `sandbox`) is saved with the profile
+and read at boot, and every mode resolves file rights, sign-ins, services,
+processes and remote machines through the same code paths.
+
+### Mode separation
+
+- `save_file_for(mode)` keeps `session.save` for Normal (backward compatible),
+  `session.learning.save` and `session.sandbox.save` for the others.
+  `load_game()` refuses a save whose recorded mode differs from the session.
+- The launcher offers one **Continue** entry per mode that has a save and a
+  three-card mode picker on **New session**; the choice is remembered in
+  `prefs.cfg`. Settings → **Play mode** switches at runtime: the current session
+  is banked, the target mode's save is loaded (or started fresh), the shell
+  rebuilds and the scene reloads.
+
+### Learning Mode
+
+Learning Mode adds a **Learning Guide** application and nothing else. It does
+not grant rights, unlock applications, skip checks or change any rule: its
+lesson steps are satisfied by `learning_check()` reading live machine state
+(the same `ended_processes`, `service_running`, `account_locked`, ACLs and
+remote sessions Normal Mode uses).
+
+- `src/core/learning_catalog.gd` holds six lessons (process investigation,
+  account hygiene, service control, least privilege, lockout/correlation,
+  remote operations) with learning objectives, an optional "why am I doing
+  this?" explanation, ordered steps, three escalating hints per step,
+  behind-the-scenes notes and improvement notes. It also holds the glossary,
+  per-command explanations and per-application explanations.
+- `OSState.learning` persists progress, per-step hint levels, completions and
+  after-action reports. `learning_sync()` advances one step at a time so a later
+  action cannot skip an earlier one, and writes an after-action report (with
+  hints used, denials recorded and generated notes) when a lesson completes.
+- `src/apps/learning_guide.gd` is the guide window: lesson list with progress,
+  objective card, step cards that tick themselves against real state,
+  progressive hints, the after-action report, a searchable glossary, command
+  explanations and application explanations. It opens once per save on first
+  boot in Learning Mode.
+- The terminal gained `explain <command>` in every mode, reading the same
+  catalog text, so the shell and the guide cannot disagree.
+
+### Sandbox Mode
+
+- `can()` and `can_launch_app()` return true in sandbox (the machine's policies
+  and ACLs cannot lock the player out of their own experiment), `shift_over()`
+  is false, the shift clock does not advance and the idle lock is skipped.
+- `create_sandbox_host()` / `remove_sandbox_host()` add and remove real
+  simulated computers: a host entry with its own ports, accounts, filesystem
+  and remote desktop, persisted as `custom_hosts`. Machines → **New machine**
+  is sandbox-only.
+- `create_sandbox_snapshot()`, `sandbox_snapshots()`,
+  `restore_sandbox_snapshot()`, `delete_sandbox_snapshot()` and
+  `reset_sandbox()` live in Settings → Play mode. A snapshot stores the whole
+  session payload under `user://snapshots`; restoring rebuilds the machine and
+  emits `environment_reset`, which closes windows and rebuilds the shell
+  against the restored state. Reset starts a clean sandbox and keeps snapshots.
+
+### Verification
+
+`FAILS=0`, **328 passes**, no script errors. New coverage: separate save paths,
+mode recorded in the payload, Learning Mode enforcing the same ACLs, hints
+revealed one at a time and remembered, a lesson completing only after the real
+Task Manager actions, the after-action report, sandbox administrative bypass,
+policy not blocking sandbox tool launches, no shift in sandbox, snapshot
+create/list/restore/delete, reset, machine creation and removal with its own
+remote accounts and filesystem (and refusal outside sandbox), the guide window
+building, the Settings play-mode page and the launcher's mode page. Still no
+visual inspection: this host has no display.

@@ -1001,5 +1001,95 @@ func _ready() -> void:
 	_check(payload.has("services") and payload.has("registry") and payload.has("logons") and payload.has("remote_sessions") and payload.has("process_runtime"), "authentication, registry and lifecycle state are saved")
 	_check(OSState.save_game(), "the session saves with the new state")
 
+	# --- Play modes share one simulation ------------------------------------
+	_check(OSState.is_normal(), "a session loaded from the main save runs in Normal Mode")
+	_check(_app_by_name("Learning Guide").is_empty(), "Normal Mode does not install the Learning Guide")
+	_check(OSState.save_path_for("normal") != OSState.save_path_for("learning") and OSState.save_path_for("learning") != OSState.save_path_for("sandbox"), "every mode owns a separate save file")
+	_check(OSState.can("read", "/Documents/Clients", "helpdesk"), "Normal Mode answers permissions from the account")
+	_check(OSState.create_sandbox_host("outside-sandbox", "Lab", "", "", "") != "", "machines cannot be created outside Sandbox Mode")
+
+	main.windows.close_all()
+	await get_tree().process_frame
+	OSState.start_session({"name": "Test Analyst", "role": "SOC Analyst", "mode": "learning"})
+	await get_tree().process_frame
+	_check(OSState.is_learning(), "the session starts in Learning Mode")
+	_check(not _app_by_name("Learning Guide").is_empty(), "Learning Mode installs the Learning Guide")
+	_check(OSState.learning_lessons().size() >= 6, "the guide ships with lessons")
+	_check(not OSState.can("write", "/Documents/Clients", "svc_backup"), "Learning Mode enforces the same ACLs as Normal Mode")
+	_check(OSState.learning_hint_level("process_investigation", 0) == 0, "hints begin hidden")
+	var first_hint := OSState.learning_reveal_hint("process_investigation", 0)
+	_check(first_hint != "", "a hint can be requested one at a time")
+	_check(OSState.learning_hint_level("process_investigation", 0) == 1, "the revealed hint is remembered")
+	var guide_window = main.windows.open("learning")
+	_check(guide_window != null, "the Learning Guide opens in Learning Mode")
+	if guide_window != null and guide_window.content != null:
+		await get_tree().process_frame
+		_check(guide_window.content._side.get_child_count() > 0, "the guide builds its lesson list and reference")
+	OSState.learning_start_lesson("process_investigation")
+	OSState.note_app_opened("taskmgr")
+	OSState.note_process_inspected(2964)
+	OSState.end_process(2964)
+	OSState.learning_sync()
+	var lesson_progress: Dictionary = OSState.learning_progress("process_investigation")
+	_check(int(lesson_progress["percent"]) == 100, "real machine actions complete the lesson's steps")
+	var after_action: Dictionary = OSState.learning_report("process_investigation")
+	_check(not after_action.is_empty() and not (after_action["behind"] as Array).is_empty(), "finishing a lesson writes an after-action report")
+	_check(int(after_action.get("hints", 0)) == 1, "the report records how much help the attempt needed")
+	if guide_window != null and is_instance_valid(guide_window):
+		main.windows.close(guide_window)
+		await get_tree().process_frame
+	_check(OSState.save_game(), "a Learning Mode session saves")
+	_check(OSState.mode_has_save("learning") and not OSState.mode_has_save("sandbox"), "the learning save stays in its own file")
+
+	# --- Sandbox freedom and snapshots --------------------------------------
+	OSState.start_session({"name": "Test Analyst", "role": "SOC Analyst", "mode": "sandbox"})
+	await get_tree().process_frame
+	_check(OSState.is_sandbox(), "the session starts in Sandbox Mode")
+	_check(_app_by_name("Learning Guide").is_empty(), "Sandbox does not install the Learning Guide")
+	_check(OSState.can("admin") and OSState.can("write", "/Program Files"), "Sandbox grants full administrative rights")
+	_check(OSState.create_sandbox_host("lab-host-01", "Lab", "Ubuntu 24.04 LTS", "10.20.4.0/24", "") == "", "sandbox can add a machine")
+	var lab_host: Dictionary = OSState.host_by_name("lab-host-01")
+	_check(not lab_host.is_empty() and OSState.is_custom_host(String(lab_host.get("ip", ""))), "the new machine joins the asset list")
+	var lab_ip := String(lab_host.get("ip", ""))
+	if lab_ip != "":
+		_check(not OSState.remote_accounts(lab_ip).is_empty(), "a new machine seeds its own accounts")
+		_check(OSState.remote_write_file(lab_ip, "/tmp/lab.txt", "lab"), "a new machine has its own file system")
+		_check(OSState.resolve("/tmp/lab.txt").is_empty(), "the new machine is not the local workstation")
+		_check(OSState.remove_sandbox_host(lab_ip) and OSState.host_by_name("lab-host-01").is_empty(), "sandbox can remove a machine again")
+	OSState.registry_set(OSState.TASK_MANAGER_POLICY, "DisableTaskMgr", "DWORD", "1")
+	_check(OSState.can_launch_app("taskmgr"), "a policy cannot lock the sandbox out of its own tools")
+	OSState.registry_delete(OSState.TASK_MANAGER_POLICY, "DisableTaskMgr")
+	_check(not OSState.shift_over(), "Sandbox has no shift to end")
+	var snapshot_id := OSState.create_sandbox_snapshot("before the probe")
+	_check(snapshot_id != "", "a sandbox snapshot can be created")
+	_check(OSState.sandbox_snapshots().size() == 1, "the snapshot is listed")
+	OSState.add_account("sandbox_probe", "Probe", "Standard")
+	_check(not OSState.account_by_name("sandbox_probe").is_empty(), "the sandbox can create accounts")
+	_check(OSState.restore_sandbox_snapshot(snapshot_id), "a snapshot can be restored")
+	_check(OSState.account_by_name("sandbox_probe").is_empty(), "restoring removes changes made after the snapshot")
+	_check(OSState.is_sandbox(), "restoring stays in Sandbox Mode")
+	OSState.delete_sandbox_snapshot(snapshot_id)
+	_check(OSState.sandbox_snapshots().is_empty(), "snapshots can be deleted")
+	OSState.reset_sandbox()
+	await get_tree().process_frame
+	_check(OSState.is_sandbox() and OSState.account_by_name("sandbox_probe").is_empty(), "reset starts a clean sandbox")
+	var settings_window = main.windows.open("settings")
+	_check(settings_window != null, "Settings opens")
+	if settings_window != null and settings_window.content != null:
+		await get_tree().process_frame
+		settings_window.content._show("mode")
+		await get_tree().process_frame
+		_check(settings_window.content._content.get_child_count() > 0, "the play-mode page builds")
+		main.windows.close(settings_window)
+		await get_tree().process_frame
+	var menu = load("res://src/shell/menu.tscn").instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	menu.show_page("new")
+	await get_tree().process_frame
+	_check(menu.body.get_child_count() > 0, "the launcher builds the new-session page with mode choices")
+	menu.queue_free()
+	await get_tree().process_frame
+
 	print("FAILS=" + str(fails))
 	get_tree().quit()

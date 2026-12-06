@@ -11,6 +11,8 @@ var _role_pick: OptionButton = null
 var _fullscreen := false
 var _prefs_name := ""
 var _prefs_role := "Penetration Tester"
+var _prefs_mode := "normal"
+var _mode_pick := ""
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
@@ -96,15 +98,24 @@ func show_page(page: String) -> void:
 func _page_main() -> void:
 	body.add_child(Ui.label("Session", 18, Ui.TEXT))
 	body.add_child(Ui.gap(2))
-	var info := OSState.save_info()
-	var subtitle := "No saved session yet — start a new one."
-	if not info.is_empty():
-		subtitle = "%s · rank %d · saved %s" % [String(info.get("name", "")), int(info.get("rank", 1)), String(info.get("saved_at", ""))]
-	continue_button = _big_button("Continue", subtitle)
-	continue_button.disabled = info.is_empty()
-	continue_button.pressed.connect(_on_continue)
-	body.add_child(continue_button)
-	var new_button := _big_button("New session", "Pick an analyst and begin a fresh engagement.")
+	# Each mode keeps its own save, so the menu continues one explicitly rather
+	# than guessing which experiment the player meant.
+	var any_save := false
+	for raw in OSState.GAME_MODES:
+		var mode := String(raw)
+		var info := OSState.save_info(mode)
+		if info.is_empty():
+			continue
+		any_save = true
+		var subtitle := "%s · rank %d · saved %s" % [String(info.get("name", "")), int(info.get("rank", 1)), String(info.get("saved_at", ""))]
+		var button := _big_button("Continue · " + OSState.mode_label(mode), OSState.mode_tagline(mode) + " — " + subtitle)
+		button.pressed.connect(_on_continue.bind(mode))
+		body.add_child(button)
+	if not any_save:
+		continue_button = _big_button("Continue", "No saved session yet — start a new one.")
+		continue_button.disabled = true
+		body.add_child(continue_button)
+	var new_button := _big_button("New session", "Pick a mode, an analyst and a fresh engagement.")
 	new_button.pressed.connect(show_page.bind("new"))
 	body.add_child(new_button)
 	var options := _big_button("Game options", "Window mode and how the client runs.")
@@ -157,6 +168,19 @@ func _page_new() -> void:
 	_role_pick.selected = selected
 	role_row.add_child(_role_pick)
 	body.add_child(Ui.gap(6))
+	body.add_child(Ui.label("Play mode", 11, Ui.TEXT_DIM))
+	if _mode_pick == "":
+		_mode_pick = _prefs_mode
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 6)
+	body.add_child(mode_row)
+	for raw in OSState.GAME_MODES:
+		mode_row.add_child(_mode_button(String(raw)))
+	var mode_note := Ui.label(OSState.mode_description(_mode_pick), 10, Ui.TEXT_FAINT)
+	mode_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mode_note.custom_minimum_size = Vector2(392, 0)
+	body.add_child(mode_note)
+	body.add_child(Ui.gap(6))
 	var start := _action_button("Start session")
 	start.pressed.connect(_on_start_session)
 	body.add_child(start)
@@ -199,6 +223,48 @@ func _page_options() -> void:
 	var back := Ui.flat_button("Back", 12)
 	back.pressed.connect(show_page.bind("main"))
 	body.add_child(back)
+
+# Mode cards: the description is the whole point, so the button carries a
+# selected state rather than being a plain radio row.
+func _mode_button(mode: String) -> Button:
+	var selected := mode == _mode_pick
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(126, 58)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var tint := Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.24 if selected else 0.06)
+	var edge := Ui.ACCENT if selected else Color(1, 1, 1, 0.1)
+	b.add_theme_stylebox_override("normal", Ui.box(tint, 9, edge))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.28), 9, Ui.ACCENT))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.34), 9, Ui.ACCENT))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.pressed.connect(_on_mode_pressed.bind(mode))
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	b.add_child(margin)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 2)
+	margin.add_child(v)
+	var title := Ui.label(OSState.mode_label(mode), 12, Ui.TEXT)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(title)
+	var sub := Ui.label(OSState.mode_tagline(mode), 9, Ui.TEXT_DIM)
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(sub)
+	return b
+
+func _on_mode_pressed(mode: String) -> void:
+	_mode_pick = mode
+	show_page("new")
 
 func _big_button(title: String, subtitle: String) -> Button:
 	var b := Button.new()
@@ -243,9 +309,12 @@ func _action_button(text: String) -> Button:
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	return b
 
-func _on_continue() -> void:
-	if not OSState.session_ready and not OSState.load_game():
-		OSState.start_session({})
+func _on_continue(mode: String) -> void:
+	var target := OSState.normalize_mode(mode)
+	OSState.session_ready = false
+	OSState.game_mode = target
+	if not OSState.load_game():
+		OSState.start_session({"name": _prefs_name, "role": _prefs_role, "mode": target})
 	get_tree().change_scene_to_file("res://src/main.tscn")
 
 func _on_start_session() -> void:
@@ -259,9 +328,10 @@ func _on_start_session() -> void:
 		role = ROLES[_role_pick.selected]
 	_prefs_name = name_text
 	_prefs_role = role
+	_prefs_mode = OSState.normalize_mode(_mode_pick)
 	_save_prefs()
-	OSState.discard_save()
-	OSState.start_session({"name": name_text, "role": role})
+	OSState.discard_save(_prefs_mode)
+	OSState.start_session({"name": name_text, "role": role, "mode": _prefs_mode})
 	get_tree().change_scene_to_file("res://src/main.tscn")
 
 func _on_name_submitted(_text: String) -> void:
@@ -277,6 +347,7 @@ func _load_prefs() -> void:
 	_fullscreen = bool(cfg.get_value("display", "fullscreen", false))
 	_prefs_name = String(cfg.get_value("profile", "name", ""))
 	_prefs_role = String(cfg.get_value("profile", "role", "Penetration Tester"))
+	_prefs_mode = OSState.normalize_mode(String(cfg.get_value("profile", "mode", "normal")))
 	_apply_fullscreen()
 
 func _save_prefs() -> void:
@@ -284,6 +355,7 @@ func _save_prefs() -> void:
 	cfg.set_value("display", "fullscreen", _fullscreen)
 	cfg.set_value("profile", "name", _prefs_name)
 	cfg.set_value("profile", "role", _prefs_role)
+	cfg.set_value("profile", "mode", _prefs_mode)
 	cfg.save(PREFS)
 
 func _apply_fullscreen() -> void:

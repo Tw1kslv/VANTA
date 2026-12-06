@@ -5,6 +5,7 @@ const SIDE := Color("#0a111e")
 
 const PAGES := [
 	["System", "monitor", "system"],
+	["Play mode", "grid", "mode"],
 	["Display", "image", "display"],
 	["Sound", "volume", "sound"],
 	["Network & internet", "wifi", "network"],
@@ -127,6 +128,8 @@ func _show(page: String) -> void:
 	match page:
 		"system":
 			_page_system()
+		"mode":
+			_page_mode()
 		"display":
 			_page_display()
 		"sound":
@@ -286,6 +289,7 @@ func _page_system() -> void:
 		["Role", OSState.user_role],
 		["Email", OSState.email],
 		["Employer", OSState.company],
+		["Play mode", OSState.mode_label()],
 	])
 	_card("Window management", [
 		["Snap left or right", "Alt + Left / Right arrow"],
@@ -298,6 +302,134 @@ func _page_system() -> void:
 		["Switch desktop", "Ctrl + Alt + Left / Right"],
 		["Move a file between apps", "Drag it from File Explorer onto Terminal, Notes or Archive Manager"],
 	])
+
+# Play modes configure the experience around one simulation. Switching reloads
+# the machine in the other mode and never copies state between the two saves.
+func _page_mode() -> void:
+	_heading("Play mode", "The machine and its rules are the same in every mode. Only the experience around them changes.")
+	_card("Current session", [
+		["Mode", OSState.mode_label()],
+		["What it is", OSState.mode_tagline()],
+		["Signed in as", OSState.session_user() + (" · Administrator" if OSState.is_admin_account(OSState.session_user()) else " · Standard user")],
+		["Save file", OSState.save_file_for(OSState.game_mode)],
+	])
+	var panel := _panel("Choose a mode")
+	_key_value(panel, "Normal", "The engagement, with no explanations unless you ask the machine.")
+	panel.add_child(_mode_switch_row("normal"))
+	_key_value(panel, "Learning", "Guided lessons, hints and after-action reports on the same rules.")
+	panel.add_child(_mode_switch_row("learning"))
+	_key_value(panel, "Sandbox", "Full administrative freedom, snapshots and its own save.")
+	panel.add_child(_mode_switch_row("sandbox"))
+	panel.add_child(Ui.gap(2))
+	panel.add_child(Ui.dim(OSState.mode_description(), 10))
+	panel.add_child(Ui.gap(4))
+	panel.add_child(Ui.dim("Each mode keeps a separate save file, so a sandbox experiment cannot overwrite your progress.", 9))
+	if OSState.is_learning():
+		var guide := _panel("Learning Guide")
+		_key_value(guide, "Lessons complete", "%d of %d" % [int(OSState.learning_overall()["lessons_done"]), int(OSState.learning_overall()["lessons"])])
+		var open := CyberUi.action_button("Open the Learning Guide", Color("#5cd79a"))
+		open.pressed.connect(_open_learning_guide)
+		guide.add_child(open)
+	if OSState.is_sandbox():
+		_page_mode_sandbox()
+
+func _mode_switch_row(mode: String) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var current := OSState.game_mode == mode
+	var state := Ui.label("Current mode" if current else OSState.mode_tagline(mode), 10, Ui.OK if current else Ui.TEXT_FAINT)
+	state.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(state)
+	var button := CyberUi.row_button(30)
+	button.text = "Switch"
+	button.disabled = current
+	button.pressed.connect(_request_mode_switch.bind(mode))
+	row.add_child(button)
+	return row
+
+func _request_mode_switch(mode: String) -> void:
+	var dialog := ConfirmDialog.ask(self, "Switch to " + OSState.mode_label(mode) + " mode", "Your current session is saved first, then the machine reloads in " + OSState.mode_label(mode) + " mode. " + OSState.mode_description(mode), "Switch mode", false)
+	if dialog != null:
+		dialog.answered.connect(_on_mode_switch_answered.bind(mode))
+
+func _on_mode_switch_answered(ok: bool, mode: String) -> void:
+	if not ok:
+		return
+	OSState.enter_game_mode(mode)
+	get_tree().call_deferred("change_scene_to_file", "res://src/main.tscn")
+
+func _page_mode_sandbox() -> void:
+	var panel := _panel("Sandbox snapshots")
+	panel.add_child(Ui.dim("Snapshots capture the whole simulated environment: files, accounts, services, network and processes. Restoring one replaces the machine you are using.", 10))
+	var create := CyberUi.action_button("Create snapshot", Color("#5cd79a"))
+	create.pressed.connect(_ask_snapshot_name)
+	panel.add_child(create)
+	var snapshots := OSState.sandbox_snapshots()
+	if snapshots.is_empty():
+		panel.add_child(Ui.dim("No snapshots yet.", 10))
+	for raw in snapshots:
+		panel.add_child(_snapshot_row(raw))
+	panel.add_child(Ui.gap(4))
+	var reset := Ui.flat_button("Reset environment", 11)
+	reset.pressed.connect(_ask_reset_sandbox)
+	panel.add_child(reset)
+
+func _snapshot_row(raw: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_constant_override("separation", 0)
+	row.add_child(text)
+	text.add_child(Ui.label(String(raw.get("label", "Snapshot")), 11, Ui.TEXT))
+	text.add_child(Ui.label(String(raw.get("created", "")) + " · " + _bytes_text(int(raw.get("size", 0))), 9, Ui.TEXT_FAINT))
+	var restore := CyberUi.row_button(28)
+	restore.text = "Restore"
+	restore.pressed.connect(_ask_restore_snapshot.bind(String(raw.get("id", ""))))
+	row.add_child(restore)
+	var remove := CyberUi.row_button(28)
+	remove.text = "Delete"
+	remove.pressed.connect(_delete_snapshot.bind(String(raw.get("id", ""))))
+	row.add_child(remove)
+	return row
+
+func _ask_snapshot_name() -> void:
+	var dialog := TextPromptDialog.ask(self, "Create snapshot", "Name this snapshot", "Before changes", "Create")
+	if dialog != null:
+		dialog.answered.connect(_create_snapshot)
+
+func _create_snapshot(label: String) -> void:
+	if OSState.create_sandbox_snapshot(label) == "":
+		OSState.notify("The snapshot could not be written.")
+		return
+	_show("mode")
+
+func _ask_restore_snapshot(id: String) -> void:
+	var dialog := ConfirmDialog.ask(self, "Restore snapshot", "The current environment is replaced by the snapshot. Unsaved changes in this sandbox are lost.", "Restore", true)
+	if dialog != null:
+		dialog.answered.connect(_restore_snapshot.bind(id))
+
+func _restore_snapshot(ok: bool, id: String) -> void:
+	if ok:
+		OSState.restore_sandbox_snapshot(id)
+
+func _delete_snapshot(id: String) -> void:
+	OSState.delete_sandbox_snapshot(id)
+	_show("mode")
+
+func _ask_reset_sandbox() -> void:
+	var dialog := ConfirmDialog.ask(self, "Reset environment", "This discards the sandbox and builds a clean machine. Snapshots are kept.", "Reset", true)
+	if dialog != null:
+		dialog.answered.connect(_on_reset_sandbox_answered)
+
+func _on_reset_sandbox_answered(ok: bool) -> void:
+	if ok:
+		OSState.reset_sandbox()
+
+func _open_learning_guide() -> void:
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer != null and layer.has_method("open"):
+		layer.call("open", "learning")
 
 func _page_display() -> void:
 	var win := get_window()

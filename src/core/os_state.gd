@@ -16,6 +16,9 @@ signal accounts_changed
 signal network_changed
 signal machines_changed
 signal storage_changed
+signal mode_changed(mode: String)
+signal learning_changed
+signal environment_reset
 
 var user_name := "Alex Johnson"
 var user_role := "Security Analyst · Tier 1"
@@ -273,6 +276,8 @@ func induction_total() -> int:
 	return INDUCTION_STEPS.size()
 
 func should_show_induction() -> bool:
+	if is_learning() or is_sandbox():
+		return false
 	return session_ready and not induction_done and not induction_dismissed
 
 func dismiss_induction() -> void:
@@ -406,6 +411,7 @@ func _build_network() -> void:
 			_port(443, "tcp", "https", "OpenVPN 2.6"),
 		], ["admin"], [], "Remote access concentrator used by staff working off-site."),
 	]
+	_merge_custom_hosts()
 	alerts = [
 		_alert("10:36:12", "Unauthenticated Jenkins Access", "High", "198.51.100.25", "10.20.4.35", "New"),
 		_alert("10:35:02", "Anonymous FTP Write", "High", "203.0.113.45", "10.20.8.15", "Investigating"),
@@ -432,6 +438,81 @@ func _build_network() -> void:
 		_alert("Yesterday 14:12:37", "Malware Quarantined", "High", local_ip, local_ip, "Blocked"),
 		_alert("Yesterday 11:27:09", "Reconnaissance Scan", "Low", "192.0.2.88", "10.20.8.5", "Blocked"),
 	]
+
+func _merge_custom_hosts() -> void:
+	for raw in custom_hosts:
+		var entry: Dictionary = raw
+		var ip := String(entry.get("ip", ""))
+		if ip != "" and host_by_ip(ip).is_empty():
+			hosts.append(entry.duplicate(true))
+
+func is_custom_host(ip: String) -> bool:
+	for raw in custom_hosts:
+		if String((raw as Dictionary).get("ip", "")) == ip:
+			return true
+	return false
+
+# Sandbox can grow the asset list: a host added here is a real simulated
+# computer, with its own files, accounts, ports and remote desktop.
+func create_sandbox_host(hostname: String, role: String, os_choice: String, subnet: String, requested_ip: String) -> String:
+	if not is_sandbox():
+		return "Machines can only be created in Sandbox Mode."
+	var clean := hostname.strip_edges().to_lower().replace(" ", "-")
+	if clean == "":
+		return "A machine needs a hostname."
+	for raw in hosts:
+		if String((raw as Dictionary).get("hostname", "")).to_lower() == clean:
+			return "A machine named " + clean + " is already in the asset list."
+	var net := subnet if subnet != "" else "10.20.4.0/24"
+	var ip := requested_ip.strip_edges()
+	if ip == "":
+		ip = _next_sandbox_ip(net)
+	if not valid_ipv4(ip):
+		return "That is not a valid IPv4 address."
+	if not host_by_ip(ip).is_empty():
+		return "Another machine already uses " + ip + "."
+	var ports := [
+		_port(22, "tcp", "ssh", "OpenSSH 9.6"),
+		_port(80, "tcp", "http", "nginx 1.26"),
+	]
+	var entry := _host(ip, clean, role.strip_edges() if role.strip_edges() != "" else "Sandbox machine", os_choice if os_choice != "" else "Ubuntu 24.04 LTS", net, ports, ["admin"], [], "Created in Sandbox Mode.")
+	custom_hosts.append(entry.duplicate(true))
+	hosts.append(entry)
+	machines_changed.emit()
+	log_event("System", 7045, "Information", clean, "A new machine was added to the asset list at " + ip + ".", true)
+	return ""
+
+func _next_sandbox_ip(subnet: String) -> String:
+	var base := subnet.get_slice(".", 0) + "." + subnet.get_slice(".", 1) + "." + subnet.get_slice(".", 2) + "."
+	for octet in range(60, 250):
+		var candidate := base + str(octet)
+		if host_by_ip(candidate).is_empty():
+			return candidate
+	return ""
+
+func remove_sandbox_host(ip: String) -> bool:
+	if not is_sandbox():
+		return false
+	var kept: Array = []
+	var found := false
+	for raw in custom_hosts:
+		if String((raw as Dictionary).get("ip", "")) == ip:
+			found = true
+			continue
+		kept.append(raw)
+	if not found:
+		return false
+	custom_hosts = kept
+	var live: Array = []
+	for raw in hosts:
+		if String((raw as Dictionary).get("ip", "")) != ip:
+			live.append(raw)
+	hosts = live
+	disconnect_machine(ip, true)
+	machine_overrides.erase(ip)
+	remote_state.erase(ip)
+	machines_changed.emit()
+	return true
 
 func _host(ip: String, hostname: String, role: String, os: String, subnet: String, ports: Array, users: Array, files: Array, notes: String) -> Dictionary:
 	var octet := int(ip.get_slice(".", 2))
@@ -772,6 +853,10 @@ func _build_apps() -> void:
 		{"id": "settings", "name": "Settings", "icon": "gear", "tint": Color("#b2b9c8"), "size": Vector2i(920, 660)},
 		{"id": "pdf", "name": "PDF Reader", "icon": "file", "tint": Color("#ff9f6e"), "size": Vector2i(940, 720)},
 	]
+	if is_learning():
+		# The guide is part of the machine in Learning Mode, not an overlay that
+		# knows more than the simulation does.
+		apps.append({"id": "learning", "name": "Learning Guide", "icon": "grid", "tint": Color("#5cd79a"), "size": Vector2i(1120, 760)})
 	placeholder_apps = [
 		{"id": "calendar", "name": "Calendar", "icon": "calendar", "tint": Color("#8ab4ff")},
 		{"id": "screenshot", "name": "Screenshot Utility", "icon": "image", "tint": Color("#7fd4a8")},
@@ -2137,6 +2222,7 @@ func attempt_logon(account_name: String, password: String, method: String = "Con
 		last_auth_error = "The password has expired and must be changed before signing in."
 		return {"ok": false, "reason": last_auth_error, "account": name, "expired": true}
 	if String(account.get("password", "")) != password:
+		note_failed_account(name)
 		account["failed"] = int(account.get("failed", 0)) + 1
 		if int(account["failed"]) >= LOGON_FAILURE_LIMIT:
 			account["locked_until"] = int(Time.get_unix_time_from_system()) + LOCKOUT_SECONDS
@@ -2572,6 +2658,7 @@ func flush_dns() -> int:
 # simulated computer rather than a row in a scan table.
 var machine_overrides: Dictionary = {}
 var remote_sessions: Array = []
+var custom_hosts: Array = []
 
 func _host_seed(ip: String) -> int:
 	var total := 17
@@ -2927,6 +3014,7 @@ const LEVEL_RIGHTS := {
 }
 var last_denial := ""
 var denial_count := 0
+var denied_paths: Array = []
 
 func account_principals(account_name: String) -> Array:
 	var out: Array = [account_name]
@@ -2977,6 +3065,8 @@ func effective_rights(path: String, account_name: String = "") -> Dictionary:
 	return rights
 
 func can(action: String, path: String = "/", account_name: String = "") -> bool:
+	if is_sandbox():
+		return true
 	if accounts.is_empty():
 		return true
 	var who := account_name if account_name != "" else session_user()
@@ -2991,6 +3081,10 @@ func deny(action: String, path: String = "/") -> String:
 	var who := session_user()
 	denial_count += 1
 	last_denial = "Access is denied: " + who + " does not have " + action + " permission on " + path + "."
+	if not denied_paths.has(path):
+		denied_paths.append(path)
+	while denied_paths.size() > 12:
+		denied_paths.pop_front()
 	log_event("Security", 4656, "Warning", machine_name, "A handle to an object was requested with denied access. Account: " + who + ". Object: " + path + ". Required: " + action + ".", false)
 	return last_denial
 
@@ -3014,6 +3108,10 @@ const TASK_MANAGER_POLICY := "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Syst
 const PROGRAM_FILES := "/Program Files"
 
 func can_launch_app(app_id: String) -> bool:
+	# Sandbox mode is the one place where the machine's own rules are not the
+	# point: the player is meant to be able to break anything and reset it.
+	if is_sandbox():
+		return true
 	if app_id == "taskmgr" and registry_dword(TASK_MANAGER_POLICY, "DisableTaskMgr", 0) == 1:
 		last_denial = "Task Manager has been disabled by your administrator."
 		log_event("Security", 4656, "Warning", machine_name, "Task Manager was blocked by policy.", false)
@@ -4867,9 +4965,471 @@ func download_file(name: String, content: String, source: String = "") -> String
 	push_notification("Download complete", clean + " saved to Downloads." if source == "" else clean + " from " + source + " saved to Downloads.", "Downloads")
 	return path
 
+# --- Modes ---------------------------------------------------------------
+# One simulation, three ways to interact with it. A mode never changes the
+# rules underneath: normal and learning resolve permissions through the same
+# engine, and only sandbox deliberately removes the machine's own limits.
+const GAME_MODES := ["normal", "learning", "sandbox"]
+const MODE_LABEL := {"normal": "Normal", "learning": "Learning", "sandbox": "Sandbox"}
+const MODE_TAGLINE := {
+	"normal": "Play the engagement as it is",
+	"learning": "Learn the concepts as you work",
+	"sandbox": "Break anything, then reset it",
+}
+const MODE_DESCRIPTION := {
+	"normal": "The workstation behaves exactly as its rules say. Objectives and missions give direction, and nothing explains itself unless you ask the machine.",
+	"learning": "The same machine and the same rules, with a guide beside you: lessons, hints, command explanations and after-action reports when a lesson is done.",
+	"sandbox": "Full administrative freedom with no mission clock. Create users, reconfigure services, build a small network, take snapshots and restore them. This mode keeps its own save so experiments cannot touch your progress.",
+}
+
+var game_mode := "normal"
+
+func normalize_mode(raw: String) -> String:
+	var mode := raw.strip_edges().to_lower()
+	return mode if GAME_MODES.has(mode) else "normal"
+
+func is_normal() -> bool:
+	return game_mode == "normal"
+
+func is_learning() -> bool:
+	return game_mode == "learning"
+
+func is_sandbox() -> bool:
+	return game_mode == "sandbox"
+
+func mode_label(raw: String = "") -> String:
+	var mode := game_mode if raw == "" else normalize_mode(raw)
+	return String(MODE_LABEL.get(mode, "Normal"))
+
+func mode_tagline(raw: String = "") -> String:
+	var mode := game_mode if raw == "" else normalize_mode(raw)
+	return String(MODE_TAGLINE.get(mode, ""))
+
+func mode_description(raw: String = "") -> String:
+	var mode := game_mode if raw == "" else normalize_mode(raw)
+	return String(MODE_DESCRIPTION.get(mode, ""))
+
+# Each mode keeps its own save, so a sandbox experiment cannot overwrite the
+# engagement the player is actually running.
+func save_file_for(mode: String) -> String:
+	match normalize_mode(mode):
+		"learning":
+			return "session.learning.save"
+		"sandbox":
+			return "session.sandbox.save"
+	return SAVE_FILE
+
+func save_path_for(mode: String) -> String:
+	return "user://" + save_file_for(mode)
+
+func _save_path() -> String:
+	return save_path_for(game_mode)
+
+func mode_has_save(mode: String) -> bool:
+	return FileAccess.file_exists(save_path_for(normalize_mode(mode)))
+
+# Switching modes is a deliberate act: the current session is banked first, then
+# the target mode's own save is loaded (or a fresh one starts in that mode).
+func enter_game_mode(raw: String) -> bool:
+	var mode := normalize_mode(raw)
+	if session_ready and mode == game_mode:
+		return true
+	if session_ready:
+		save_game()
+	var fallback_name := user_name if user_name != "" else "Alex Johnson"
+	var fallback_role := profile_role
+	game_mode = mode
+	if not load_game():
+		start_session({"name": fallback_name, "role": fallback_role, "mode": mode})
+	mode_changed.emit(mode)
+	environment_reset.emit()
+	return true
+
+# --- Learning Mode progress ---------------------------------------------
+# Lessons are checked against live machine state, so finishing one means the
+# player actually performed the operation, as the same account, under the same
+# rules as Normal Mode.
+var learning: Dictionary = {}
+var launched_apps: Array = []
+var process_inspected: Dictionary = {}
+var failed_accounts: Array = []
+
+func _learning_defaults() -> Dictionary:
+	return {
+		"lesson": "",
+		"steps": {},
+		"hints": {},
+		"done": {},
+		"reports": {},
+		"intro": false,
+	}
+
+func learning_lessons() -> Array:
+	var out: Array = []
+	for raw in LearningCatalog.LESSONS:
+		var lesson: Dictionary = raw
+		var id := String(lesson["id"])
+		var progress := learning_progress(id)
+		out.append({
+			"id": id,
+			"title": String(lesson["title"]),
+			"app": String(lesson["app"]),
+			"minutes": int(lesson["minutes"]),
+			"summary": String(lesson["summary"]),
+			"learn": lesson["learn"],
+			"why": String(lesson["why"]),
+			"steps": lesson["steps"],
+			"behind": lesson["behind"],
+			"improve": lesson["improve"],
+			"done_steps": progress["done"],
+			"total_steps": progress["total"],
+			"percent": progress["percent"],
+			"complete": progress["complete"],
+			"hints": progress["hints"],
+		})
+	return out
+
+func learning_progress(lesson_id: String) -> Dictionary:
+	var total := LearningCatalog.step_count(lesson_id)
+	var done: Array = []
+	var raw_steps: Dictionary = learning.get("steps", {})
+	for i in range(total):
+		if (raw_steps.get(lesson_id, []) as Array).has(i):
+			done.append(i)
+	var hints: Dictionary = learning.get("hints", {})
+	var hint_total := 0
+	for value in (hints.get(lesson_id, {}) as Dictionary).values():
+		hint_total += int(value)
+	var percent := 0
+	if total > 0:
+		percent = int(round(100.0 * float(done.size()) / float(total)))
+	return {
+		"done": done,
+		"total": total,
+		"percent": percent,
+		"complete": total > 0 and done.size() >= total,
+		"hints": hint_total,
+	}
+
+func learning_step_done(lesson_id: String, index: int) -> bool:
+	var raw_steps: Dictionary = learning.get("steps", {})
+	return (raw_steps.get(lesson_id, []) as Array).has(index)
+
+func learning_active() -> String:
+	var current := String(learning.get("lesson", ""))
+	if current != "" and not LearningCatalog.lesson(current).is_empty():
+		return current
+	for raw in LearningCatalog.LESSONS:
+		var id := String((raw as Dictionary)["id"])
+		if not bool(learning_progress(id)["complete"]):
+			return id
+	return ""
+
+func learning_start_lesson(lesson_id: String) -> bool:
+	if LearningCatalog.lesson(lesson_id).is_empty():
+		return false
+	learning["lesson"] = lesson_id
+	learning_changed.emit()
+	return true
+
+func learning_hints_for(lesson_id: String, index: int) -> Array:
+	var lesson := LearningCatalog.lesson(lesson_id)
+	var steps: Array = lesson.get("steps", [])
+	if index < 0 or index >= steps.size():
+		return []
+	return (steps[index] as Dictionary).get("hints", [])
+
+func learning_hint_level(lesson_id: String, index: int) -> int:
+	var hints: Dictionary = learning.get("hints", {})
+	var per_lesson: Dictionary = hints.get(lesson_id, {})
+	return int(per_lesson.get(index, 0))
+
+# Hints reveal one at a time, on request. Revealing is not failure: it is
+# recorded so the after-action report can say how much help the lesson needed.
+func learning_reveal_hint(lesson_id: String, index: int) -> String:
+	var available := learning_hints_for(lesson_id, index)
+	if available.is_empty():
+		return ""
+	var level := mini(learning_hint_level(lesson_id, index), available.size())
+	if level >= available.size():
+		return String(available[available.size() - 1])
+	var hints: Dictionary = learning.get("hints", {})
+	var per_lesson: Dictionary = hints.get(lesson_id, {})
+	per_lesson[index] = level + 1
+	hints[lesson_id] = per_lesson
+	learning["hints"] = hints
+	learning_changed.emit()
+	return String(available[level])
+
+func learning_intro_seen() -> bool:
+	return bool(learning.get("intro", false))
+
+func mark_learning_intro() -> void:
+	learning["intro"] = true
+
+func note_app_opened(app_id: String) -> void:
+	if app_id == "":
+		return
+	launched_apps.append(app_id)
+	while launched_apps.size() > 40:
+		launched_apps.pop_front()
+
+func app_was_opened(app_id: String) -> bool:
+	return launched_apps.has(app_id)
+
+func note_process_inspected(pid: int) -> void:
+	process_inspected[pid] = true
+
+func note_failed_account(account_name: String) -> void:
+	if not failed_accounts.has(account_name):
+		failed_accounts.append(account_name)
+
+func learning_check(check_id: String) -> bool:
+	match check_id:
+		"open_task_manager":
+			return app_was_opened("taskmgr")
+		"inspect_sync_process":
+			return bool(process_inspected.get(2964, false))
+		"end_sync_process":
+			return ended_processes.has(2964)
+		"open_computer_management":
+			return app_was_opened("compmgmt")
+		"reset_helpdesk_password":
+			var helpdesk := account_by_name("helpdesk")
+			return not helpdesk.is_empty() and String(helpdesk.get("password", "")) != "Helpdesk#1"
+		"guest_disabled":
+			var guest := account_by_name("Guest")
+			return not guest.is_empty() and not bool(guest.get("enabled", true))
+		"endpoint_stopped":
+			return not service_by_name("VantaEDR").is_empty() and not service_running("VantaEDR")
+		"endpoint_running":
+			return service_running("VantaEDR")
+		"spooler_disabled":
+			return String(service_by_name("Spooler").get("start", "")) == "Disabled"
+		"signin_standard":
+			return session_user() == "svc_backup"
+		"denied_clients_write":
+			return denied_paths.has("/Documents/Clients")
+		"signin_analyst":
+			return session_user() == username
+		"grant_helpdesk_acme":
+			for raw in folder_acl("/Documents/Clients/ACME"):
+				var entry: Dictionary = raw
+				if String(entry.get("principal", "")) == "helpdesk" and String(entry.get("level", "")) == "Modify" and not bool(entry.get("inherited", true)):
+					return true
+			return false
+		"failed_signin":
+			return failed_accounts.has("svc_backup")
+		"account_locked":
+			return account_locked("svc_backup")
+		"incident_correlated":
+			for raw in correlation_incidents():
+				if String((raw as Dictionary).get("id", "")) == "bruteforce":
+					return true
+			return false
+		"account_unlocked":
+			return not account_locked("svc_backup") and failed_accounts.has("svc_backup")
+		"open_remote_desktop":
+			return app_was_opened("rdp")
+		"remote_signed_in":
+			return not remote_sessions.is_empty()
+		"remote_signed_out":
+			return remote_sessions.is_empty()
+	return false
+
+# Each lesson advances one step at a time, so an action that satisfies a later
+# step cannot skip the one before it.
+func learning_sync() -> void:
+	if not is_learning():
+		return
+	var changed := false
+	for raw in LearningCatalog.LESSONS:
+		var lesson: Dictionary = raw
+		var id := String(lesson["id"])
+		if bool(learning_progress(id)["complete"]):
+			continue
+		var steps: Array = lesson.get("steps", [])
+		var raw_steps: Dictionary = learning.get("steps", {})
+		var done: Array = raw_steps.get(id, [])
+		for i in range(steps.size()):
+			if done.has(i):
+				continue
+			if not learning_check(String((steps[i] as Dictionary).get("check", ""))):
+				break
+			done.append(i)
+			changed = true
+		raw_steps[id] = done
+		learning["steps"] = raw_steps
+		if done.size() >= steps.size() and not (learning.get("done", {}) as Dictionary).has(id):
+			var reports: Dictionary = learning.get("done", {})
+			reports[id] = sim_long_stamp()
+			learning["done"] = reports
+			_learning_after_action(id)
+			changed = true
+	if changed:
+		learning_changed.emit()
+
+func _learning_after_action(lesson_id: String) -> void:
+	var lesson := LearningCatalog.lesson(lesson_id)
+	var progress := learning_progress(lesson_id)
+	var notes: Array = []
+	if int(progress["hints"]) == 0:
+		notes.append("You finished without hints. Try the next lesson and only reveal a hint when a specific question stops you.")
+	elif int(progress["hints"]) <= 2:
+		notes.append("You used " + str(int(progress["hints"])) + " hint(s), which is a reasonable amount of help for a first pass.")
+	else:
+		notes.append("You used " + str(int(progress["hints"])) + " hints. Re-read the step details before the next attempt; the concepts repeat across lessons.")
+	if denial_count > 0:
+		notes.append("The machine refused " + str(denial_count) + " operation(s) while you worked. Denials are information: they name the missing right and the object.")
+	else:
+		notes.append("No permission denials were recorded. In a real environment least privilege means you should expect some.")
+	var reports: Dictionary = learning.get("reports", {})
+	reports[lesson_id] = {
+		"at": sim_long_stamp(),
+		"title": String(lesson["title"]),
+		"summary": String(lesson["summary"]),
+		"steps": (lesson.get("steps", []) as Array).size(),
+		"hints": int(progress["hints"]),
+		"denials": denial_count,
+		"behind": lesson["behind"],
+		"improve": lesson["improve"],
+		"notes": notes,
+	}
+	learning["reports"] = reports
+	push_notification("Lesson complete · " + String(lesson["title"]), "Open the Learning Guide for the after-action report.", "Learning")
+
+func learning_report(lesson_id: String) -> Dictionary:
+	var raw = (learning.get("reports", {}) as Dictionary).get(lesson_id, {})
+	if typeof(raw) != TYPE_DICTIONARY:
+		return {}
+	return raw
+
+func learning_overall() -> Dictionary:
+	var done := 0
+	var steps := 0
+	var total_steps := 0
+	for raw in LearningCatalog.LESSONS:
+		var id := String((raw as Dictionary)["id"])
+		var progress := learning_progress(id)
+		total_steps += int(progress["total"])
+		steps += (progress["done"] as Array).size()
+		if bool(progress["complete"]):
+			done += 1
+	return {"lessons_done": done, "lessons": LearningCatalog.LESSONS.size(), "steps": steps, "total_steps": total_steps}
+
+# --- Sandbox snapshots ---------------------------------------------------
+const SNAPSHOT_DIR := "user://snapshots"
+
+func _ensure_snapshot_dir() -> void:
+	if not DirAccess.dir_exists_absolute(SNAPSHOT_DIR):
+		DirAccess.make_dir_recursive_absolute(SNAPSHOT_DIR)
+
+func sandbox_snapshots() -> Array:
+	_ensure_snapshot_dir()
+	var dir := DirAccess.open(SNAPSHOT_DIR)
+	if dir == null:
+		return []
+	var out: Array = []
+	for file in dir.get_files():
+		if not String(file).ends_with(".save"):
+			continue
+		var path := SNAPSHOT_DIR + "/" + String(file)
+		var data := _read_snapshot(path)
+		if data.is_empty():
+			continue
+		var meta: Dictionary = data.get("snapshot_meta", {}) if typeof(data.get("snapshot_meta")) == TYPE_DICTIONARY else {}
+		out.append({
+			"id": String(meta.get("id", String(file).get_basename())),
+			"label": String(meta.get("label", "Snapshot")),
+			"created": String(meta.get("created", "")),
+			"saved_at": String(data.get("saved_at", "")),
+			"size": FileAccess.get_file_as_bytes(path).size(),
+		})
+	out.sort_custom(func(a, b): return String(a["created"]) > String(b["created"]))
+	return out
+
+func _read_snapshot(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed = str_to_var(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	var data: Dictionary = parsed
+	if int(data.get("version", 0)) != SAVE_VERSION:
+		return {}
+	return data
+
+func create_sandbox_snapshot(label: String) -> String:
+	if not is_sandbox():
+		return ""
+	_ensure_snapshot_dir()
+	var now := int(Time.get_unix_time_from_system())
+	var id := "snap_" + str(now)
+	var suffix := 1
+	while FileAccess.file_exists(SNAPSHOT_DIR + "/" + id + ".save"):
+		id = "snap_" + str(now) + "_" + str(suffix)
+		suffix += 1
+	var data := _payload()
+	data["snapshot_meta"] = {
+		"id": id,
+		"label": label.strip_edges() if label.strip_edges() != "" else "Snapshot " + sim_clock_text(),
+		"created": sim_long_stamp(),
+		"mode": game_mode,
+	}
+	var f := FileAccess.open(SNAPSHOT_DIR + "/" + id + ".save", FileAccess.WRITE)
+	if f == null:
+		return ""
+	f.store_string(var_to_str(data))
+	f.close()
+	log_event("Application", 1704, "Information", machine_name, "A sandbox snapshot was created: " + String(data["snapshot_meta"]["label"]) + ".", false)
+	return id
+
+func restore_sandbox_snapshot(id: String) -> bool:
+	if not is_sandbox() or id.strip_edges() == "":
+		return false
+	var data := _read_snapshot(SNAPSHOT_DIR + "/" + id.strip_edges() + ".save")
+	if data.is_empty():
+		return false
+	_reset_session()
+	var profile: Dictionary = data["profile"] if typeof(data.get("profile")) == TYPE_DICTIONARY else {}
+	_apply_profile(profile)
+	game_mode = "sandbox"
+	_build_session_defaults()
+	_apply_saved(data)
+	session_ready = true
+	_last_saved = ""
+	user_role = career_title()
+	_after_session()
+	mode_changed.emit(game_mode)
+	environment_reset.emit()
+	push_notification("Sandbox restored", "The environment was restored from snapshot " + id + ".", "Sandbox")
+	return true
+
+func delete_sandbox_snapshot(id: String) -> bool:
+	if id.strip_edges() == "":
+		return false
+	var path := SNAPSHOT_DIR + "/" + id.strip_edges() + ".save"
+	if not FileAccess.file_exists(path):
+		return false
+	DirAccess.remove_absolute(path)
+	return true
+
+func reset_sandbox() -> void:
+	if not is_sandbox():
+		return
+	start_session({"name": user_name, "role": profile_role, "mode": "sandbox"})
+	environment_reset.emit()
+	push_notification("Sandbox reset", "A clean environment is ready.", "Sandbox")
+
+func sandbox_identity() -> Dictionary:
+	return {"account": session_user(), "admin": is_admin_account(session_user()), "groups": groups_for_account(session_user())}
+
 # --- Session, persistence and display -----------------------------------
 
-const SAVE_PATH := "user://session.save"
 const SAVE_FILE := "session.save"
 const SAVE_VERSION := 4
 const MIN_BRIGHTNESS := 15
@@ -5227,13 +5787,18 @@ func ensure_session() -> void:
 		start_session({})
 	apply_display()
 
-func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+func has_save(mode: String = "") -> bool:
+	var target := game_mode if mode == "" else normalize_mode(mode)
+	if mode == "":
+		return FileAccess.file_exists(_save_path())
+	return FileAccess.file_exists(save_path_for(target))
 
-func save_info() -> Dictionary:
-	if not has_save():
+func save_info(mode: String = "") -> Dictionary:
+	var target := game_mode if mode == "" else normalize_mode(mode)
+	var path := _save_path() if mode == "" else save_path_for(target)
+	if not FileAccess.file_exists(path):
 		return {}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {}
 	var parsed = str_to_var(f.get_as_text())
@@ -5243,6 +5808,8 @@ func save_info() -> Dictionary:
 	var data: Dictionary = parsed
 	if int(data.get("version", 0)) != SAVE_VERSION:
 		return {}
+	if normalize_mode(String(data.get("mode", "normal"))) != target:
+		return {}
 	var profile: Dictionary = data["profile"] if typeof(data.get("profile")) == TYPE_DICTIONARY else {}
 	var saved_career: Dictionary = data["career"] if typeof(data.get("career")) == TYPE_DICTIONARY else {}
 	return {
@@ -5250,18 +5817,26 @@ func save_info() -> Dictionary:
 		"role": String(profile.get("role", "Penetration Tester")),
 		"rank": int(saved_career.get("rank", 1)),
 		"saved_at": String(data.get("saved_at", "")),
+		"mode": target,
+		"mode_label": mode_label(target),
 	}
 
-func discard_save() -> void:
+# An empty mode discards every mode's save, which is what a fresh install and
+# the headless tests expect.
+func discard_save(mode: String = "") -> void:
+	var targets: Array = GAME_MODES if mode == "" else [normalize_mode(mode)]
 	var dir := DirAccess.open("user://")
 	if dir == null:
 		return
-	if FileAccess.file_exists(SAVE_PATH):
-		dir.remove(SAVE_FILE)
-	if FileAccess.file_exists(SAVE_PATH + ".bak"):
-		dir.remove(SAVE_FILE + ".bak")
+	for raw in targets:
+		var file := save_file_for(String(raw))
+		if FileAccess.file_exists("user://" + file):
+			dir.remove(file)
+		if FileAccess.file_exists("user://" + file + ".bak"):
+			dir.remove(file + ".bak")
 
 func start_session(profile: Dictionary = {}) -> void:
+	game_mode = normalize_mode(String(profile.get("mode", game_mode)))
 	_reset_session()
 	_apply_profile(profile)
 	_build_session_defaults()
@@ -5271,6 +5846,7 @@ func start_session(profile: Dictionary = {}) -> void:
 	_last_saved = ""
 	_after_session()
 	settings_changed.emit()
+	mode_changed.emit(game_mode)
 	session_started.emit()
 
 func _build_session_defaults() -> void:
@@ -5311,6 +5887,7 @@ func _reset_session() -> void:
 	local_groups = []
 	interfaces = []
 	machine_overrides = {}
+	custom_hosts = []
 	remote_sessions = []
 	storage_disks = []
 	storage_volumes = []
@@ -5324,6 +5901,11 @@ func _reset_session() -> void:
 	correlation_seen = {}
 	denial_count = 0
 	last_denial = ""
+	denied_paths = []
+	learning = _learning_defaults()
+	launched_apps = []
+	process_inspected = {}
+	failed_accounts = []
 	_company_ready = false
 	_mission_ready = false
 	_career_ready = false
@@ -5476,17 +6058,18 @@ func save_game() -> bool:
 	if not session_ready:
 		return false
 	var text := var_to_str(_payload())
-	var tmp := SAVE_PATH + ".tmp"
+	var target := _save_path()
+	var tmp := target + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_string(text)
 	f.close()
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(SAVE_PATH + ".bak")
-		DirAccess.copy_absolute(SAVE_PATH, SAVE_PATH + ".bak")
-		DirAccess.remove_absolute(SAVE_PATH)
-	if DirAccess.rename_absolute(tmp, SAVE_PATH) != OK:
+	if FileAccess.file_exists(target):
+		DirAccess.remove_absolute(target + ".bak")
+		DirAccess.copy_absolute(target, target + ".bak")
+		DirAccess.remove_absolute(target)
+	if DirAccess.rename_absolute(tmp, target) != OK:
 		return false
 	_last_saved = text
 	return true
@@ -5509,9 +6092,9 @@ func _read_save_text(path: String) -> String:
 	return text
 
 func load_game() -> bool:
-	var text := _read_save_text(SAVE_PATH)
+	var text := _read_save_text(_save_path())
 	if text == "":
-		text = _read_save_text(SAVE_PATH + ".bak")
+		text = _read_save_text(_save_path() + ".bak")
 	if text == "":
 		return false
 	var parsed = str_to_var(text)
@@ -5519,6 +6102,8 @@ func load_game() -> bool:
 		return false
 	var data: Dictionary = parsed
 	if int(data.get("version", 0)) != SAVE_VERSION:
+		return false
+	if normalize_mode(String(data.get("mode", "normal"))) != game_mode:
 		return false
 	_reset_session()
 	var profile: Dictionary = data["profile"] if typeof(data.get("profile")) == TYPE_DICTIONARY else {}
@@ -5541,7 +6126,7 @@ func _payload() -> Dictionary:
 	return {
 		"version": SAVE_VERSION,
 		"saved_at": sim_long_stamp(),
-		"profile": {"name": user_name, "role": profile_role},
+		"profile": {"name": user_name, "role": profile_role, "mode": game_mode},
 		"settings": {
 			"volume": volume,
 			"brightness": brightness,
@@ -5575,6 +6160,7 @@ func _payload() -> Dictionary:
 		"groups": local_groups.duplicate(true),
 		"interfaces": interfaces.duplicate(true),
 		"machines": machine_overrides.duplicate(true),
+		"custom_hosts": custom_hosts.duplicate(true),
 		"acl": acl_overrides.duplicate(true),
 		"services": services.duplicate(true),
 		"registry": registry.duplicate(true),
@@ -5605,9 +6191,33 @@ func _payload() -> Dictionary:
 		"notifications_unread": unread_notifications,
 		"jobs": jobs.duplicate(true),
 		"induction": {"steps": induction_steps.duplicate(true), "done": induction_done, "dismissed": induction_dismissed},
+		"learning": learning.duplicate(true),
+		"launched": launched_apps.duplicate(),
+		"inspected": process_inspected.duplicate(true),
+		"failed_accounts": failed_accounts.duplicate(),
+		"denied_paths": denied_paths.duplicate(),
 	}
 
 func _apply_saved(data: Dictionary) -> void:
+	var saved_learning = data.get("learning")
+	if typeof(saved_learning) == TYPE_DICTIONARY:
+		var restored := _learning_defaults()
+		for key in (saved_learning as Dictionary).keys():
+			if restored.has(String(key)):
+				restored[String(key)] = (saved_learning as Dictionary)[key]
+		learning = restored
+	var launched = data.get("launched")
+	if typeof(launched) == TYPE_ARRAY:
+		launched_apps = (launched as Array).duplicate()
+	var inspected = data.get("inspected")
+	if typeof(inspected) == TYPE_DICTIONARY:
+		process_inspected = (inspected as Dictionary).duplicate(true)
+	var failed = data.get("failed_accounts")
+	if typeof(failed) == TYPE_ARRAY:
+		failed_accounts = (failed as Array).duplicate()
+	var denied = data.get("denied_paths")
+	if typeof(denied) == TYPE_ARRAY:
+		denied_paths = (denied as Array).duplicate()
 	var shell_data = data.get("shell")
 	if typeof(shell_data) == TYPE_DICTIONARY:
 		var marks = (shell_data as Dictionary).get("pdf_bookmarks")
@@ -5789,6 +6399,10 @@ func _apply_saved(data: Dictionary) -> void:
 	var machines_saved = data.get("machines")
 	if typeof(machines_saved) == TYPE_DICTIONARY:
 		machine_overrides = (machines_saved as Dictionary).duplicate(true)
+	var custom_saved = data.get("custom_hosts")
+	if typeof(custom_saved) == TYPE_ARRAY:
+		custom_hosts = (custom_saved as Array).duplicate(true)
+		_merge_custom_hosts()
 	var acl_saved = data.get("acl")
 	if typeof(acl_saved) == TYPE_DICTIONARY:
 		acl_overrides = (acl_saved as Dictionary).duplicate(true)
@@ -5967,6 +6581,9 @@ func apply_display() -> void:
 		w.content_scale_factor = factor
 
 func shift_over() -> bool:
+	# Sandbox has no shift to end: experiments do not run on a mission clock.
+	if is_sandbox():
+		return false
 	return shift_minutes >= float(SHIFT_LENGTH_MIN)
 
 func shift_remaining_minutes() -> int:

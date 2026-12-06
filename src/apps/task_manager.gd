@@ -295,6 +295,7 @@ func _process_row(p: Dictionary) -> Control:
 
 func _select(pid: int) -> void:
 	_selected_pid = pid
+	OSState.note_process_inspected(pid)
 	_refresh_processes()
 
 func _find_process(pid: int) -> Dictionary:

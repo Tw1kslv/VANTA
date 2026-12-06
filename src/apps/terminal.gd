@@ -25,6 +25,7 @@ var _history_at := -1
 
 const HELP := [
 	["help", "Show this command list"],
+	["explain <command>", "Explain what a command does and what it changes"],
 	["cd <path>", "Change the working directory"],
 	["pwd", "Print the working directory"],
 	["ls [path]", "List a directory"],
@@ -275,6 +276,8 @@ func _run(stage: String, piped: Array) -> Dictionary:
 	match name:
 		"help", "?":
 			return {"out": _help_lines(), "err": ""}
+		"explain", "man":
+			return {"out": _explain_lines(String(args[0]) if not args.is_empty() else ""), "err": ""}
 		"clear", "cls":
 			_clear_log()
 			return {"out": [], "err": ""}
@@ -351,6 +354,18 @@ func _run(stage: String, piped: Array) -> Dictionary:
 			_close_window()
 			return {"out": [], "err": ""}
 	return {"out": [], "err": "'%s' is not recognized as a command. Type 'help' for the supported list." % String(tokens[0])}
+
+# Command explanations live in the learning catalog so the terminal and the
+# Learning Guide cannot disagree about what a command does.
+func _explain_lines(name: String) -> Array:
+	if name.strip_edges() == "":
+		var list: Array = ["Explain a command: explain <command>", ""]
+		list.append("  " + ", ".join(PackedStringArray(LearningCatalog.command_names())))
+		return list
+	var text := LearningCatalog.command_help(name)
+	if text == "":
+		return ["No explanation for '" + name + "'. Type 'explain' to list the commands with one."]
+	return ["explain " + name.to_lower(), "", text]
 
 func _help_lines() -> Array:
 	var out: Array = ["Supported commands:", ""]
