@@ -818,7 +818,11 @@ visual inspection: this host has no display.
   tinted brighter (`lightened(0.4)`) with no box behind it and no bar beneath
   it. Background apps keep the small grey dot. The test harness checks that the
   focused button has a brighter `UiIcon`, no `TaskbarIndicator` and an empty
-  normal stylebox.
+  normal stylebox. **Reverted on request:** focus is back to a light overlay
+  behind the icon plus the 16×5 accent bar under it; background apps keep the
+  5×5 grey dot and pinned apps that are not running show nothing. The icon tint
+  is unchanged and the buttons stay `flat = false`, so those overlay styleboxes
+  actually draw.
 - Every app button that supplies its own `normal`/`hover`/`pressed`
   styleboxes was `flat = true`, and a flat `Button` never draws those states -
   which is why tab strips (Task Manager, Learning Guide, Computer Management),

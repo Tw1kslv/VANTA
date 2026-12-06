@@ -572,15 +572,15 @@ func _taskbar_icon_button(kind: String, px: int, tint: Color, tip: String) -> Bu
 func _window_button(w, active) -> Button:
 	var lit: bool = w == active and w.visible
 	var app := _app_for(w.app_id)
-	# Focus reads on the icon itself: the focused app is drawn a little brighter,
-	# with no box behind it. An app open in the background keeps a small grey dot
-	# under its icon, and an app that is not running carries nothing.
-	var tint: Color = app.get("tint", Ui.TEXT_DIM)
+	var b := _taskbar_icon_button(String(app.get("icon", "folder")), 24, app.get("tint", Ui.TEXT_DIM), w.app_name)
+	# A focused app carries a light overlay behind its icon and a wide accent bar
+	# under it; an app that is open but in the background carries a small grey
+	# dot, and an app that is not running carries nothing.
 	if lit:
-		tint = tint.lightened(0.4)
-	var b := _taskbar_icon_button(String(app.get("icon", "folder")), 24, tint, w.app_name)
-	b.set_meta("focused", lit)
-	if not lit:
+		b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.1), 7, Color(1, 1, 1, 0.08)))
+		b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.16), 7))
+		b.add_child(_running_indicator(16.0, 5.0, Color("#5cc8ff")))
+	else:
 		b.add_child(_running_indicator(5.0, 5.0, Color(1, 1, 1, 0.55)))
 	b.gui_input.connect(_on_window_button_input.bind(w))
 	b.pressed.connect(windows.toggle_from_taskbar.bind(w))

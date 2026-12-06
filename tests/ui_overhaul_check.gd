@@ -181,7 +181,7 @@ func _ready() -> void:
 	_check(sided.size() == 1 and sided[0]._links.size() > 0, "attack map draws threat arcs")
 	_check(main.taskbar_center.alignment == BoxContainer.ALIGNMENT_CENTER and main.start_button.get_parent() == main.taskbar_center, "taskbar keeps its app group centered")
 	var labelled := false
-	var focused_icon := false
+	var focus_bar := false
 	var background_dot := false
 	for node in main.running_box.get_children():
 		if not (node is Button):
@@ -189,20 +189,15 @@ func _ready() -> void:
 		var b := node as Button
 		if b.text != "":
 			labelled = true
-		var marks: Array = b.find_children("TaskbarIndicator", "Panel", true, false)
-		if bool(b.get_meta("focused", false)):
-			# Focus must read on the icon, not on a box or a bar around it.
-			var icon: UiIcon = null
-			for found in b.find_children("*", "UiIcon", true, false):
-				icon = found as UiIcon
-			if icon != null and icon.tint.v > 0.75 and marks.is_empty() and b.get_theme_stylebox("normal") is StyleBoxEmpty:
-				focused_icon = true
-		elif marks.size() == 1:
-			var dot := marks[0] as Control
-			if dot.offset_right - dot.offset_left <= 7.0:
+		for mark in b.find_children("TaskbarIndicator", "Panel", true, false):
+			var bar := mark as Control
+			var width := bar.offset_right - bar.offset_left
+			if width >= 12.0:
+				focus_bar = true
+			elif width <= 7.0:
 				background_dot = true
 	_check(not labelled, "taskbar icons carry no app text")
-	_check(focused_icon and background_dot, "taskbar brightens the focused app's icon and dots background apps")
+	_check(focus_bar and background_dot, "taskbar marks the focused app with a wide bar and background apps with a dot")
 	_check(main.display_dim.z_index > 90, "brightness dims app windows as well as the desktop")
 	var explorer_app = load("res://src/apps/file_explorer.gd").new()
 	add_child(explorer_app)
@@ -369,15 +364,15 @@ func _ready() -> void:
 	var icon_check := UiIcon.new("gear", 30, Ui.TEXT)
 	add_child(icon_check)
 	_check(icon_check.size.x >= 29.0, "icons honour their requested size")
-	var plain_focus := 0
+	var power_line := 0
 	for node in main.running_box.get_children():
 		if not (node is Button):
 			continue
 		var b := node as Button
 		var bars := b.find_children("TaskbarIndicator", "Panel", true, false)
-		if bool(b.get_meta("focused", false)) and bars.is_empty() and b.get_theme_stylebox("normal") is StyleBoxEmpty:
-			plain_focus += 1
-	_check(plain_focus >= 1, "a focused app brightens its icon without a box or an accent bar")
+		if b.get_theme_stylebox("normal") is StyleBoxFlat and bars.size() == 1 and (bars[0] as Control).offset_right - (bars[0] as Control).offset_left >= 12.0:
+			power_line += 1
+	_check(power_line >= 1, "a focused app keeps a lit overlay and the wide accent bar")
 
 	# --- Pinned and All Apps are separate, and pins persist -------------------
 	main._set_start(true)
