@@ -977,3 +977,55 @@ files, so a deliberately broken machine can be handed to another player.
 - Not verified: the exported binaries (no export templates on this host), the
   GitHub workflow itself (not run here), and fine visual judgement of spacing in
   the icon sheet and lesson page beyond the screenshots.
+
+## 17. Ten follow-ups
+
+All ten items from the ranked list shipped in one round.
+
+1. **Save migration.** `SAVE_VERSION` is 5 with `SAVE_MIN_VERSION` 3.
+   `_migrate_save()` walks the file forward one version at a time, adding the
+   keys each build expects and keeping unknown ones, so nothing is dropped. A
+   file from a newer build is refused; `save_issue` and `save_problem()` explain
+   why, and the menu shows that reason instead of starting a fresh career. The
+   same rule now covers lesson baselines and sandbox snapshots via
+   `_read_snapshot()`.
+2. **Competency profile.** `competency_profile()`, `role_fit()` and
+   `strongest_competency()` read the existing evidence, findings, alerts,
+   lessons and delivery state. Career gains a Competencies card with role-fit
+   per track.
+3. **Assessment mode.** A lesson can be attempted with the guide closed:
+   `learning_start_assessment()` clears that lesson's steps and hints, the guide
+   hides step detail and hints, and `learning_finish_assessment()` records
+   score, best and attempt count per lesson.
+4. **Audio.** `Audio` autoload generates short PCM16 tones at runtime (no binary
+   assets), follows `OSState.volume` and `sound_enabled`, and plays on toasts and
+   the shift end. The Sound page gains an interface-sounds toggle and a test
+   button.
+5. **Guided first ten minutes.** A floating card lists four steps computed from
+   machine state (brief read, guide opened, first evidence, report opened).
+   Dismissal is saved; nothing can be ticked by clicking.
+6. **Golden path test.** `tests/golden_path_check.tscn` works an entire
+   engagement through the state api, submits the report, checks competencies,
+   saves, reloads, upgrades a v4 file, refuses a future file and runs the shift
+   clock to its boundary. It runs in CI before the UI harness.
+7. **Second engagement pack.** `content/engagements.json` holds two packs;
+   `EngagementCatalog` loads them, the new-session page selects one, and
+   `engagement_seed` shifts due dates deterministically for replay variation.
+8. **Accessibility.** Settings gains an Accessibility page: reduce motion
+   (`Ui.fade` becomes instant), high contrast (shell panels and body text) and
+   the existing interface scale, all stored in the save.
+9. **Session continuity.** Resumed saves show a "welcome back" card with shift,
+   rank, objectives, evidence and restored window count. Window/desktop capture
+   already existed; this makes the resume legible.
+10. **Localization readiness.** `Loc` reads `content/strings.en.json`, exposes
+    `t(key, english)` with an English fallback, and the menu/settings/mode copy
+    uses it. `tools/validate_content.tscn` fails if a required key is missing.
+
+### Verification
+
+- `tests/ui_overhaul_check.tscn`: 355 passes, `FAILS=0`, exit 0, no script errors.
+- `tests/golden_path_check.tscn`: `GOLDEN_FAILS=0`, exit 0.
+- `tools/validate_content.tscn`: `CONTENT_FAILS=0`, `ENGAGEMENTS=2 STRINGS=25`,
+  0 warnings.
+- Not verified: audio output (headless has no device), and the on-screen look of
+  the new cards and pages.

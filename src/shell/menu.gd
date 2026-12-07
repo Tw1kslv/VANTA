@@ -13,6 +13,8 @@ var _prefs_name := ""
 var _prefs_role := "Penetration Tester"
 var _prefs_mode := "normal"
 var _mode_pick := ""
+var _engagement_pick := ""
+var _error := ""
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
@@ -96,8 +98,16 @@ func show_page(page: String) -> void:
 			_page_main()
 
 func _page_main() -> void:
-	body.add_child(Ui.label("Session", 18, Ui.TEXT))
+	body.add_child(Ui.label(Loc.t("menu.session", "Session"), 18, Ui.TEXT))
 	body.add_child(Ui.gap(2))
+	# A save that cannot be read is reported here rather than silently replaced
+	# by a fresh career.
+	if _error != "":
+		var warn := Ui.label(_error, 11, Ui.DANGER)
+		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		warn.custom_minimum_size = Vector2(392, 0)
+		body.add_child(warn)
+		body.add_child(Ui.gap(4))
 	# Each mode keeps its own save, so the menu continues one explicitly rather
 	# than guessing which experiment the player meant.
 	var any_save := false
@@ -105,23 +115,31 @@ func _page_main() -> void:
 		var mode := String(raw)
 		var info := OSState.save_info(mode)
 		if info.is_empty():
+			var problem := OSState.save_problem(mode)
+			if problem != "":
+				var warn := Ui.label(problem, 10, Ui.WARN)
+				warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				warn.custom_minimum_size = Vector2(392, 0)
+				body.add_child(warn)
 			continue
 		any_save = true
 		var subtitle := "%s · rank %d · saved %s" % [String(info.get("name", "")), int(info.get("rank", 1)), String(info.get("saved_at", ""))]
+		if bool(info.get("upgraded", false)):
+			subtitle += " · will be upgraded on load"
 		var button := _big_button("Continue · " + OSState.mode_label(mode), OSState.mode_tagline(mode) + " — " + subtitle)
 		button.pressed.connect(_on_continue.bind(mode))
 		body.add_child(button)
 	if not any_save:
-		continue_button = _big_button("Continue", "No saved session yet — start a new one.")
+		continue_button = _big_button(Loc.t("menu.continue", "Continue"), Loc.t("menu.no_save", "No saved session yet — start a new one."))
 		continue_button.disabled = true
 		body.add_child(continue_button)
-	var new_button := _big_button("New session", "Pick a mode, an analyst and a fresh engagement.")
+	var new_button := _big_button(Loc.t("menu.new_session", "New session"), "Pick a mode, an analyst and a fresh engagement.")
 	new_button.pressed.connect(show_page.bind("new"))
 	body.add_child(new_button)
-	var options := _big_button("Game options", "Window mode and how the client runs.")
+	var options := _big_button(Loc.t("menu.options", "Game options"), "Window mode and how the client runs.")
 	options.pressed.connect(show_page.bind("options"))
 	body.add_child(options)
-	var quit := _big_button("Quit", "Close VANTA.")
+	var quit := _big_button(Loc.t("menu.quit", "Quit"), "Close VANTA.")
 	quit.pressed.connect(_on_quit)
 	body.add_child(quit)
 
@@ -132,7 +150,7 @@ func _page_new() -> void:
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 12)
 	body.add_child(name_row)
-	var label := Ui.label("Analyst name", 11, Ui.TEXT_DIM)
+	var label := Ui.label(Loc.t("menu.analyst_name", "Analyst name"), 11, Ui.TEXT_DIM)
 	label.custom_minimum_size = Vector2(112, 0)
 	name_row.add_child(label)
 	_name_edit = LineEdit.new()
@@ -148,7 +166,7 @@ func _page_new() -> void:
 	var role_row := HBoxContainer.new()
 	role_row.add_theme_constant_override("separation", 12)
 	body.add_child(role_row)
-	var rlabel := Ui.label("Career track", 11, Ui.TEXT_DIM)
+	var rlabel := Ui.label(Loc.t("menu.career_track", "Career track"), 11, Ui.TEXT_DIM)
 	rlabel.custom_minimum_size = Vector2(112, 0)
 	role_row.add_child(rlabel)
 	_role_pick = OptionButton.new()
@@ -168,7 +186,7 @@ func _page_new() -> void:
 	_role_pick.selected = selected
 	role_row.add_child(_role_pick)
 	body.add_child(Ui.gap(6))
-	body.add_child(Ui.label("Play mode", 11, Ui.TEXT_DIM))
+	body.add_child(Ui.label(Loc.t("menu.play_mode", "Play mode"), 11, Ui.TEXT_DIM))
 	if _mode_pick == "":
 		_mode_pick = _prefs_mode
 	var mode_row := HBoxContainer.new()
@@ -181,10 +199,40 @@ func _page_new() -> void:
 	mode_note.custom_minimum_size = Vector2(392, 0)
 	body.add_child(mode_note)
 	body.add_child(Ui.gap(6))
-	var start := _action_button("Start session")
+	body.add_child(Ui.label(Loc.t("menu.engagement", "Engagement"), 11, Ui.TEXT_DIM))
+	if _engagement_pick == "":
+		_engagement_pick = EngagementCatalog.default_id()
+	var eng_row := HBoxContainer.new()
+	eng_row.add_theme_constant_override("separation", 12)
+	body.add_child(eng_row)
+	var elabel := Ui.label("Pack", 11, Ui.TEXT_DIM)
+	elabel.custom_minimum_size = Vector2(112, 0)
+	eng_row.add_child(elabel)
+	var eng := OptionButton.new()
+	eng.focus_mode = Control.FOCUS_NONE
+	eng.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eng.custom_minimum_size = Vector2(0, 34)
+	eng.add_theme_font_size_override("font_size", 12)
+	eng.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.1)))
+	eng.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 8, Color(1, 1, 1, 0.14)))
+	eng.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 8, Ui.ACCENT))
+	eng.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var chosen := 0
+	var index := 0
+	for raw_pack in EngagementCatalog.packs():
+		var pack: Dictionary = raw_pack
+		eng.add_item(String(pack.get("name", pack.get("title", "Engagement"))))
+		if String(pack.get("id", "")) == _engagement_pick:
+			chosen = index
+		index += 1
+	eng.selected = chosen
+	eng.item_selected.connect(_on_engagement_picked)
+	eng_row.add_child(eng)
+	body.add_child(Ui.gap(6))
+	var start := _action_button(Loc.t("menu.start", "Start session"))
 	start.pressed.connect(_on_start_session)
 	body.add_child(start)
-	var back := Ui.flat_button("Back", 12)
+	var back := Ui.flat_button(Loc.t("menu.back", "Back"), 12)
 	back.pressed.connect(show_page.bind("main"))
 	body.add_child(back)
 
@@ -220,7 +268,7 @@ func _page_options() -> void:
 	row.add_child(check)
 	v.add_child(Ui.dim("Display scale, brightness, night light and notifications live in the Settings app inside the simulation.", 10))
 	body.add_child(Ui.gap(4))
-	var back := Ui.flat_button("Back", 12)
+	var back := Ui.flat_button(Loc.t("menu.back", "Back"), 12)
 	back.pressed.connect(show_page.bind("main"))
 	body.add_child(back)
 
@@ -317,8 +365,18 @@ func _on_continue(mode: String) -> void:
 	OSState.session_ready = false
 	OSState.game_mode = target
 	if not OSState.load_game():
-		OSState.start_session({"name": _prefs_name, "role": _prefs_role, "mode": target})
+		# Never trade a career for a fresh start without saying so. The save is
+		# left on disk and the menu explains what happened.
+		_error = OSState.save_issue if OSState.save_issue != "" else "That session could not be loaded. Its files have been left untouched."
+		show_page("main")
+		return
+	_error = ""
 	get_tree().change_scene_to_file("res://src/main.tscn")
+
+func _on_engagement_picked(index: int) -> void:
+	var list := EngagementCatalog.packs()
+	if index >= 0 and index < list.size():
+		_engagement_pick = String((list[index] as Dictionary).get("id", ""))
 
 func _on_start_session() -> void:
 	var name_text := "Alex Johnson"
@@ -334,7 +392,7 @@ func _on_start_session() -> void:
 	_prefs_mode = OSState.normalize_mode(_mode_pick)
 	_save_prefs()
 	OSState.discard_save(_prefs_mode)
-	OSState.start_session({"name": name_text, "role": role, "mode": _prefs_mode})
+	OSState.start_session({"name": name_text, "role": role, "mode": _prefs_mode, "engagement": _engagement_pick})
 	get_tree().change_scene_to_file("res://src/main.tscn")
 
 func _on_name_submitted(_text: String) -> void:

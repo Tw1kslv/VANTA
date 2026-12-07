@@ -67,6 +67,7 @@ func _build() -> void:
 	right.add_theme_constant_override("separation", 10)
 	columns.add_child(right)
 	_reputation_card(left)
+	_competencies_card(left)
 	_certifications_card(left)
 	_ladder_card(right, path)
 	_paths_card(right, path)
@@ -142,6 +143,58 @@ func _reputation_card(parent: Container) -> void:
 		hint.custom_minimum_size = Vector2(124, 0)
 		v.add_child(hint)
 	return
+
+# A competency is not a separate progression bar: it is a second reading of
+# evidence, findings, alerts and lessons the player already produced.
+func _competencies_card(parent: Container) -> void:
+	var p := CyberUi.card(LINE)
+	var v := CyberUi.inner(p, 14)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	var title := Ui.label("Competencies", 12, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var top := OSState.strongest_competency()
+	head.add_child(Ui.pill("strongest · " + String(top.get("label", "—")), Ui.ACCENT))
+	for raw in OSState.competency_profile():
+		var entry: Dictionary = raw
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		var label := Ui.label(String(entry["label"]), 10, Ui.TEXT)
+		label.custom_minimum_size = Vector2(150, 0)
+		row.add_child(label)
+		var track := PanelContainer.new()
+		track.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.07), 3))
+		track.custom_minimum_size = Vector2(0, 6)
+		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(track)
+		var bar := ColorRect.new()
+		bar.color = GOLD if String(entry["id"]) == "reporting" else Ui.ACCENT
+		bar.anchor_right = float(int(entry["value"])) / 100.0
+		bar.anchor_bottom = 1.0
+		track.add_child(bar)
+		var number := Ui.label(str(int(entry["value"])), 10, Ui.TEXT_DIM)
+		number.custom_minimum_size = Vector2(28, 0)
+		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(number)
+		var hint := Ui.label(String(entry["hint"]), 8, Ui.TEXT_FAINT)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.custom_minimum_size = Vector2(150, 0)
+		v.add_child(hint)
+	v.add_child(Ui.gap(2))
+	v.add_child(Ui.label("ROLE FIT", 9, DIM))
+	for track in OSState.career_paths:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		var name_label := Ui.label(String(track["name"]), 10, Ui.TEXT if String(track["id"]) == String(OSState.career_path()["id"]) else Ui.TEXT_DIM)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name_label)
+		var fit := OSState.role_fit(String(track["id"]))
+		row.add_child(Ui.pill(str(fit) + "%", Ui.OK if fit >= 70 else (Ui.WARN if fit >= 40 else Ui.TEXT_FAINT)))
 
 func _ladder_card(parent: Container, path: Dictionary) -> void:
 	var p := CyberUi.card(LINE)
@@ -252,7 +305,11 @@ func _paths_card(parent: Container, current: Dictionary) -> void:
 		text.add_theme_constant_override("separation", -1)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(text)
-		text.add_child(Ui.label(String(track["name"]) + " · " + String(track["team"]), 10, Ui.TEXT))
+		var name_row := HBoxContainer.new()
+		name_row.add_theme_constant_override("separation", 6)
+		text.add_child(name_row)
+		name_row.add_child(Ui.label(String(track["name"]) + " · " + String(track["team"]), 10, Ui.TEXT))
+		name_row.add_child(Ui.pill("fit " + str(OSState.role_fit(String(track["id"]))) + "%", Ui.TEXT_FAINT))
 		var summary := Ui.label(String(track["summary"]), 8, Ui.TEXT_FAINT)
 		summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.add_child(summary)

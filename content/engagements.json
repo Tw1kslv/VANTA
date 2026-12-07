@@ -1,0 +1,22 @@
+[
+  {
+    "id": "VANTA-2026-0417",
+    "name": "External Network Security Assessment",
+    "client": "ACME Corporation",
+    "title": "External Network Security Assessment",
+    "lead": "Priya Nair",
+    "deadline": "2026-12-11 18:00",
+    "scope": "Public-facing web applications and the external address ranges listed in appendix_a.txt.",
+    "brief": "Deliver the ACME external assessment end to end. Every objective is backed by evidence collected with the workstation tools, then assembled into the final report."
+  },
+  {
+    "id": "VANTA-2026-0433",
+    "name": "Internal Exposure Review",
+    "client": "ACME Corporation",
+    "title": "Internal Exposure Review",
+    "lead": "Marcus Bell",
+    "deadline": "2026-12-16 12:00",
+    "scope": "Exposed services on 10.20.4.0/24, with the build pipeline and the engineering wiki treated as priority targets.",
+    "brief": "ACME asked for a second pair of eyes on what the internal range actually exposes. Work from the analyst workstation, keep every claim tied to evidence, and hand the report to Marcus."
+  }
+]

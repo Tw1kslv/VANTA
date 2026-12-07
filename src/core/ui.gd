@@ -81,6 +81,12 @@ static func theme() -> Theme:
 	t.set_stylebox("panel", "Panel", box(PANEL, 10, STROKE))
 	t.set_stylebox("panel", "PanelContainer", box(PANEL, 10, STROKE))
 	t.set_color("font_color", "Label", TEXT)
+	# Accessibility: high contrast strengthens the shell surfaces and body text
+	# where the interface already draws them, without changing the app palettes.
+	if OSState.high_contrast:
+		t.set_color("font_color", "Label", Color.WHITE)
+		t.set_stylebox("panel", "Panel", box(PANEL, 10, Color(1, 1, 1, 0.45), 2))
+		t.set_stylebox("panel", "PanelContainer", box(PANEL, 10, Color(1, 1, 1, 0.45), 2))
 	t.set_constant("separation", "HBoxContainer", 8)
 	t.set_constant("separation", "VBoxContainer", 8)
 	_theme_scrollbars(t)
@@ -159,6 +165,12 @@ static func fade(c: Control, on: bool, from_scale: float = 0.97, origin: float =
 		var old = c.get_meta("fade")
 		if old is Tween and old.is_valid():
 			old.kill()
+	# Reduce motion: the same surfaces appear and disappear, instantly.
+	if OSState.reduce_motion:
+		c.visible = on
+		c.modulate.a = 1.0
+		c.scale = Vector2.ONE
+		return
 	if not on and not c.visible:
 		return
 	var tween := c.create_tween()

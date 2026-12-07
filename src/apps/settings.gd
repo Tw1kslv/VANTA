@@ -6,6 +6,7 @@ const SIDE := Color("#0a111e")
 const PAGES := [
 	["System", "monitor", "system"],
 	["Play mode", "grid", "mode"],
+	["Accessibility", "accessibility", "accessibility"],
 	["Display", "image", "display"],
 	["Sound", "volume", "sound"],
 	["Network & internet", "wifi", "network"],
@@ -130,6 +131,8 @@ func _show(page: String) -> void:
 			_page_system()
 		"mode":
 			_page_mode()
+		"accessibility":
+			_page_accessibility()
 		"display":
 			_page_display()
 		"sound":
@@ -496,14 +499,41 @@ func _on_night_light(on: bool) -> void:
 	OSState.set_night_light(on)
 
 func _page_sound() -> void:
-	_heading("Sound", "Audio devices and notification settings.")
+	_heading(Loc.t("settings.sound", "Sound"), "Audio devices and notification settings.")
 	var v := _panel("Output")
 	_key_value(v, "Device", "Speakers (Realtek(R) Audio)")
 	_key_value(v, "Format", "24 bit, 48000 Hz (Studio Quality)")
 	_volume_slider = _slider_row(v, "Master volume", OSState.volume)
 	_mute_check = _toggle_row(v, "Mute", "Applies to all simulated output", OSState.volume == 0, _on_mute)
+	_toggle_row(v, "Interface sounds", "Short tones for toasts, alerts and shift events", OSState.sound_enabled, _on_sound_enabled)
+	var test := Ui.flat_button(Loc.t("settings.play_test", "Play a test sound"), 11)
+	test.pressed.connect(_on_test_sound)
+	_content.add_child(test)
 	var n := _panel("Notifications")
 	_toggle_row(n, "Show desktop notifications", "System toasts and app alerts", OSState.notifications, _on_notifications)
+
+func _on_sound_enabled(on: bool) -> void:
+	OSState.set_sound_enabled(on)
+
+func _on_test_sound() -> void:
+	Audio.play("success")
+
+func _page_accessibility() -> void:
+	_heading(Loc.t("settings.accessibility", "Accessibility"), "Motion, contrast and text size. These settings are stored in the current save.")
+	var motion := _panel("Motion")
+	_toggle_row(motion, "Reduce motion", "Windows, menus and flyouts appear without the fade and scale animation", OSState.reduce_motion, _on_reduce_motion)
+	var contrast := _panel("Contrast")
+	_toggle_row(contrast, "High contrast", "Stronger text and borders on shell surfaces", OSState.high_contrast, _on_high_contrast)
+	var scale := _panel("Text size")
+	_choice_row(scale, "Text and UI scale", OSState.SCALES, OSState.display_scale, _on_scale)
+	_content.add_child(Ui.label("Keyboard: Tab moves focus, Enter activates, Escape closes the top surface. Focus rings only appear when the keyboard is in use.", 10, Ui.TEXT_FAINT))
+
+func _on_reduce_motion(on: bool) -> void:
+	OSState.set_reduce_motion(on)
+
+func _on_high_contrast(on: bool) -> void:
+	OSState.set_high_contrast(on)
+	OSState.notify("High contrast applies to new windows and panels.")
 
 func _on_mute(on: bool) -> void:
 	if on:

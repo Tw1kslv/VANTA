@@ -79,6 +79,34 @@ func _ready() -> void:
 	for raw in apps:
 		var entry: Dictionary = raw
 		_check(app_ids.has(String(entry.get("id", ""))), "app explanation has an id: " + String(entry.get("name", "")))
+	# Engagement packs: every pack must carry the framing fields the mission
+	# reads, or a second engagement would silently fall back to ACME's defaults.
+	var packs := EngagementCatalog.packs()
+	_check(packs.size() >= 2, "content/engagements.json holds at least two packs")
+	var pack_ids: Array = []
+	for raw_pack in packs:
+		var pack: Dictionary = raw_pack
+		var pid := String(pack.get("id", ""))
+		_check(pid != "", "every engagement pack has an id")
+		_check(not pack_ids.has(pid), "engagement id is unique: " + pid)
+		pack_ids.append(pid)
+		for field in ["name", "client", "title", "lead", "deadline", "scope", "brief"]:
+			_check(String(pack.get(field, "")).strip_edges() != "", "%s pack has %s" % [pid, field])
+	# The interface string table is translation readiness: the key set the
+	# interface relies on must be present before anyone translates it.
+	var missing_keys := Loc.missing(Loc.REQUIRED)
+	_check(missing_keys.is_empty(), "strings.en.json covers required keys: " + str(missing_keys))
+	# Competencies are a reading of state, so the definition and the reading must
+	# agree on every id or the career page would show a blank row.
+	var profile := OSState.competency_profile()
+	_check(profile.size() == OSState.COMPETENCY_DEFS.size(), "competency profile matches its definitions")
+	for raw_entry in profile:
+		var entry: Dictionary = raw_entry
+		_check(int(entry["value"]) >= 0 and int(entry["value"]) <= 100, "competency bounded: " + String(entry["id"]))
+	for track in OSState.career_paths:
+		var fit := OSState.role_fit(String(track["id"]))
+		_check(fit >= 0 and fit <= 100, "role fit bounded: " + String(track["id"]))
+	print("ENGAGEMENTS=%d STRINGS=%d" % [packs.size(), Loc.table().size()])
 	print("CHECKS=%d LESSONS=%d STEPS=%d" % [known_checks.size(), lessons.size(), total_steps])
 	print("WARNINGS=%d" % warnings)
 	print("CONTENT_FAILS=%d" % fails)

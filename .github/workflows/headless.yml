@@ -38,6 +38,16 @@ jobs:
           "$GODOT_BIN" --headless --path . res://tools/validate_content.tscn 2>&1 | tee /tmp/content.log
           grep -q "^CONTENT_FAILS=0" /tmp/content.log
 
+      - name: Run the golden path
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . res://tests/golden_path_check.tscn 2>&1 | tee /tmp/golden.log
+          if grep -qE "^(SCRIPT ERROR|Parse Error|ERROR: .*\.gd)" /tmp/golden.log; then
+            echo "::error::script errors in the golden path log"
+            exit 1
+          fi
+          grep -q "^GOLDEN_FAILS=0" /tmp/golden.log
+
       - name: Run the harness
         run: |
           set -euo pipefail

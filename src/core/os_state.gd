@@ -3471,6 +3471,13 @@ func _build_company() -> void:
 		"scope": "Public-facing web applications and the external address ranges listed in appendix_a.txt.",
 		"lead": "Priya Nair",
 	}
+	# An engagement pack overrides the framing fields only. The machine, its
+	# lessons and the evidence rules stay identical in every pack.
+	var pack := EngagementCatalog.pack(engagement_id)
+	if not pack.is_empty():
+		for field in ["id", "client", "title", "lead", "deadline", "scope", "brief"]:
+			if pack.has(field):
+				project[field] = String(pack[field])
 	tasks = [
 		{"id": "t1", "title": "Review target scope", "status": "Completed", "priority": "High", "due": "Dec 8", "detail": "Confirm what is authorised before touching anything. The signed scope of work is in the client folder.", "objectives": ["Read scope_of_work.txt", "Note the authorised testing window", "Confirm out-of-scope systems"]},
 		{"id": "t2", "title": "Gather publicly available information", "status": "Completed", "priority": "Medium", "due": "Dec 8", "detail": "Collect domains, certificates and anything else that is publicly reachable before active testing.", "objectives": ["Enumerate ACME domains", "Record public infrastructure", "Save findings to the client folder"]},
@@ -3480,6 +3487,13 @@ func _build_company() -> void:
 		{"id": "t6", "title": "Collect evidence", "status": "Pending", "priority": "Medium", "due": "Dec 10", "detail": "Every finding needs reproducible evidence stored with the engagement.", "objectives": ["Hash a collected artifact", "Filter the captured logs", "Export the evidence summary"]},
 		{"id": "t7", "title": "Submit final report", "status": "Pending", "priority": "High", "due": "Dec 11", "detail": "Write the assessment report with an executive summary, findings and remediation guidance, then submit it to the lead.", "objectives": ["Write executive summary", "Document each finding", "Submit to Priya Nair"]},
 	]
+	# Seeded variation moves the schedule, not the work: the same engagement run
+	# on a different seed spreads its due dates differently.
+	if engagement_seed != 0:
+		var offset := absi(engagement_seed) % 3
+		for i in range(tasks.size()):
+			var task: Dictionary = tasks[i]
+			task["due"] = "Dec %d" % (7 + offset + (i >> 1))
 	mail = [
 		{"id": "m1", "from": "Priya Nair", "address": "priya.nair@vanta.security", "subject": "ACME kickoff — scope and contacts", "when": "09:24", "unread": true, "body": "Hi Alex,\n\nThe ACME assessment is now assigned to you. The signed scope is attached and the client lead is copied.\n\nPlease confirm the testing window before you start any active scanning, and remember that 10.20.4.31 was flagged in the previous engagement — check it first, but only if it falls inside the agreed ranges.\n\nPriya", "attachments": [{"name": "scope_of_work.txt", "path": "/Documents/Clients/ACME/scope_of_work.txt"}]},
 		{"id": "m2", "from": "Marcus Bell", "address": "marcus.bell@vanta.security", "subject": "Re: 10.20.4.31 admin panel", "when": "08:51", "unread": true, "body": "Saw your note about the Tomcat manager page. Last time we looked it still accepted the default password, which is exactly the kind of thing the client wants confirmed.\n\nDo not change anything, just document what you see and pull the request/response pair.\n\nMarcus", "attachments": []},
@@ -3535,7 +3549,7 @@ func _build_mission() -> void:
 		"title": String(project["title"]),
 		"lead": String(project["lead"]),
 		"deadline": String(project["deadline"]),
-		"brief": "Deliver the ACME external assessment end to end. Every objective is backed by evidence collected with the workstation tools, then assembled into the final report.",
+		"brief": String(project.get("brief", "Deliver the ACME external assessment end to end. Every objective is backed by evidence collected with the workstation tools, then assembled into the final report.")),
 	}
 	objectives = {}
 	for t in tasks:
@@ -4193,6 +4207,116 @@ func career_reputation() -> Dictionary:
 		"communication": int(round(communication)),
 		"scope": int(round(scope)),
 	}
+
+# --- Competency profile ---------------------------------------------------
+# The profile is a reading of the same state everything else uses: evidence
+# collected, findings reviewed, alerts correlated and lessons finished. It adds
+# a vocabulary for what the player can do, not a second progression track.
+const COMPETENCY_DEFS := [
+	{"id": "recon", "label": "Reconnaissance", "hint": "Discovery, OSINT and service enumeration"},
+	{"id": "assessment", "label": "Vulnerability assessment", "hint": "Validated findings, not just scan output"},
+	{"id": "detection", "label": "Detection and triage", "hint": "Alerts, logs and correlation"},
+	{"id": "response", "label": "Incident response", "hint": "Containment, accounts and remote work"},
+	{"id": "reporting", "label": "Reporting", "hint": "Evidence and documents a client can act on"},
+	{"id": "operations", "label": "Service operations", "hint": "Tasks, delivery and shift discipline"},
+]
+
+# Each track leans on different competencies. A transfer is still allowed; the
+# fit number simply tells the player what the move will feel like.
+const ROLE_COMPETENCIES := {
+	"pentest": {"recon": 0.25, "assessment": 0.3, "reporting": 0.25, "operations": 0.2},
+	"redteam": {"recon": 0.3, "assessment": 0.2, "detection": 0.2, "response": 0.15, "reporting": 0.15},
+	"blue": {"detection": 0.35, "response": 0.3, "reporting": 0.15, "operations": 0.2},
+	"threat": {"detection": 0.3, "recon": 0.25, "assessment": 0.2, "reporting": 0.25},
+}
+
+func competency_profile() -> Array:
+	_build_career()
+	var counts := evidence_counts()
+	var out: Array = []
+	for raw in COMPETENCY_DEFS:
+		var entry: Dictionary = raw
+		var id := String(entry["id"])
+		out.append({
+			"id": id,
+			"label": String(entry["label"]),
+			"hint": String(entry["hint"]),
+			"value": _competency_value(id, counts),
+		})
+	return out
+
+func _competency_value(id: String, counts: Dictionary) -> int:
+	var score := 0.0
+	match id:
+		"recon":
+			if app_was_opened("netscan"):
+				score += 30.0
+			if app_was_opened("browser"):
+				score += 10.0
+			score += float(int(counts.get("file", 0))) * 4.0
+			score += float(int(objective_progress("t3")["done"])) * 10.0
+		"assessment":
+			var total := vulnerabilities.size()
+			if total > 0:
+				score += float(reviewed_vulns.size()) / float(total) * 60.0
+			if app_was_opened("vulnscan"):
+				score += 15.0
+			if app_was_opened("packets"):
+				score += 10.0
+			score += float(int(counts.get("finding", 0))) * 5.0
+		"detection":
+			score += float(mini(correlation_incidents().size(), 3)) * 15.0
+			if app_was_opened("soc"):
+				score += 20.0
+			if app_was_opened("logs"):
+				score += 15.0
+			score += float(int(counts.get("log", 0))) * 6.0
+		"response":
+			if app_was_opened("compmgmt"):
+				score += 20.0
+			if app_was_opened("rdp"):
+				score += 15.0
+			if denial_count > 0:
+				score += 10.0
+			if endpoint_updating:
+				score += 5.0
+			score += float(int(learning_overall()["lessons_done"])) * 8.0
+		"reporting":
+			score += float(int(career_reputation()["reporting"])) * 0.6
+			score += float(int(counts.get("report", 0))) * 8.0
+			if _report_submitted:
+				score += 20.0
+		"operations":
+			score += task_progress() * 45.0
+			score += float(mini(chat_sent, 5)) * 4.0
+			score += float(mini(shift_day - 1, 3)) * 8.0
+			score += float(mini(completed_jobs(), 4)) * 4.0
+	return clampi(int(round(score)), 0, 100)
+
+func completed_jobs() -> int:
+	var count := 0
+	for job in jobs:
+		if bool((job as Dictionary).get("done", false)):
+			count += 1
+	return count
+
+func role_fit(path_id: String) -> int:
+	var weights: Dictionary = ROLE_COMPETENCIES.get(path_id, {})
+	if weights.is_empty():
+		return 0
+	var score := 0.0
+	for raw in competency_profile():
+		var entry: Dictionary = raw
+		score += float(int(entry["value"])) * float(weights.get(String(entry["id"]), 0.0))
+	return clampi(int(round(score)), 0, 100)
+
+func strongest_competency() -> Dictionary:
+	var best: Dictionary = {}
+	for raw in competency_profile():
+		var entry: Dictionary = raw
+		if best.is_empty() or int(entry["value"]) > int(best["value"]):
+			best = entry
+	return best
 
 func career_score() -> int:
 	var r := career_reputation()
@@ -5062,6 +5186,8 @@ func _learning_defaults() -> Dictionary:
 		"done": {},
 		"reports": {},
 		"intro": false,
+		"assessment": "",
+		"assessments": {},
 	}
 
 func learning_lessons() -> Array:
@@ -5300,6 +5426,10 @@ func learning_sync() -> void:
 		learning_changed.emit()
 
 func _learning_after_action(lesson_id: String) -> void:
+	# Completion closes an assessment attempt before the report is written, so
+	# the after-action shows the score the attempt actually earned.
+	if String(learning.get("assessment", "")) == lesson_id:
+		learning_finish_assessment()
 	var lesson := LearningCatalog.lesson(lesson_id)
 	var progress := learning_progress(lesson_id)
 	var notes: Array = []
@@ -5327,6 +5457,69 @@ func _learning_after_action(lesson_id: String) -> void:
 	}
 	learning["reports"] = reports
 	push_notification("Lesson complete · " + String(lesson["title"]), "Open the Learning Guide for the after-action report.", "Learning")
+
+# --- Assessment mode -----------------------------------------------------
+# Learning Mode ships with its guide. An assessment is the same lesson with the
+# guide switched off: no step detail, no hints, and a score at the end. The
+# machine rules are identical; only the help is withdrawn.
+func learning_assessment_active() -> bool:
+	return String(learning.get("assessment", "")) != ""
+
+func learning_assessment_lesson() -> String:
+	return String(learning.get("assessment", ""))
+
+func learning_start_assessment(lesson_id: String) -> bool:
+	if LearningCatalog.lesson(lesson_id).is_empty():
+		return false
+	learning_capture_baseline(lesson_id)
+	learning["assessment"] = lesson_id
+	learning["lesson"] = lesson_id
+	var steps: Dictionary = learning.get("steps", {})
+	steps.erase(lesson_id)
+	learning["steps"] = steps
+	var hints: Dictionary = learning.get("hints", {})
+	hints.erase(lesson_id)
+	learning["hints"] = hints
+	learning_step_marks.erase(lesson_id)
+	learning_changed.emit()
+	save_if_changed()
+	push_notification("Assessment started", "The guide is closed for this attempt. Finish the steps from memory; the score is recorded when the last one lands.", "Learning")
+	return true
+
+func learning_cancel_assessment() -> void:
+	if not learning_assessment_active():
+		return
+	learning["assessment"] = ""
+	learning_changed.emit()
+	save_if_changed()
+
+func learning_assessment_result(lesson_id: String) -> Dictionary:
+	var all: Dictionary = learning.get("assessments", {})
+	var raw = all.get(lesson_id, {})
+	return raw if typeof(raw) == TYPE_DICTIONARY else {}
+
+func learning_finish_assessment() -> Dictionary:
+	var id := String(learning.get("assessment", ""))
+	if id == "":
+		return {}
+	var progress := learning_progress(id)
+	var total := int(progress["total"])
+	var done := (progress["done"] as Array).size()
+	var score := 0
+	if total > 0:
+		score = int(round(100.0 * float(done) / float(total)))
+	var prior := learning_assessment_result(id)
+	var attempts := int(prior.get("attempts", 0)) + 1
+	var best := maxi(int(prior.get("best", 0)), score)
+	var all: Dictionary = learning.get("assessments", {})
+	all[id] = {"best": best, "last": score, "attempts": attempts, "when": sim_long_stamp(), "hints": 0}
+	learning["assessments"] = all
+	learning["assessment"] = ""
+	learning_changed.emit()
+	save_if_changed()
+	var lesson := LearningCatalog.lesson(id)
+	push_notification("Assessment scored · " + String(lesson.get("title", "lesson")), "%d%% (%d of %d steps). Best so far %d%% after %d attempt(s)." % [score, done, total, best, attempts], "Learning")
+	return {"lesson": id, "score": score, "best": best, "attempts": attempts, "steps": total, "done": done, "perfect": score >= 100}
 
 func learning_report(lesson_id: String) -> Dictionary:
 	var raw = (learning.get("reports", {}) as Dictionary).get(lesson_id, {})
@@ -5483,8 +5676,13 @@ func _read_snapshot(path: String) -> Dictionary:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
 	var data: Dictionary = parsed
-	if int(data.get("version", 0)) != SAVE_VERSION:
+	# Snapshots and lesson baselines follow the same rule as the session save: an
+	# older file is upgraded, a newer one is refused.
+	var version := int(data.get("version", 0))
+	if version < SAVE_MIN_VERSION or version > SAVE_VERSION:
 		return {}
+	if version < SAVE_VERSION:
+		data = _migrate_save(data)
 	return data
 
 func create_sandbox_snapshot(label: String) -> String:
@@ -5614,7 +5812,10 @@ func sandbox_identity() -> Dictionary:
 # --- Session, persistence and display -----------------------------------
 
 const SAVE_FILE := "session.save"
-const SAVE_VERSION := 4
+# Saves move forward, never sideways: a file written by an older build is
+# upgraded key by key, and only a file from a newer build is refused.
+const SAVE_VERSION := 5
+const SAVE_MIN_VERSION := 3
 const MIN_BRIGHTNESS := 15
 const SHIFT_START_MIN := 9 * 60
 const SHIFT_LENGTH_MIN := 8 * 60
@@ -5661,6 +5862,17 @@ var shift_minutes := 0.0
 var _shift_accum := 0.0
 var _shift_warned := false
 var _last_saved := ""
+# Session provenance: shown on the menu when a save cannot be opened, and by
+# the "welcome back" card when it can.
+var save_issue := ""
+var save_upgraded_from := 0
+var resumed := false
+var sound_enabled := true
+var reduce_motion := false
+var high_contrast := false
+var onboarding: Dictionary = {}
+var engagement_id := ""
+var engagement_seed := 0
 
 func remote_session(ip: String) -> Dictionary:
 	var host := host_by_ip(ip)
@@ -5963,6 +6175,67 @@ func _remote_normalize(raw: String) -> String:
 		out += "/" + String(p)
 	return out if out != "" else "/"
 
+# --- Onboarding ----------------------------------------------------------
+# A short checklist for the first ten minutes. Each row is computed from the
+# machine, so it cannot be ticked by clicking it.
+func _onboarding_defaults() -> Dictionary:
+	return {"dismissed": false, "steps": {}}
+
+func _merge_onboarding(saved: Dictionary) -> Dictionary:
+	var merged := _onboarding_defaults()
+	merged["dismissed"] = bool(saved.get("dismissed", false))
+	var steps = saved.get("steps")
+	if typeof(steps) == TYPE_DICTIONARY:
+		merged["steps"] = (steps as Dictionary).duplicate(true)
+	return merged
+
+func onboarding_definition() -> Array:
+	return [
+		{"id": "brief", "title": "Read the kickoff mail", "hint": "Mail sits in the taskbar; the scope is attached."},
+		{"id": "guide", "title": "Skim the Learning Guide", "hint": "Every tool is taught in place, not in a manual."},
+		{"id": "evidence", "title": "Collect the first evidence", "hint": "Hash a file, filter a log, or record a finding."},
+		{"id": "report", "title": "Open the report", "hint": "The deliverable is what the client pays for."},
+	]
+
+func onboarding_steps() -> Array:
+	var out: Array = []
+	for raw in onboarding_definition():
+		var entry: Dictionary = raw
+		var id := String(entry["id"])
+		out.append({"id": id, "title": String(entry["title"]), "hint": String(entry["hint"]), "done": onboarding_step_done(id)})
+	return out
+
+func onboarding_step_done(id: String) -> bool:
+	match id:
+		"brief":
+			return app_was_opened("mail") or app_was_opened("taskboard")
+		"guide":
+			return app_was_opened("learning") or learning_intro_seen()
+		"evidence":
+			return evidence.size() > 0
+		"report":
+			return app_was_opened("report") or _report_submitted
+	return false
+
+func onboarding_progress() -> Dictionary:
+	var done := 0
+	var steps := onboarding_steps()
+	for raw in steps:
+		if bool((raw as Dictionary)["done"]):
+			done += 1
+	return {"done": done, "total": steps.size(), "complete": done >= steps.size()}
+
+func onboarding_dismissed() -> bool:
+	return bool(onboarding.get("dismissed", false))
+
+func dismiss_onboarding() -> void:
+	onboarding["dismissed"] = true
+	save_if_changed()
+
+func reopen_onboarding() -> void:
+	onboarding["dismissed"] = false
+	save_if_changed()
+
 func ensure_session() -> void:
 	if session_ready:
 		return
@@ -5989,7 +6262,8 @@ func save_info(mode: String = "") -> Dictionary:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
 	var data: Dictionary = parsed
-	if int(data.get("version", 0)) != SAVE_VERSION:
+	var version := int(data.get("version", 0))
+	if version < SAVE_MIN_VERSION or version > SAVE_VERSION:
 		return {}
 	if normalize_mode(String(data.get("mode", "normal"))) != target:
 		return {}
@@ -6002,7 +6276,33 @@ func save_info(mode: String = "") -> Dictionary:
 		"saved_at": String(data.get("saved_at", "")),
 		"mode": target,
 		"mode_label": mode_label(target),
+		"version": version,
+		"upgraded": version < SAVE_VERSION,
 	}
+
+# The menu uses this when a save file exists but cannot be read, so a broken or
+# future save never looks like "no save" and never starts a new career.
+func save_problem(mode: String = "") -> String:
+	var target := game_mode if mode == "" else normalize_mode(mode)
+	var path := _save_path() if mode == "" else save_path_for(target)
+	for raw in [path, path + ".bak"]:
+		var file := String(raw)
+		if not FileAccess.file_exists(file):
+			continue
+		var f := FileAccess.open(file, FileAccess.READ)
+		if f == null:
+			continue
+		var parsed = str_to_var(f.get_as_text())
+		f.close()
+		if typeof(parsed) != TYPE_DICTIONARY:
+			return "The " + mode_label(target) + " save is damaged. Its backup has been kept, but it cannot be opened."
+		var version := int((parsed as Dictionary).get("version", 0))
+		if version > SAVE_VERSION:
+			return "The " + mode_label(target) + " save was written by a newer build (format %d). Update VANTA to open it." % version
+		if version < SAVE_MIN_VERSION:
+			return "The " + mode_label(target) + " save is from an unsupported old build (format %d)." % version
+		return "The " + mode_label(target) + " save could not be matched to this mode."
+	return ""
 
 # An empty mode discards every mode's save, which is what a fresh install and
 # the headless tests expect.
@@ -6022,6 +6322,11 @@ func start_session(profile: Dictionary = {}) -> void:
 	game_mode = normalize_mode(String(profile.get("mode", game_mode)))
 	_reset_session()
 	_apply_profile(profile)
+	engagement_id = EngagementCatalog.resolve_id(String(profile.get("engagement", "")))
+	# A seed turns the same engagement into a slightly different one without
+	# changing the machine: the player can replay a pack they already know.
+	engagement_seed = int(profile.get("seed", absi(user_name.hash()) % 3))
+	resumed = false
 	_build_session_defaults()
 	career["path"] = String(ROLES.get(profile_role, "pentest"))
 	user_role = career_title()
@@ -6162,6 +6467,15 @@ func _reset_session() -> void:
 	night_light = false
 	notifications = true
 	display_scale = "100%"
+	sound_enabled = true
+	reduce_motion = false
+	high_contrast = false
+	onboarding = _onboarding_defaults()
+	engagement_id = ""
+	engagement_seed = 0
+	resumed = false
+	save_issue = ""
+	save_upgraded_from = 0
 	product = "SOC Sentinel"
 	company = "VANTA Security"
 	os_name = "VANTA OS 4.7.2"
@@ -6284,26 +6598,84 @@ func load_game() -> bool:
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return false
 	var data: Dictionary = parsed
-	if int(data.get("version", 0)) != SAVE_VERSION:
+	save_issue = ""
+	save_upgraded_from = 0
+	var version := int(data.get("version", 0))
+	if version < SAVE_MIN_VERSION:
+		save_issue = "This save was written by an older build (format %d) and cannot be upgraded." % version
+		return false
+	if version > SAVE_VERSION:
+		save_issue = "This save was written by a newer build (format %d). Update VANTA to open it." % version
 		return false
 	if normalize_mode(String(data.get("mode", "normal"))) != game_mode:
+		save_issue = "That save belongs to a different play mode."
 		return false
+	var upgraded_from := 0
+	if version < SAVE_VERSION:
+		data = _migrate_save(data)
+		upgraded_from = version
 	_reset_session()
 	var profile: Dictionary = data["profile"] if typeof(data.get("profile")) == TYPE_DICTIONARY else {}
 	_apply_profile(profile)
 	_build_session_defaults()
 	_apply_saved(data)
+	# Set after the reset, which clears the per-session provenance fields.
+	save_upgraded_from = upgraded_from
 	if shift_over():
 		shift_day += 1
 		shift_minutes = 0.0
 		_shift_accum = 0.0
 		_shift_warned = false
 	session_ready = true
-	_last_saved = text
+	# A migrated save is rewritten on the next autosave, not left in the old
+	# format where the next upgrade would have to handle it again.
+	_last_saved = "" if upgraded_from > 0 else text
+	resumed = true
 	user_role = career_title()
 	_after_session()
 	settings_changed.emit()
+	if upgraded_from > 0:
+		push_notification("Save upgraded", "Your session was written in format %d and has been carried forward to %d. Nothing was lost." % [upgraded_from, SAVE_VERSION], "System")
 	return true
+
+# --- Save migration ------------------------------------------------------
+# Each step only adds what the newer build expects. Unknown keys are kept, so a
+# field added by a later patch survives even when this build does not read it.
+func _migrate_save(data: Dictionary) -> Dictionary:
+	var version := int(data.get("version", SAVE_MIN_VERSION))
+	while version < SAVE_VERSION:
+		_migrate_step(data, version)
+		version += 1
+	data["version"] = SAVE_VERSION
+	return data
+
+func _migrate_step(data: Dictionary, from: int) -> void:
+	if from < 4:
+		# v4 added explicit mission objectives and the task board state.
+		if typeof(data.get("objectives")) != TYPE_DICTIONARY:
+			data["objectives"] = {}
+		if typeof(data.get("reviewed")) != TYPE_DICTIONARY:
+			data["reviewed"] = {}
+	if from < 5:
+		# v5 added audio, accessibility, assessment and onboarding state.
+		var settings: Dictionary = data["settings"] if typeof(data.get("settings")) == TYPE_DICTIONARY else {}
+		if not settings.has("sound_enabled"):
+			settings["sound_enabled"] = true
+		if not settings.has("reduce_motion"):
+			settings["reduce_motion"] = false
+		if not settings.has("high_contrast"):
+			settings["high_contrast"] = false
+		data["settings"] = settings
+		var learning_data: Dictionary = data["learning"] if typeof(data.get("learning")) == TYPE_DICTIONARY else {}
+		if not learning_data.has("assessments"):
+			learning_data["assessments"] = {}
+		if not learning_data.has("assessment"):
+			learning_data["assessment"] = ""
+		data["learning"] = learning_data
+		if typeof(data.get("onboarding")) != TYPE_DICTIONARY:
+			data["onboarding"] = _onboarding_defaults()
+		if typeof(data.get("engagement")) != TYPE_DICTIONARY:
+			data["engagement"] = {"id": EngagementCatalog.default_id(), "seed": 0}
 
 func _payload() -> Dictionary:
 	return {
@@ -6316,6 +6688,9 @@ func _payload() -> Dictionary:
 			"night_light": night_light,
 			"notifications": notifications,
 			"display_scale": display_scale,
+			"sound_enabled": sound_enabled,
+			"reduce_motion": reduce_motion,
+			"high_contrast": high_contrast,
 		},
 		"shift": {"day": shift_day, "minutes": shift_minutes},
 		"filesystem": _root,
@@ -6375,6 +6750,8 @@ func _payload() -> Dictionary:
 		"jobs": jobs.duplicate(true),
 		"induction": {"steps": induction_steps.duplicate(true), "done": induction_done, "dismissed": induction_dismissed},
 		"learning": learning.duplicate(true),
+		"onboarding": onboarding.duplicate(true),
+		"engagement": {"id": engagement_id, "seed": engagement_seed},
 		"launched": launched_apps.duplicate(),
 		"inspected": process_inspected.duplicate(true),
 		"failed_accounts": failed_accounts.duplicate(),
@@ -6418,6 +6795,19 @@ func _apply_saved(data: Dictionary) -> void:
 	if settings.has("display_scale"):
 		var scale_text := String(settings["display_scale"])
 		display_scale = scale_text if SCALES.has(scale_text) else "100%"
+	if settings.has("sound_enabled"):
+		sound_enabled = bool(settings["sound_enabled"])
+	if settings.has("reduce_motion"):
+		reduce_motion = bool(settings["reduce_motion"])
+	if settings.has("high_contrast"):
+		high_contrast = bool(settings["high_contrast"])
+	var saved_onboarding = data.get("onboarding")
+	if typeof(saved_onboarding) == TYPE_DICTIONARY:
+		onboarding = _merge_onboarding(saved_onboarding)
+	var eng = data.get("engagement")
+	if typeof(eng) == TYPE_DICTIONARY:
+		engagement_id = EngagementCatalog.resolve_id(String((eng as Dictionary).get("id", "")))
+		engagement_seed = int((eng as Dictionary).get("seed", 0))
 	var recent = data.get("recent")
 	if typeof(recent) == TYPE_ARRAY:
 		recent_files = []
@@ -6747,6 +7137,21 @@ func set_night_light(on: bool) -> void:
 func set_notifications(on: bool) -> void:
 	notifications = on
 	settings_changed.emit()
+
+func set_sound_enabled(on: bool) -> void:
+	sound_enabled = on
+	settings_changed.emit()
+	save_if_changed()
+
+func set_reduce_motion(on: bool) -> void:
+	reduce_motion = on
+	settings_changed.emit()
+	save_if_changed()
+
+func set_high_contrast(on: bool) -> void:
+	high_contrast = on
+	settings_changed.emit()
+	save_if_changed()
 
 func set_display_scale(text: String) -> void:
 	display_scale = text if SCALES.has(text) else "100%"

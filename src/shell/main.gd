@@ -52,6 +52,8 @@ var jump_menu: PopupMenu
 var power_menu: ShellMenu = null
 var power_button: Button
 var clock_button: Control = null
+var onboarding_card: PanelContainer = null
+var _welcome_closed := false
 var calendar_flyout: CalendarFlyout = null
 
 var _jump_actions: Array = []
@@ -84,6 +86,7 @@ func _ready() -> void:
 	add_child(windows)
 	windows.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	windows.windows_changed.connect(_refresh_taskbar)
+	windows.windows_changed.connect(_refresh_onboarding)
 	_build_taskbar()
 	_build_start_menu()
 	resized.connect(_fit_start_menu)
@@ -104,6 +107,8 @@ func _ready() -> void:
 	_build_jump_menu()
 	_build_calendar_flyout()
 	_build_task_view()
+	_build_onboarding()
+	OSState.evidence_changed.connect(_refresh_onboarding)
 	OSState.settings_changed.connect(_on_shell_settings)
 	windows.set_desktops(OSState.desktop_names, OSState.desktop_index)
 	if not OSState.window_session.is_empty():
@@ -2307,6 +2312,7 @@ func _on_unlocked() -> void:
 
 func _on_shift_ended() -> void:
 	OSState.save_game()
+	Audio.play("end")
 	lock(true)
 
 func _process(delta: float) -> void:
@@ -2324,6 +2330,85 @@ func _process(delta: float) -> void:
 
 # Learning Mode opens its guide once, the way a real machine would open the
 # manual it shipped with. Closing it is remembered per save.
+# --- First ten minutes and welcome back ----------------------------------
+# One floating card, computed from machine state. The checklist cannot be
+# ticked by clicking it, and dismissing it is remembered in the save.
+func _build_onboarding() -> void:
+	onboarding_card = PanelContainer.new()
+	onboarding_card.name = "GettingStarted"
+	onboarding_card.z_index = Z_OVERLAY
+	onboarding_card.add_theme_stylebox_override("panel", Ui.floating(Color(0.078, 0.084, 0.103, 0.975), 12, Color(1, 1, 1, 0.14), 30))
+	onboarding_card.custom_minimum_size = Vector2(344, 0)
+	onboarding_card.anchor_left = 1.0
+	onboarding_card.anchor_right = 1.0
+	onboarding_card.offset_left = -376.0
+	onboarding_card.offset_right = -32.0
+	onboarding_card.offset_top = 96.0
+	onboarding_card.visible = false
+	add_child(onboarding_card)
+	_refresh_onboarding()
+
+func _refresh_onboarding() -> void:
+	if onboarding_card == null or not is_instance_valid(onboarding_card):
+		return
+	for c in onboarding_card.get_children():
+		onboarding_card.remove_child(c)
+		c.queue_free()
+	var progress := OSState.onboarding_progress()
+	var resuming := OSState.resumed and not _welcome_closed
+	var guiding := not OSState.onboarding_dismissed() and not bool(progress["complete"])
+	onboarding_card.visible = resuming or guiding
+	if not onboarding_card.visible:
+		return
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	onboarding_card.add_child(margin)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	margin.add_child(v)
+	if resuming:
+		v.add_child(Ui.label("Welcome back", 13, Ui.TEXT))
+		var counts := OSState.mission_counts()
+		v.add_child(Ui.label("Shift " + str(OSState.shift_day) + " · " + OSState.shift_clock_text() + " · " + OSState.career_title(), 10, Ui.TEXT_DIM))
+		v.add_child(Ui.label("%d of %d objectives · %d evidence · %d window(s) restored" % [int(counts["done"]), int(counts["total"]), int(counts["evidence"]), OSState.window_session.size()], 10, Ui.TEXT_DIM))
+		var resume_button := Ui.flat_button("Pick up where I left off", 10)
+		resume_button.pressed.connect(_dismiss_welcome)
+		v.add_child(resume_button)
+		if guiding:
+			v.add_child(Ui.gap(4))
+	if guiding:
+		v.add_child(Ui.label("Your first ten minutes", 12, Ui.TEXT))
+		v.add_child(Ui.label("%d of %d done" % [int(progress["done"]), int(progress["total"])], 9, Ui.TEXT_FAINT))
+		for raw in OSState.onboarding_steps():
+			var step: Dictionary = raw
+			var done := bool(step["done"])
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			v.add_child(row)
+			var mark := Ui.icon("dot", 8, Ui.OK if done else Ui.TEXT_FAINT)
+			mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			row.add_child(mark)
+			var text := VBoxContainer.new()
+			text.add_theme_constant_override("separation", 0)
+			text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(text)
+			text.add_child(Ui.label(String(step["title"]), 10, Ui.TEXT if done else Ui.TEXT_DIM))
+			text.add_child(Ui.label(String(step["hint"]), 9, Ui.TEXT_FAINT))
+		var hide := Ui.flat_button("Hide this list", 9)
+		hide.pressed.connect(_dismiss_onboarding)
+		v.add_child(hide)
+
+func _dismiss_welcome() -> void:
+	_welcome_closed = true
+	_refresh_onboarding()
+
+func _dismiss_onboarding() -> void:
+	OSState.dismiss_onboarding()
+	_refresh_onboarding()
+
 func _maybe_open_learning_guide() -> void:
 	if not OSState.is_learning() or OSState.learning_intro_seen():
 		return

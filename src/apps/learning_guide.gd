@@ -99,6 +99,8 @@ func _state_signature() -> String:
 	parts.append(str(_why_open))
 	parts.append(str(_behind_open))
 	parts.append(str(_improve_open))
+	parts.append(OSState.learning_assessment_lesson())
+	parts.append(str(OSState.learning_assessment_active()))
 	return ";".join(PackedStringArray(parts))
 
 func _clear(node: Node) -> void:
@@ -223,6 +225,19 @@ func _on_view_pressed(view: String) -> void:
 	_signature = _state_signature()
 	_rebuild()
 
+func _on_start_assessment(lesson_id: String) -> void:
+	_lesson = lesson_id
+	_view = "lesson"
+	_why_open = false
+	if OSState.learning_start_assessment(lesson_id):
+		_signature = ""
+		_rebuild()
+
+func _on_finish_assessment() -> void:
+	OSState.learning_finish_assessment()
+	_signature = ""
+	_rebuild()
+
 func _lesson_data() -> Dictionary:
 	for raw in OSState.learning_lessons():
 		var lesson: Dictionary = raw
@@ -238,6 +253,7 @@ func _build_lesson() -> void:
 	var id := String(lesson["id"])
 	var steps: Array = lesson["steps"]
 	var done: Array = lesson["done_steps"]
+	var assessing := OSState.learning_assessment_active() and OSState.learning_assessment_lesson() == id
 	_main.add_child(Ui.label(String(lesson["title"]), 20, Ui.TEXT))
 	var pills := HBoxContainer.new()
 	pills.add_theme_constant_override("separation", 8)
@@ -245,14 +261,29 @@ func _build_lesson() -> void:
 	pills.add_child(Ui.pill(String(lesson["app"]), Ui.ACCENT))
 	pills.add_child(Ui.pill(str(int(lesson["minutes"])) + " min", Ui.TEXT_DIM))
 	pills.add_child(Ui.pill("%d%% complete" % int(lesson["percent"]), GREEN if bool(lesson["complete"]) else Ui.WARN))
+	if assessing:
+		pills.add_child(Ui.pill("ASSESSMENT · no guide", Ui.WARN))
+	var scored := OSState.learning_assessment_result(id)
+	if not scored.is_empty():
+		pills.add_child(Ui.pill("best assessment %d%%" % int(scored.get("best", 0)), GREEN))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pills.add_child(spacer)
-	var restart := Ui.flat_button("Restart lesson", 10)
-	restart.tooltip_text = "Put the machine back the way it was when this lesson began and start the steps again."
-	restart.pressed.connect(_on_restart_pressed.bind(id))
-	pills.add_child(restart)
+	if assessing:
+		var finish := Ui.flat_button("Finish assessment", 10)
+		finish.tooltip_text = "Score this attempt now. Unfinished steps count as missed."
+		finish.pressed.connect(_on_finish_assessment)
+		pills.add_child(finish)
+	else:
+		var assess := Ui.flat_button("Take an assessment", 10)
+		assess.tooltip_text = "Run this lesson with the guide closed: no step detail and no hints. The score is recorded."
+		assess.pressed.connect(_on_start_assessment.bind(id))
+		pills.add_child(assess)
+		var restart := Ui.flat_button("Restart lesson", 10)
+		restart.tooltip_text = "Put the machine back the way it was when this lesson began and start the steps again."
+		restart.pressed.connect(_on_restart_pressed.bind(id))
+		pills.add_child(restart)
 	var summary := Ui.dim(String(lesson["summary"]), 11)
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_main.add_child(summary)
@@ -288,6 +319,9 @@ func _build_lesson() -> void:
 		_main.add_child(_step_card(id, i, step, bool(done.has(i)), i == current))
 	if bool(lesson["complete"]):
 		_main.add_child(_after_action(id, lesson))
+	elif assessing:
+		_main.add_child(Ui.gap(2))
+		_main.add_child(Ui.dim("Assessment in progress. Work the steps from memory: the guide will not describe the next action or offer hints until the attempt is scored.", 10))
 	else:
 		_main.add_child(Ui.gap(2))
 		_main.add_child(Ui.dim("The guide checks this machine's real state. A step ticks itself when the action has actually happened.", 9))
@@ -319,6 +353,13 @@ func _step_card(lesson_id: String, index: int, step: Dictionary, done: bool, cur
 	# Only the step the player is on shows its instructions. Completed and later
 	# steps stay a single row, so the next action is never ambiguous.
 	if not current:
+		return panel
+	# Assessment mode withholds the instruction and the hints: the step title is
+	# the whole prompt, which is what makes the attempt evidence of recall.
+	if OSState.learning_assessment_active():
+		var hidden := Ui.label("No step detail during an assessment. Use the tool named in the lesson and the state on screen.", 10, Ui.TEXT_FAINT)
+		hidden.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(hidden)
 		return panel
 	var detail := Ui.label(String(step["detail"]), 10, DIM)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
