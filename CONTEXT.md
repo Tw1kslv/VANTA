@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-08 · Branch `main` · HEAD `536b84b`
+Last updated: 2026-12-08 · Branch `main` · HEAD `ce27d40`
 
 ---
 
@@ -72,6 +72,11 @@ Source plans (read for intent, not as a task list):
   `FAILS=0`**; `tests/golden_path_check.tscn` **`GOLDEN_FAILS=0`**;
   `tools/validate_content.tscn` **`CONTENT_FAILS=0`**, `ENGAGEMENTS=2`,
   `STRINGS=25`, `WARNINGS=0`.
+- Local playthrough 2026-12-08 (Windows host, 1920×1080, driven through
+  computer use): launcher → Continue → one shift played to its 17:00 end, using
+  Start/search, Network Scanner, Task Board, Terminal, the idle lock and the
+  shift-end sign-in. **Seven defects found by hand** (§10, §13). No Godot check
+  was run for that batch — no code changed.
 - Known unverified areas are listed in §10. Do not restate them as passing.
 
 ---
@@ -331,15 +336,30 @@ manual screenshot job.
 - **The GitHub workflow has never executed from the Cloud VM.** Its steps are
   written but not observed; treat the first real run as unproven until it
   passes, and fix the log rather than assuming infrastructure failure.
-- **The newest UI has never been viewed**: the onboarding card, welcome-back
-  card, Accessibility and Sound pages, Competencies card and assessment states
-  exist and are tested at the state level, but no capture round has looked at
-  them.
+- **Much of the newest UI has still never been viewed.** The local agent has
+  now seen, at 1920×1080 on a real display: the launcher, the desktop, the
+  first-day card, Start (pinned, search, all apps), Task View and a second
+  desktop, the lock screen at idle and at shift end, Terminal, Network Scanner
+  and Task Board (2026-12-08). Still unviewed by anyone: the welcome-back card,
+  the Settings Accessibility and Sound pages, the Competencies card, the lesson
+  page, the after-action report and the assessment states.
 - **CI/export coverage is not proof of gameplay feel.** Harness and golden path
   prove state transitions, not readability or fun.
 
 ### Still open for whoever gets there first
 
+- **Found by hand on 2026-12-08, none fixed yet** (details in §13):
+  Task Board rows and its `Reopen` button ignore clicks; the first-day card
+  never dismisses; Network Scanner clips its `Scan` button; desktop shortcut
+  captions break mid-word; shift end returns to the launcher with no summary;
+  the launcher always shows "The Learning save could not be matched to this
+  mode"; and idle auto-lock fires during ordinary reading.
+- **Seventeen of the 26 app ids are opened by no check at all.**
+  `tests/ui_overhaul_check.gd` opens only `soc`, `rdp`, `terminal`, `settings`,
+  `notes`, `learning`, `explorer`, `compmgmt` and `calc`. The Task Board, Mail,
+  Portal, Report, Career, NetScan, Packets, VulnScan, Logs, Hashes, Chat, Task
+  Manager, PDF, Browser, Viewer, Photos and Archive have no harness case, which
+  is why a dead Task Board could ship behind 355 green assertions.
 - A visual pass over every new card/page at 1920×1080 and at a smaller window.
 - One full shift played by hand in Normal mode, then an assessment attempt.
 - A sandbox snapshot exported on one machine and imported on another (the file
@@ -378,6 +398,31 @@ future request is open-ended: localise the lesson prose, a third engagement
 pack, an actual playable export on a host with templates, a visual pass over the
 new cards/pages, and a real audio-device check.
 
+Ranked after the 2026-12-08 playthrough (each is a proposal, not a commitment):
+
+1. **Make the Task Board clickable, with a harness case first.** It is the hub
+   of the engagement and it is dead to the mouse. Write the failing
+   `ui_overhaul_check` case (open `taskboard`, click a row, assert the detail
+   title changes), then fix the cause. This also closes the coverage hole that
+   let it ship.
+2. **Let the first-day card be dismissed.** `✕` and `Continue working` both
+   need to write the dismissal flag the state already keeps, and the harness
+   should click them rather than calling the state api.
+3. **Close the coverage hole properly.** Open every app id in the harness at
+   least once — 17 of 26 are never built — so a dead control cannot hide behind
+   a passing count.
+4. **Fix the Network Scanner header** (shrink the target field, pin `Scan` to
+   the right edge) and **desktop caption wrapping** (word-smart wrap plus the
+   full name in a tooltip).
+5. **Give the shift an ending.** At 17:00 show what was delivered, what was
+   left open and the rank/XP change, instead of dropping to sign-in and back to
+   the launcher. The launcher's saved-at timestamp is the only trace today.
+6. **Explain the unmatched Learning save** on the launcher, or hide the note
+   when it has nothing to do with the mode being continued.
+7. **Retune the idle lock.** A game about reading mail, evidence and reports
+   locks itself out mid-read; either lengthen the idle window a lot, or make the
+   lock a deliberate action outside Sandbox.
+
 ---
 
 ## Updating this file (required after every batch)
@@ -405,6 +450,42 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-08 — Local playthrough (shell + apps reviewed by hand)**
+Local agent, Windows host, 1920×1080, driven with computer use: launcher →
+Continue → a full shift (09:00–17:00, ~25 real minutes) through Start and its
+search, the all-apps grid, Network Scanner, Task Board, Terminal and the lock
+screen. **Docs only — no code changed, no Godot check run.**
+
+Confirmed working by playing: Start search across apps, files and the wiki;
+Network Scanner produced 10 hosts / 26 services, logged evidence and completed
+the "Perform network discovery" task on its own (42% objectives, 3 of 5 tasks);
+first-day card steps tick themselves from state (terminal use ticked "Touch the
+file system"); interactive logons reach the event log; the lock screen refuses
+an empty or wrong password and never hints at the real one; `help`, `ipconfig`
+and the unknown-command message read correctly; Task View and a second desktop
+work.
+
+Defects found and reproduced:
+1. **Task Board ignores clicks.** No task row responds (pending, in progress or
+   completed) and the `Reopen` button does nothing; the detail pane stays on the
+   in-progress task. Four attempts, after refocusing the window and after
+   re-login. No harness case opens this app.
+2. **The first-day card never dismisses.** Neither the ✕ nor `Continue working`
+   closed it; it sat over the desktop until the shift ended.
+3. **Network Scanner clips its `Scan` button** against the window's right edge
+   (reads "Sca").
+4. **Desktop captions break mid-word**, e.g. `assessment_checkli` / `st.txt`.
+5. **Shift end has no summary.** At 17:00 the screen only says "Day 1 · end of
+   shift"; signing in returns to the launcher with no account of the shift.
+6. **The launcher always shows "The Learning save could not be matched to this
+   mode."**, with no explanation or action.
+7. **Idle auto-lock is aggressive for a reading game** — two locks in ~25
+   minutes, and each one needs the domain account password, not the analyst
+   name the player chose.
+
+Unverified here: audio (cannot be heard through computer use), the other 17
+apps, Learning Mode's lesson and assessment, and exported builds.
 
 **2026-12-08 — Agent rules file renamed to AGENTS.md**
 `AGENT.md` was the wrong filename for tools that auto-load `AGENTS.md`, so its
