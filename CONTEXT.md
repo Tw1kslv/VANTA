@@ -1,0 +1,383 @@
+# VANTA — Project Context
+
+**This file is the living memory of the project. It must be updated after every
+batch of work** (see "Updating this file" at the bottom). `AGENT.md` holds the
+working rules; this file holds what is true about the project *right now* and
+why it got that way.
+
+Last updated: 2026-12-08 · Branch `main` · HEAD `c9e9239`
+
+---
+
+## 1. What VANTA is
+
+A cybersecurity-career simulator built in **Godot 4.7.2**, presented as a
+Windows-like desktop operating system. The player is an analyst at a security
+firm: they read mail and a company portal, triage alerts, investigate evidence,
+administer a machine (accounts, permissions, services, storage, registry,
+network, event log), write a report and end a shift.
+
+The design rule from the plans is: *do not make a game that happens to have a
+desktop; make an operating system that happens to be a game.* Every action goes
+through the same simulated machine state the applications read, so the terminal,
+Computer Management, Explorer and the SOC tools never disagree.
+
+Source plans (read for intent, not as a task list):
+
+- `plans/Advanced-Simulator-Plan.md` — the original vision.
+- `plans/Small-Simulator-Plan.md` — the scoped product description.
+- `plans/UI-Overhaul-Plan.md` — the running build log. **§16 and §17 are the
+  most recent: tooling/content depth and the ten follow-ups.**
+
+---
+
+## 2. Current status
+
+- All ten follow-ups from the last review round are implemented (save
+  migration, competencies, assessment mode, audio, first-ten-minutes card,
+  golden-path test, second engagement pack, accessibility, session continuity,
+  localization readiness).
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **355 passes,
+  `FAILS=0`**; `tests/golden_path_check.tscn` **`GOLDEN_FAILS=0`**;
+  `tools/validate_content.tscn` **`CONTENT_FAILS=0`**, `ENGAGEMENTS=2`,
+  `STRINGS=25`, `WARNINGS=0`.
+- Known unverified areas are listed in §10. Do not restate them as passing.
+
+---
+
+## 3. Non-negotiable product rules
+
+These came out of review rounds and must survive any redesign:
+
+1. **One simulation, three modes.** Normal, Learning and Sandbox differ in
+   guidance and consequences, not in physics. Switching mode banks the current
+   session and loads that mode's own save.
+2. **Learning Mode grants no extra privileges.** It is the same machine and the
+   same rules with the guide open. Nothing is unlocked, skipped or made easier
+   at the state layer.
+3. **Assessment is the same lesson with the guide closed.** Step detail and
+   hints are withheld; the score is recorded per lesson. Assessment must not
+   change what counts as success.
+4. **Permissions govern behaviour.** Account, group, ACL, policy and privilege
+   checks decide what the player and the tools can actually do. Denials are
+   explained (`last_denial`), not silently ignored.
+5. **Mission objectives are capped at four.** Later objectives stay hidden
+   until relevant; the task board must not become a checklist of everything.
+6. **Only the current lesson step is expanded.** Completed/future steps keep
+   their instructions collapsed so the learner cannot read ahead by scrolling.
+7. **After-action leads with the result.** Outcome and score first, then
+   collapsed detail sections.
+8. **The lock screen never reveals the password.** No hint, placeholder or
+   autofill that gives it away.
+9. **Saves move forward only.** Older saves are upgraded key by key; a save
+   from a newer build is refused with an explanation. Never silently start a
+   fresh career over an unreadable save.
+10. **No binary assets for generated behaviour.** Audio is synthesised at
+    runtime; icons are drawn in code; UI copy lives in JSON.
+
+---
+
+## 4. Architecture
+
+```
+project.godot          autoloads: OSState, Audio; main scene src/shell/menu.tscn
+src/
+  core/                state, shell primitives, dialogs, theme
+  shell/               menu, desktop shell (main.gd), lock screen, desktop icons
+  apps/                application tools, each a Control content node
+content/               JSON: lessons, apps, commands, glossary, engagements, strings
+tests/                 ui_overhaul_check, golden_path_check (headless scenes)
+tools/                 validate_content, screenshot harness, build.sh
+plans/                 design and build-log documents
+screenshots/           captured stills (live/ is gitignored)
+```
+
+### Autoloads
+
+- **`OSState`** (`src/core/os_state.gd`, ~7.2k lines) — the whole simulation:
+  machine tree and file contents, accounts/groups/ACLs/privileges, services and
+  processes, network and remote machines, mail/chat/portal, tasks and mission,
+  evidence/findings/alerts, shift clock, career and learning state, settings,
+  saves, snapshots, onboarding and competencies. It exposes signals
+  (`files_changed`, `toast`, `evidence_changed`, `career_changed`,
+  `settings_changed`, `shift_ended`, `mode_changed`, `learning_changed`, …);
+  applications listen rather than poll.
+- **`Audio`** (`src/core/audio.gd`) — generates PCM16 tones at runtime
+  (`notify`, `success`, `error`, `end`), follows `OSState.volume` and
+  `sound_enabled`, plays on toasts and shift end.
+
+### Shell
+
+- `src/shell/menu.gd` — new session / continue / options, analyst name, role,
+  play mode, engagement pack, unreadable-save reasons. Copy goes through
+  `Loc.t`.
+- `src/shell/main.gd` (~2.4k lines) — desktop, taskbar, Start, quick settings,
+  notifications, Task View, focus overlay, onboarding/welcome cards, keyboard
+  shortcuts.
+- `src/core/window_layer.gd` — window manager. `open(app_id, args)` checks
+  `can_launch_app`, **dedupes by app + identical args** (focuses the existing
+  window), builds content via `_make_content`, cascades placement, records
+  `note_app_opened`, and persists up to 8 windows in `capture_session()` /
+  `restore_session()`.
+- `src/core/ui.gd` — `class_name Ui`: colour tokens, fonts (`Segoe UI`-family
+  system fonts with fallbacks), stylebox helpers, `fade` (instant when reduce
+  motion is on) and `theme()` (high-contrast branch).
+
+### Applications
+
+Registered by id in `window_layer.gd::_make_content` (26 ids) and described to
+players in `content/apps.json` (15 entries; the rest are document viewers and
+system surfaces). Current ids: `explorer`, `soc`, `settings`, `notes`,
+`calc`, `photos`, `archive`, `terminal`, `taskmgr`, `compmgmt`, `rdp`,
+`learning`, `mail`, `portal`, `taskboard`, `chat`, `netscan`, `packets`,
+`vulnscan`, `logs`, `hashes`, `report`, `career`, `pdf`, `browser`, `viewer`.
+Opening an app calls `OSState.note_app_opened`, which feeds onboarding.
+
+### Content pipeline
+
+`src/core/learning_catalog.gd` loads `content/*.json` and exposes `lessons()`,
+`glossary()`, `commands()`, `apps()`. Missing or malformed content is a hard
+error, never a silent fallback. Current content: **6 lessons, 21 steps, 2
+engagement packs, 25 interface strings**.
+
+- `content/lessons.json` — lesson text, hints, steps and `check` ids.
+- `content/engagements.json` — framing-only packs (client, title, lead,
+  deadline, scope, brief). `EngagementCatalog` resolves/validates the id.
+- `content/strings.en.json` — interface table read by `Loc`.
+- `src/core/loc.gd` — `Loc.t(key, english_fallback)`, `Loc.REQUIRED` keys.
+  Readiness, not translation: missing keys degrade to English, and the
+  validator fails if a required key is absent.
+
+---
+
+## 5. Simulation model (what state actually contains)
+
+- **Clock.** Shift starts 09:00, 8 simulated hours, 3 real seconds per
+  simulated minute; a warning fires with 60 simulated minutes left. Simulated
+  date is fixed at 2026-12-08; `sim_datetime()`, `sim_clock_text()`,
+  `sim_date_text()` derive from `shift_day` + `shift_minutes`.
+- **Machine.** Filesystem tree with text/binary-ish content, recycle bin,
+  archives (zip), photos/PDFs; per-folder ACLs (`Full control` … `Read`) and
+  rights (`read`, `traverse`, `write`, `delete`, `execute`, `admin`).
+- **Identity.** Accounts and groups; seeded analyst `analyst` / `Vanta#2026`
+  (admin) and service account `svc_backup` / `Svc!Backup2026`; privilege lists
+  differ for admins and standard users; failed-logon lockout after 5 attempts
+  for 180 s; password expiry 90 days.
+- **Administration.** Computer Management exposes processes, services, users
+  and groups, network adapters, registry, storage partitions and the event log.
+  Process lifecycle, service start/stop and policy changes are state changes
+  other apps observe.
+- **Network and remote hosts.** Hosts with role, OS, ports, power state; SSH and
+  Remote Desktop create a *separate* remote session with its own accounts, log,
+  wallpaper and filesystem. Remote sessions are built lazily and back-filled for
+  older saves.
+- **Work surfaces.** Mail, team chat, company portal, task board (due dates),
+  SOC alert queue, evidence locker, notes, report submission and review.
+- **Career.** Rank/XP, delivered work, study credit, role paths, competency
+  profile and role fit. Competencies are a **reading of existing state**
+  (evidence, findings, alerts, lessons, delivery) — deliberately *not* a second
+  progression track.
+- **Learning.** Steps, checks (20 known ids in `LEARNING_CHECK_IDS`), hints,
+  nudges after six simulated minutes on one step, baselines for restart,
+  assessment score/best/attempts per lesson.
+
+---
+
+## 6. Saving, snapshots and modes
+
+- One save per mode: `user://session.save` (normal), `session.learning.save`,
+  `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
+  A sandbox experiment can never overwrite the live engagement.
+- `SAVE_VERSION = 5`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
+  version at a time, adding the keys each build expects (objectives, reviewed,
+  settings, learning assessments, onboarding, engagement) and keeping unknown
+  keys. A file newer than the build is refused.
+- `save_issue` / `save_problem()` / `save_info()` (version + upgraded) let the
+  menu explain *why* a save cannot open. `save_upgraded_from` feeds the
+  "upgraded on load" subtitle and the welcome-back card.
+- The same migration rule is applied by `_read_snapshot()` to lesson baselines
+  (`user://lesson_baselines/<id>.save`) and sandbox snapshots
+  (`user://snapshots`, exports in `user://exports`).
+- `resumed` marks a loaded session so the shell can show the welcome-back card;
+  window/desktop state already persists through `capture_session()` /
+  `restore_session()`.
+- **Ordering trap:** `load_game()` migrates, then `_reset_session()` runs, then
+  `_apply_saved()`. `_reset_session()` clears provenance fields, so
+  `save_upgraded_from` must be captured locally and assigned *after*
+  `_apply_saved()`. This was a real golden-path failure after the migration
+  work.
+
+---
+
+## 7. Modes and engagement packs
+
+- `GAME_MODES = ["normal", "learning", "sandbox"]`, with `MODE_LABEL`,
+  `MODE_TAGLINE`, `MODE_DESCRIPTION`. `enter_game_mode()` banks the current
+  save before loading the target mode.
+- Learning Mode auto-opens the guide; Sandbox Mode skips career/report
+  consequences and supports snapshot export/import.
+- An engagement pack only supplies framing: client, title, lead, deadline,
+  scope and brief. Machines, mail, evidence and rules are shared, so a second
+  pack is one JSON file, not a second simulation.
+- `engagement_seed` shifts task due dates deterministically from the player
+  name, so replays vary without contradicting authored evidence text.
+
+---
+
+## 8. Decision log (and the reasoning)
+
+- **Competencies are derived, not progressed.** The Career page reads evidence,
+  findings, alerts, lessons and delivery; adding a parallel XP track would
+  double-count the same work and imply unlocks that do not exist.
+- **Assessment reuses the lesson.** Same machine, same checks, guide closed and
+  score recorded. A separate exam engine would drift from the taught rules.
+- **Audio is synthesised.** A ~90 ms sine envelope per event keeps the repo
+  asset-free and the Sound page honest; it is a click, not a soundtrack.
+- **The second engagement is framing-only.** Rewriting seeded evidence per pack
+  would risk contradicting mail and file contents; framing + seeded due dates
+  gives replay value safely.
+- **Seeded sessions already contain prior work.** t1–t3 tasks and some evidence
+  exist at session start, so tests must assert "work remains", not "nothing is
+  done". Objectives are still open; onboarding is not already complete.
+- **Localization is readiness.** `Loc` + one English table means a translator
+  can add `strings.<locale>.json`; extracting prose from lessons is a separate
+  job and was deliberately not attempted.
+- **Session continuity is made legible, not rebuilt.** Capture/restore already
+  existed; the new work is a "welcome back" card summarising shift, rank,
+  objectives, evidence and restored windows.
+- **The first-ten-minutes card cannot be clicked.** Steps are computed from
+  machine state (brief read, guide opened, first evidence, report opened);
+  dismissal is saved so it never nags again.
+
+---
+
+## 9. Commands
+
+```bash
+# Engine used by every check (not vendored)
+GODOT=~/bin/Godot_v4.7.2-stable_linux.x86_64
+
+# Import after adding/moving resources
+"$GODOT" --headless --path . --import
+
+# Content validator (fast)
+"$GODOT" --headless --path . res://tools/validate_content.tscn
+# expect: CONTENT_FAILS=0 ... ENGAGEMENTS=2 STRINGS=25 WARNINGS=0
+
+# End-to-end career path (fast-ish)
+"$GODOT" --headless --path . res://tests/golden_path_check.tscn
+# expect: GOLDEN_FAILS=0
+
+# Full UI harness (~2 minutes)
+"$GODOT" --headless --path . res://tests/ui_overhaul_check.tscn
+# expect: FAILS=0, no SCRIPT ERROR / Parse Error lines
+
+# Screenshots (needs a software render stack)
+tools/setup_capture_env.sh     # once, builds ~/.vanta-capture, no root
+tools/screenshots.sh           # writes screenshots/live/*.png
+```
+
+CI (`.github/workflows/headless.yml`) runs validator → golden path → harness on
+push/PR, fails on any script/parse error or non-zero failure count, and offers a
+manual screenshot job.
+
+---
+
+## 10. Known limitations (honest state)
+
+- **No GPU/display in the base VM.** Screenshots require the private
+  Xvfb + Mesa lavapipe stack from `tools/setup_capture_env.sh`; without it,
+  visuals cannot be seen at all.
+- **Export templates are absent**, so `tools/build.sh` has never produced a
+  binary here. It fails with instructions rather than obscurely.
+- **The GitHub workflow has never executed from this host.**
+- **Audio output is unverified** — headless has no audio device. The tone
+  generation and volume logic are exercised only by construction.
+- **The newest UI has never been viewed**: the onboarding card, welcome-back
+  card, Accessibility and Sound pages, Competencies card and assessment states
+  exist and are tested at the state level, but no capture round has looked at
+  them.
+- **CI/export coverage is not proof of gameplay feel.** Harness and golden path
+  prove state transitions, not readability or fun.
+
+---
+
+## 11. Gotchas that have already cost time
+
+- **GDScript warnings are errors** in this project (untyped inference on typed
+  vars, `String(int)`, shadowing a Node method name, unused signals).
+  A "passing" run must have no `SCRIPT ERROR` / `Parse Error` lines.
+- **Stale lesson baselines** in `user://lesson_baselines/` broke harness
+  restarts after the save format changed; migration now runs inside
+  `_read_snapshot()`.
+- **`window_layer` dedupes app + args**, so "open the guide again" focuses the
+  existing window. Tests that expect a second window are wrong.
+- **Taskbar buttons are reused and restyled**, not rebuilt; the harness holds a
+  reference across a refresh to prove focus/hover survive.
+- **`Label` with autowrap plus an overrun mode collapses to 1 px** — this once
+  made every desktop shortcut caption invisible.
+- **Stylebox overrides drop content margins** — the Start search field clipped
+  its placeholder and caret until margins were restored.
+- **`_reset_session()` clears provenance.** See the ordering trap in §6.
+- **Seeded state means "empty" assertions are false.** Check for open work, not
+  for zero work.
+
+---
+
+## 12. Where the next work would go (not started)
+
+Candidates only; nothing here is promised or in progress. Pick from these if a
+future request is open-ended: localise the lesson prose, a third engagement
+pack, an actual playable export on a host with templates, a visual pass over the
+new cards/pages, and a real audio-device check.
+
+---
+
+## Updating this file (required after every batch)
+
+A **batch** is one coherent round of changes: a feature, a fix set, a review
+response, a tooling change, or a docs change like this one.
+
+After each batch, before reporting back:
+
+1. Update **Last updated** and **HEAD** at the top.
+2. Update **§2 Current status** with the new check numbers (only what actually
+   ran).
+3. Edit the affected sections in place — architecture, content counts, save
+   version, commands, gotchas — so nothing in the file is stale.
+4. Add or extend the matching entry in **§13 Batch log** (newest first): date,
+   what changed, why, checks run, what remains unverified.
+5. Move anything newly disproven into **§10 Known limitations**; never delete a
+   limitation just because it became inconvenient.
+6. Keep decisions in **§8** with their reasoning; do not silently reverse an
+   earlier decision — record the reversal and why.
+
+If a batch changes no facts (pure formatting), say so in the log instead of
+rewriting sections.
+
+---
+
+## 13. Batch log
+
+**2026-12-08 — Project memory files**
+Added `CONTEXT.md` (this file) and `AGENT.md` (working rules), including the
+mandatory after-every-batch update of this document. No code, content or save
+format changed; Godot checks were not re-run for a docs-only change. Previous
+baselines stand: harness 355/0, golden `GOLDEN_FAILS=0`, validator clean.
+Still unverified: audio output, the look of the newest UI, exports, CI execution.
+
+**2026-12-08 — Ten follow-ups (`c9e9239`)**
+Save migration (v5, min v3), competency profile and role fit, assessment mode,
+procedural audio, first-ten-minutes card, golden-path test, second engagement
+pack, accessibility page, welcome-back card, localization readiness. Found and
+fixed a provenance bug (`_reset_session` clearing `save_upgraded_from`) and a
+stale-baseline harness regression. Checks: harness 355/0, golden 0 fails,
+validator 0 warnings. Unverified: audio device, visual look, exports, CI.
+
+**2026-12-07 — Tooling and training depth (`84095e7`)**
+Screenshot harness on Xvfb/lavapipe, CI workflow, lesson baselines and restart,
+JSON content pipeline + validator, stuck-learner nudge, taskbar rebuild cost,
+export presets and `build.sh`, icon snapping at small sizes, keyboard window
+management, sandbox snapshot export/import. The capture round found and fixed
+three real layout defects. Checks: 355/0, validator clean, 37 captures.
+Unverified: binaries, GitHub workflow.
