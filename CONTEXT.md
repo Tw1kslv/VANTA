@@ -1,7 +1,7 @@
 # VANTA — Project Context
 
 **This file is the living memory of the project. It must be updated after every
-batch of work** (see "Updating this file" at the bottom). `AGENT.md` holds the
+batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
@@ -31,7 +31,7 @@ re-deriving them from the diff. Neither agent may assume the other's `user://`
 data, saves or running processes exist — only committed files cross over.
 
 **Starting a session (either agent):** pull `main`, read this file end to end,
-then `AGENT.md`, then the latest entries in `plans/UI-Overhaul-Plan.md`. Check
+then `AGENTS.md`, then the latest entries in `plans/UI-Overhaul-Plan.md`. Check
 §2 (status) and §10 (limitations) before trusting any earlier claim.
 
 **Finishing a batch (either agent):** commit, push, and leave §2, the affected
@@ -406,17 +406,24 @@ rewriting sections.
 
 ## 13. Batch log
 
+**2026-12-08 — Agent rules file renamed to AGENTS.md**
+`AGENT.md` was the wrong filename for tools that auto-load `AGENTS.md`, so its
+full contents now live in `AGENTS.md` and `AGENT.md` is deleted. The earlier
+pointer file was replaced by this move and every cross-reference was updated.
+No code changed; checks were not re-run.
+
 **2026-12-08 — Agent handoff framing**
 `CONTEXT.md` now opens with §0: the cloud/local split, who can verify what, and
 the pull-read-update-push protocol both agents follow. §10 separates cloud-only
 limits (visuals, audio, exports, CI) from work still open to either agent, so
-the local side knows exactly what it is expected to close. Added a thin
-`AGENTS.md` pointer because local coding agents auto-load that filename rather
-than `AGENT.md`. No code changed; checks were not re-run.
+the local side knows exactly what it is expected to close. Added a thin pointer
+file for agents that auto-load `AGENTS.md`; it was later replaced when the
+rules file itself took that name (see the entry above). No code changed;
+checks were not re-run.
 
 **2026-12-08 — Project memory files**
-Added `CONTEXT.md` (this file) and `AGENT.md` (working rules), including the
-mandatory after-every-batch update of this document. No code, content or save
+Added `CONTEXT.md` (this file) and the agent-rules file (now `AGENTS.md`),
+including the mandatory after-every-batch update of this document. No code, content or save
 format changed; Godot checks were not re-run for a docs-only change. Previous
 baselines stand: harness 355/0, golden `GOLDEN_FAILS=0`, validator clean.
 Still unverified: audio output, the look of the newest UI, exports, CI execution.
