@@ -5,7 +5,38 @@ batch of work** (see "Updating this file" at the bottom). `AGENT.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-08 · Branch `main` · HEAD `c9e9239`
+Last updated: 2026-12-08 · Branch `main` · HEAD `536b84b`
+
+---
+
+## 0. Two agents, one repository (read this first)
+
+This project is worked on by **two agents that never share a machine**: a cloud
+agent (headless Linux VM, no display, no audio device, no export templates) and
+a local agent (the player's own computer, with a GPU, a screen, audio and
+optionally the Godot editor). They share exactly one thing: this git repository
+and these two documents.
+
+| | Cloud agent | Local agent |
+| --- | --- | --- |
+| Runs | Headless Linux VM, no GPU/display/audio | The user's real machine |
+| Can verify | State, saves, content, parsing, harness | Plus: visuals, audio, exported builds, editor import |
+| Cannot verify | Anything visual or audible; exports | Nothing structural — but must re-run the checks it relies on |
+| Owns | `tools/validate_content`, golden path, UI harness runs | Capture/visual review, audio, `tools/build.sh`, playtesting |
+| Writes here | Yes — status, checks, batch log | Yes — same rules, same file |
+
+**The handoff rule:** this file is the shared memory. Whoever finishes a batch
+updates it before stopping, so the other agent starts from facts instead of
+re-deriving them from the diff. Neither agent may assume the other's `user://`
+data, saves or running processes exist — only committed files cross over.
+
+**Starting a session (either agent):** pull `main`, read this file end to end,
+then `AGENT.md`, then the latest entries in `plans/UI-Overhaul-Plan.md`. Check
+§2 (status) and §10 (limitations) before trusting any earlier claim.
+
+**Finishing a batch (either agent):** commit, push, and leave §2, the affected
+sections and §13 accurate. If you could not verify something, add it to §10 —
+the next agent will otherwise treat it as done.
 
 ---
 
@@ -285,20 +316,36 @@ manual screenshot job.
 
 ## 10. Known limitations (honest state)
 
-- **No GPU/display in the base VM.** Screenshots require the private
+### Cloud-only limits (the local agent should close these)
+
+- **No GPU/display in the Cloud VM.** Screenshots require the private
   Xvfb + Mesa lavapipe stack from `tools/setup_capture_env.sh`; without it,
-  visuals cannot be seen at all.
-- **Export templates are absent**, so `tools/build.sh` has never produced a
-  binary here. It fails with instructions rather than obscurely.
-- **The GitHub workflow has never executed from this host.**
+  visuals cannot be seen at all. On a local machine with a display, run the
+  game directly instead — that is the better place to judge layout.
+- **Export templates are absent in the Cloud VM**, so `tools/build.sh` has never
+  produced a binary here. It fails with instructions rather than obscurely. A
+  local machine with templates installed can produce and play the real build.
 - **Audio output is unverified** — headless has no audio device. The tone
-  generation and volume logic are exercised only by construction.
+  generation and volume logic are exercised only by construction. Only the
+  local agent can confirm the tones, the volume slider and the Sound toggle.
+- **The GitHub workflow has never executed from the Cloud VM.** Its steps are
+  written but not observed; treat the first real run as unproven until it
+  passes, and fix the log rather than assuming infrastructure failure.
 - **The newest UI has never been viewed**: the onboarding card, welcome-back
   card, Accessibility and Sound pages, Competencies card and assessment states
   exist and are tested at the state level, but no capture round has looked at
   them.
 - **CI/export coverage is not proof of gameplay feel.** Harness and golden path
   prove state transitions, not readability or fun.
+
+### Still open for whoever gets there first
+
+- A visual pass over every new card/page at 1920×1080 and at a smaller window.
+- One full shift played by hand in Normal mode, then an assessment attempt.
+- A sandbox snapshot exported on one machine and imported on another (the file
+  format is designed for it; it has never crossed machines).
+- Confirm the save-upgrade path against a genuinely old save file, not only a
+  synthesised v4 payload.
 
 ---
 
@@ -358,6 +405,14 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-08 — Agent handoff framing**
+`CONTEXT.md` now opens with §0: the cloud/local split, who can verify what, and
+the pull-read-update-push protocol both agents follow. §10 separates cloud-only
+limits (visuals, audio, exports, CI) from work still open to either agent, so
+the local side knows exactly what it is expected to close. Added a thin
+`AGENTS.md` pointer because local coding agents auto-load that filename rather
+than `AGENT.md`. No code changed; checks were not re-run.
 
 **2026-12-08 — Project memory files**
 Added `CONTEXT.md` (this file) and `AGENT.md` (working rules), including the

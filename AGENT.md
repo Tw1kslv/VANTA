@@ -3,6 +3,50 @@
 Rules for any agent (or human) changing this repository. Read this file, then
 `CONTEXT.md`, then the relevant section of `plans/UI-Overhaul-Plan.md` before
 touching code. This is a Godot 4.7.2 GDScript project presented as a desktop OS.
+`AGENTS.md` is a pointer to this file for tools that auto-load that name.
+
+---
+
+## 0. Which agent are you?
+
+Two agents work this repository and never share a machine. Establish which you
+are before you start; it decides what you must verify.
+
+**Cloud agent** — headless Linux VM. No GPU, display, audio device or export
+templates. You can run the validator, the golden path and the UI harness, and
+you can read code and content. You cannot see the game, hear it, or build a
+binary. Push to `main` through `cloud_git`.
+
+**Local agent** — the user's real computer, normally with a display, audio and
+possibly the Godot editor and export templates. You are the only one who can
+settle layout, readability, sound and exported builds. You may run the game
+directly; the Xvfb screenshot stack is unnecessary unless you are headless too.
+
+Either way, the loop is the same:
+
+1. `git pull` (never force; resolve divergence properly).
+2. Read `CONTEXT.md` §0–§2 and §10 before trusting any earlier claim.
+3. Do one batch of work.
+4. Run the checks for that batch (§3), with the real exit status.
+5. Update `CONTEXT.md` (§1 below) — including anything you could not verify.
+6. Commit and push. One batch, one commit.
+
+Never assume the other agent's saves, `user://` data, running processes or
+installed templates exist. Only committed files cross over.
+
+### Division of labour
+
+| Work | Cloud | Local |
+| --- | --- | --- |
+| State, saves, learning, content, commands | Run and report | Re-run before relying on it |
+| Shell/app layout, spacing, contrast | Code and structural checks only | Inspect on screen, report findings |
+| Audio tones, volume, Sound page | Cannot hear | Confirm by ear |
+| `tools/build.sh`, exported binaries | Cannot run (no templates) | Run and playtest |
+| CI workflow result | Cannot observe | Can watch the run |
+
+When the local agent closes one of the limits listed in `CONTEXT.md` §10, move
+it out of that list and record the evidence in the batch log. Do not leave a
+limitation in place after it has been checked.
 
 ---
 
@@ -41,8 +85,15 @@ rewriting sections.
 - Project root is this repository; `project.godot` is the only entry point.
 - Autoloads: `OSState` (`src/core/os_state.gd`) and `Audio`
   (`src/core/audio.gd`). Main scene: `src/shell/menu.tscn`.
-- Headless is the normal mode here: there is no display or audio device. Run
+- Headless is the Cloud norm: no display, no audio device. Run
   `"$GODOT" --headless --path . --import` after adding or moving resources.
+- On a local machine the engine may live anywhere (PATH, Steam, the editor
+  download). Do not hardcode this workspace's `~/bin` path in scripts or docs;
+  discover it with `command -v godot` / `GODOT_BIN=...` and keep scripts
+  honouring the environment variable.
+- Saves and settings live in Godot's user directory, not the repo:
+  `~/.local/share/godot/app_userdata/VANTA/` on Linux. They are per machine,
+  so a check that passes on one proves nothing about another machine's data.
 - Do not run `npx convex`, package managers or web tooling; this is a Godot
   project with no Node dependency.
 
@@ -59,6 +110,10 @@ Run the smallest set that covers the change, and keep the real exit status
 | State/save/learning/career logic | `tests/golden_path_check.tscn` |
 | Shell, apps, windows, layout, commands | `tests/ui_overhaul_check.tscn` |
 | Docs only | No Godot run; say so |
+
+Re-run after pulling, even if the last agent reported green: results and
+`user://` state are machine-local, and a stale lesson baseline or old save can
+fail a check that passed elsewhere.
 
 Expect exactly:
 
@@ -140,9 +195,10 @@ Remember that `_reset_session()` clears provenance; assign
 
 ## 6. Git
 
-- Branch: `freebuff/87ed54df61d79adeef9991b2`; target `main`. Confirm with
-  `git status` before editing; never discard another chat's or the user's
-  uncommitted work.
+- Target branch `main`; the Cloud workspace works on
+  `freebuff/87ed54df61d79adeef9991b2`. Pull before starting a batch; never
+  discard the other agent's or the user's uncommitted work, and never rewrite
+  published history.
 - **Commit after each phase** with a specific message about *why*. **No AI
   attribution footer, no `Co-Authored-By`, no "Generated with" line.**
 - Push with the `cloud_git` tool (`operation: "push"`), not `git push`. It is
@@ -177,5 +233,7 @@ capture round has actually looked at it.
 - New behaviour has a focused check in the harness, golden path or validator.
 - `CONTEXT.md` is updated (status, sections, batch log).
 - Commit made without attribution and pushed, if a phase was completed.
+- `CONTEXT.md` §0/§10 reflect what this agent could and could not verify, so
+  the next agent knows what to close.
 - The report states what was checked, what was not, and any limitation —
   never present an unrun check as a pass.
