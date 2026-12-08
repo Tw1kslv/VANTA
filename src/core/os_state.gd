@@ -6265,7 +6265,12 @@ func save_info(mode: String = "") -> Dictionary:
 	var version := int(data.get("version", 0))
 	if version < SAVE_MIN_VERSION or version > SAVE_VERSION:
 		return {}
-	if normalize_mode(String(data.get("mode", "normal"))) != target:
+	# The mode is written under `profile`, not at the top level. Reading only the
+	# top level made every Learning and Sandbox save look like it belonged to
+	# Normal, so the launcher reported a save that "could not be matched".
+	var saved_profile: Dictionary = data["profile"] if typeof(data.get("profile")) == TYPE_DICTIONARY else {}
+	var saved_mode := String(data.get("mode", saved_profile.get("mode", "normal")))
+	if normalize_mode(saved_mode) != target:
 		return {}
 	var profile: Dictionary = data["profile"] if typeof(data.get("profile")) == TYPE_DICTIONARY else {}
 	var saved_career: Dictionary = data["career"] if typeof(data.get("career")) == TYPE_DICTIONARY else {}
@@ -6301,7 +6306,13 @@ func save_problem(mode: String = "") -> String:
 			return "The " + mode_label(target) + " save was written by a newer build (format %d). Update VANTA to open it." % version
 		if version < SAVE_MIN_VERSION:
 			return "The " + mode_label(target) + " save is from an unsupported old build (format %d)." % version
-		return "The " + mode_label(target) + " save could not be matched to this mode."
+		# A save that is readable and current was still reported as unmatched,
+		# because this never checked which mode it really belongs to.
+		var profile: Dictionary = (parsed as Dictionary)["profile"] if typeof((parsed as Dictionary).get("profile")) == TYPE_DICTIONARY else {}
+		var saved_mode := normalize_mode(String((parsed as Dictionary).get("mode", profile.get("mode", "normal"))))
+		if saved_mode == target:
+			return ""
+		return "The " + mode_label(target) + " save slot holds a " + mode_label(saved_mode) + " session. Continue " + mode_label(saved_mode) + " to open it."
 	return ""
 
 # An empty mode discards every mode's save, which is what a fresh install and

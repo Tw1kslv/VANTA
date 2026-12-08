@@ -45,7 +45,9 @@ func _ready() -> void:
 	head.add_child(fill)
 	var close := Ui.flat_button("", 12)
 	close.custom_minimum_size = Vector2(26, 22)
-	close.add_child(Ui.icon("close", 12, Ui.TEXT_DIM))
+	var close_glyph := Ui.icon("close", 12, Ui.TEXT_DIM)
+	close_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	close.add_child(close_glyph)
 	close.pressed.connect(_on_skip)
 	head.add_child(close)
 	_title = Ui.label("Welcome to your first shift", 17, Ui.TEXT)
@@ -84,11 +86,12 @@ func show_induction() -> void:
 	visible = true
 	_refresh()
 
+# "Continue working" is always a real action. It used to be disabled until every
+# step was ticked, so the most obvious button on the card did nothing at all.
 func _on_footer() -> void:
-	if OSState.induction_done:
-		OSState.dismiss_induction()
-		visible = false
-		dismissed.emit()
+	OSState.dismiss_induction()
+	visible = false
+	dismissed.emit()
 
 func _on_skip() -> void:
 	OSState.dismiss_induction()
@@ -107,7 +110,6 @@ func _refresh() -> void:
 	if OSState.induction_done:
 		_sub.text = "Induction complete. You know where the work lives on this workstation."
 		_footer.text = "Start working"
-		_footer.disabled = false
 		_footer.add_theme_color_override("font_color", Ui.OK)
 		_skip.text = "Close"
 		_title.text = "First shift ready"
@@ -115,7 +117,6 @@ func _refresh() -> void:
 		_sub.text = "Five quick steps. Do them in any order, then the desk is yours."
 		_footer.text = "Continue working"
 		_footer.add_theme_color_override("font_color", Ui.TEXT_DIM)
-		_footer.disabled = true
 		_skip.text = "Explore on my own"
 	for step in OSState.INDUCTION_STEPS:
 		var key := String(step["key"])

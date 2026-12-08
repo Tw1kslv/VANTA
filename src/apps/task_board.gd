@@ -167,15 +167,15 @@ func _refresh() -> void:
 
 func _row(task: Dictionary) -> Button:
 	var id := String(task["id"])
-	var selected := id == _selected
 	var b := Button.new()
 	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 40)
-	b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.15) if selected else Color(0, 0, 0, 0), 6))
+	b.set_meta("task_id", id)
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.07), 6))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 6))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_paint_row(b, id == _selected)
 	b.pressed.connect(_select.bind(id))
 	var row := HBoxContainer.new()
 	b.add_child(row)
@@ -195,12 +195,28 @@ func _row(task: Dictionary) -> Button:
 	var due := Ui.label(String(task["due"]), 10, DIM)
 	due.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(due)
-	row.add_child(Ui.pill(String(task["priority"]), Ui.DANGER if String(task["priority"]) == "Critical" else DIM))
+	var priority := Ui.pill(String(task["priority"]), Ui.DANGER if String(task["priority"]) == "Critical" else DIM)
+	# The row is the click target; a pill that swallowed the click made the
+	# right-hand side of every task dead to the mouse.
+	priority.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(priority)
 	return b
 
+func _paint_row(button: Button, selected: bool) -> void:
+	var tint := Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.15) if selected else Color(0, 0, 0, 0)
+	button.add_theme_stylebox_override("normal", Ui.box(tint, 6))
+
+# Selecting repaints the rows in place. Rebuilding the list here freed the button
+# whose `pressed` signal was still being delivered, which dropped the release on
+# some platforms and left the board looking unresponsive.
 func _select(id: String) -> void:
+	if id == _selected:
+		return
 	_selected = id
-	_refresh()
+	for child in _list.get_children():
+		if child is Button and child.has_meta("task_id"):
+			_paint_row(child as Button, String(child.get_meta("task_id")) == id)
+	_refresh_detail()
 
 func _refresh_detail() -> void:
 	for c in _detail.get_children():

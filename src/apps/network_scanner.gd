@@ -69,7 +69,7 @@ func _subnet_hosts() -> Array:
 func _sidebar() -> Control:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", Ui.box(SIDE, 0, LINE))
-	p.custom_minimum_size = Vector2(232, 0)
+	p.custom_minimum_size = Vector2(210, 0)
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 12)
 	m.add_theme_constant_override("margin_right", 12)
@@ -149,13 +149,17 @@ func _target_bar() -> Control:
 	row.add_child(cap)
 	cap.add_child(Ui.label("TARGET", 8, DIM))
 	cap.add_child(CyberUi.mono_label(_subnet, 14, Ui.TEXT))
-	var fill := Control.new()
-	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(fill)
+	# The status carries the width so the Scan button can never be pushed past the
+	# window edge and clipped to "Sca".
 	var status := Ui.label("Scanning " + _subnet + "…" if _scanning else "Last scan: " + _last_scan, 10, Ui.ACCENT if _scanning else DIM)
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status.clip_text = true
+	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(status)
 	var scan := CyberUi.action_button("  Scanning…  " if _scanning else "  Scan  ", Ui.ACCENT)
+	scan.size_flags_horizontal = Control.SIZE_SHRINK_END
 	scan.custom_minimum_size = Vector2(92, 30)
 	scan.disabled = _scanning
 	scan.pressed.connect(_scan)
@@ -219,10 +223,10 @@ func _host_card() -> Control:
 func _host_header() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	row.add_child(CyberUi.table_label("IP", 120, 9, DIM))
-	row.add_child(CyberUi.table_label("HOSTNAME", 150, 9, DIM))
+	row.add_child(CyberUi.table_label("IP", 96, 9, DIM))
+	row.add_child(CyberUi.table_label("HOSTNAME", 124, 9, DIM))
 	row.add_child(CyberUi.table_label("ROLE", 0, 9, DIM))
-	row.add_child(CyberUi.table_label("LATENCY", 64, 9, DIM))
+	row.add_child(CyberUi.table_label("LATENCY", 56, 9, DIM))
 	return row
 
 func _host_row(host: Dictionary) -> Button:
@@ -230,10 +234,10 @@ func _host_row(host: Dictionary) -> Button:
 	var b := CyberUi.selected_row_button(30) if ip == _selected_ip else CyberUi.row_button(30)
 	var row := CyberUi.row_content(b)
 	row.add_child(CyberUi.mono_label(ip, 10, Ui.ACCENT if ip == _selected_ip else Ui.TEXT))
-	row.add_child(CyberUi.table_label(String(host["hostname"]), 150, 10, Ui.TEXT))
+	row.add_child(CyberUi.table_label(String(host["hostname"]), 124, 10, Ui.TEXT))
 	row.add_child(CyberUi.table_label(String(host["role"]), 0, 10, DIM))
 	var latency := Ui.label(str(int(host["latency"])) + " ms", 10, Ui.OK)
-	latency.custom_minimum_size = Vector2(64, 0)
+	latency.custom_minimum_size = Vector2(56, 0)
 	row.add_child(latency)
 	b.pressed.connect(_pick_host.bind(ip))
 	return b
@@ -248,7 +252,7 @@ func _pick_host(ip: String) -> void:
 
 func _detail_card() -> Control:
 	var p := CyberUi.card(LINE)
-	p.custom_minimum_size = Vector2(432, 0)
+	p.custom_minimum_size = Vector2(380, 0)
 	var v := CyberUi.inner(p, 14)
 	var host := OSState.host_by_ip(_selected_ip)
 	if host.is_empty():

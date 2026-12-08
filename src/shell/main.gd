@@ -1,7 +1,9 @@
 extends Control
 
 const TASKBAR_H := 56.0
-const IDLE_LOCK_SECONDS := 180.0
+# Long enough to read a report or a mail thread without the workstation locking
+# itself mid-sentence. The lock stays available from quick settings and Ctrl+L.
+const IDLE_LOCK_SECONDS := 900.0
 const Z_OVERLAY := 200
 const Z_TASK_VIEW := 260
 const Z_INDUCTION := 300
@@ -54,6 +56,7 @@ var power_button: Button
 var clock_button: Control = null
 var onboarding_card: PanelContainer = null
 var _welcome_closed := false
+var _shift_summary: ShiftSummary = null
 var calendar_flyout: CalendarFlyout = null
 
 var _jump_actions: Array = []
@@ -1048,6 +1051,9 @@ func _show_induction_if_needed() -> void:
 		induction.show_induction()
 	else:
 		induction.visible = false
+	# The two cards share the top-right corner, so showing or hiding one always
+	# re-evaluates the other.
+	_refresh_onboarding()
 
 func _on_induction_launch(app_id: String) -> void:
 	if app_id == "start":
@@ -1059,6 +1065,7 @@ func _on_induction_launch(app_id: String) -> void:
 func _on_induction_dismissed() -> void:
 	if induction != null:
 		induction.visible = false
+	_refresh_onboarding()
 
 func _build_task_view() -> void:
 	task_view = TaskView.new()
@@ -2302,7 +2309,7 @@ func lock(end_of_shift: bool = false) -> void:
 func _on_unlocked() -> void:
 	if OSState.shift_over():
 		OSState.save_game()
-		get_tree().change_scene_to_file("res://src/shell/menu.tscn")
+		_show_shift_summary()
 		return
 	if lock_layer != null:
 		lock_layer.queue_free()
@@ -2314,6 +2321,25 @@ func _on_shift_ended() -> void:
 	OSState.save_game()
 	Audio.play("end")
 	lock(true)
+
+# The shift used to end by dropping the player back on the launcher with no
+# account of what they had done. Signing in after 17:00 now lands on this card
+# first; the launcher is one click behind it.
+func _show_shift_summary() -> void:
+	if _shift_summary != null and is_instance_valid(_shift_summary):
+		return
+	if lock_layer != null:
+		lock_layer.queue_free()
+		lock_layer = null
+	_shift_summary = ShiftSummary.new()
+	_shift_summary.name = "ShiftSummary"
+	add_child(_shift_summary)
+	_shift_summary.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shift_summary.closed.connect(_leave_shift)
+	_shift_summary.setup()
+
+func _leave_shift() -> void:
+	get_tree().change_scene_to_file("res://src/shell/menu.tscn")
 
 func _process(delta: float) -> void:
 	if lock_layer == null:
@@ -2356,8 +2382,12 @@ func _refresh_onboarding() -> void:
 		c.queue_free()
 	var progress := OSState.onboarding_progress()
 	var resuming := OSState.resumed and not _welcome_closed
-	var guiding := not OSState.onboarding_dismissed() and not bool(progress["complete"])
-	onboarding_card.visible = resuming or guiding
+	# The induction card occupies the same top-right corner. Drawing this card
+	# over it hid the induction's close button, so a click meant for "✕" landed
+	# here and the first-day card looked impossible to dismiss.
+	var induction_open := induction != null and is_instance_valid(induction) and induction.visible
+	var guiding := not OSState.onboarding_dismissed() and not bool(progress["complete"]) and not induction_open
+	onboarding_card.visible = (resuming or guiding) and not induction_open
 	if not onboarding_card.visible:
 		return
 	var margin := MarginContainer.new()

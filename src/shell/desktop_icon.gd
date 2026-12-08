@@ -25,6 +25,9 @@ func setup(text: String, kind: String, tint: Color, pixel: int = 34) -> void:
 	icon_px = pixel
 	custom_minimum_size = CELL
 	size = CELL
+	# A long file name used to wrap mid-word ("assessment_checkli / st.txt").
+	# The caption is shortened at a word boundary and the full name is here.
+	tooltip_text = text
 	add_to_group("desktop_icons")
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -57,7 +60,7 @@ func _rebuild() -> void:
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(ic)
 	var label_size := 12 if icon_px >= 40 else (11 if icon_px >= 30 else 10)
-	var l := Ui.label(label_text, label_size, Ui.TEXT)
+	var l := Ui.label(_caption_text(), label_size, Ui.TEXT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Autowrap plus an overrun mode collapses a Label to a 1 px-high strip (Godot
 	# gives up on the wrap height when it also has to trim), which made every
@@ -65,6 +68,17 @@ func _rebuild() -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(l)
+
+# Two short lines at most: cut at a space when there is one, otherwise leave an
+# ellipsis instead of letting the font break a file name in the middle of it.
+func _caption_text() -> String:
+	if label_text.length() <= 22:
+		return label_text
+	var cut := label_text.substr(0, 21)
+	var space := cut.rfind(" ")
+	if space > 8:
+		cut = cut.substr(0, space)
+	return cut.rstrip(" ._-") + "…"
 
 func place(at_cell: Vector2i) -> void:
 	cell = at_cell

@@ -10,6 +10,26 @@ func _check(ok: bool, label: String) -> void:
 func _on_prompt_answered(ok: bool, answer: Array) -> void:
 	answer[0] = ok
 
+# A real click through the viewport, so a control that looks present but never
+# receives the mouse fails the check.
+func _click_now(main, spot: Vector2) -> void:
+	var window_spot: Vector2 = main.get_viewport().get_final_transform() * spot
+	var motion := InputEventMouseMotion.new()
+	motion.position = window_spot
+	motion.global_position = window_spot
+	main.get_viewport().push_input(motion)
+	await get_tree().process_frame
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT
+		event.pressed = pressed
+		event.position = window_spot
+		event.global_position = window_spot
+		main.get_viewport().push_input(event)
+		await get_tree().process_frame
+	await get_tree().process_frame
+
 func _app_by_name(title: String) -> Dictionary:
 	for app in OSState.apps:
 		if String(app["name"]) == title:
@@ -1262,6 +1282,120 @@ func _ready() -> void:
 	OSState.delete_sandbox_snapshot(snap_id)
 	OSState.delete_sandbox_snapshot(imported)
 	OSState.enter_game_mode("normal")
+
+	# --- Every registered application builds ---------------------------------
+	# `learning` is opened in Learning Mode below, which is the only mode that
+	# grants it.
+	var app_ids: Array = ["explorer", "soc", "settings", "notes", "calc", "photos", "archive", "terminal", "taskmgr", "compmgmt", "rdp", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes", "report", "career", "pdf", "browser", "viewer"]
+	var dead_apps: Array = []
+	for raw_id in app_ids:
+		var app_id := String(raw_id)
+		# A mode-gated app is a permission decision, not a dead window.
+		if not OSState.can_launch_app(app_id):
+			continue
+		var opened = main.windows.open(app_id)
+		if opened == null or opened.content == null:
+			dead_apps.append(app_id)
+			continue
+		main.windows.close(opened)
+	await get_tree().process_frame
+	_check(dead_apps.is_empty(), "every registered app builds a window")
+	if not dead_apps.is_empty():
+		print("apps that did not open: " + str(dead_apps))
+
+	# --- Task Board takes real clicks ---------------------------------------
+	var board = main.windows.open("taskboard")
+	for i in range(4):
+		await get_tree().process_frame
+	_check(board != null and board.content != null, "the task board opens")
+	if board != null and board.content != null:
+		var rows: Array = []
+		for node in board.content.find_children("*", "Button", true, false):
+			var b := node as Button
+			if b.has_meta("task_id"):
+				rows.append(b)
+		_check(rows.size() >= 2, "the board lists task rows")
+		if rows.size() >= 2:
+			var before := String(board.content._selected)
+			await _click_now(main, (rows[1] as Button).get_global_rect().get_center())
+			var picked := String(board.content._selected)
+			_check(picked != before, "clicking a task row selects it")
+			var fresh: Array = []
+			for node in board.content.find_children("*", "Button", true, false):
+				var b := node as Button
+				if b.has_meta("task_id") and String(b.get_meta("task_id")) != picked:
+					fresh.append(b)
+			_check(not fresh.is_empty(), "the list still holds its other rows after a selection")
+			if not fresh.is_empty():
+				var rect := (fresh[0] as Button).get_global_rect()
+				await _click_now(main, Vector2(rect.end.x - 24.0, rect.get_center().y))
+				_check(String(board.content._selected) == String((fresh[0] as Button).get_meta("task_id")), "a click on the row's right-hand side selects it too")
+		main.windows.close(board)
+
+	# --- The first-day card can be dismissed --------------------------------
+	OSState.reopen_induction()
+	main._show_induction_if_needed()
+	await get_tree().process_frame
+	var card = main.induction
+	_check(card != null and card.visible, "the first-day card can be shown")
+	_check(main.onboarding_card == null or not main.onboarding_card.visible, "the first-day card leaves the induction card's buttons reachable")
+	if card != null and card.visible:
+		await _click_now(main, (card._footer as Button).get_global_rect().get_center())
+		_check(not card.visible and OSState.induction_dismissed, "Continue working closes the first-day card")
+
+	# --- Window chrome and headers fit --------------------------------------
+	_check(float(main.IDLE_LOCK_SECONDS) >= 600.0, "the idle lock does not interrupt ordinary reading")
+	var netscan = main.windows.open("netscan")
+	for i in range(4):
+		await get_tree().process_frame
+	var scan_text := ""
+	var scan_right := 0.0
+	if netscan != null and netscan.content != null:
+		for node in netscan.content.find_children("*", "Button", true, false):
+			var b := node as Button
+			if String(b.text).strip_edges() == "Scan":
+				scan_text = String(b.text)
+				scan_right = b.get_global_rect().end.x
+		_check(scan_text != "", "the network scanner offers its Scan button")
+		var content_right: float = (netscan.content as Control).get_global_rect().end.x
+		_check(content_right >= scan_right - 0.5, "the Scan button fits inside the window instead of clipping")
+		if content_right < scan_right - 0.5:
+			print("scan right=%.1f content right=%.1f window width=%.1f" % [scan_right, content_right, netscan.size.x])
+		main.windows.close(netscan)
+
+	# --- A Learning save belongs to Learning --------------------------------
+	OSState.enter_game_mode("learning")
+	await get_tree().process_frame
+	var guide = main.windows.open("learning")
+	_check(guide != null and guide.content != null, "the learning guide builds in Learning Mode")
+	if guide != null:
+		main.windows.close(guide)
+	await get_tree().process_frame
+	OSState.save_game()
+	_check(not OSState.save_info("learning").is_empty(), "a Learning save is recognised as a Learning save")
+	_check(OSState.save_problem("learning") == "", "the launcher does not call the Learning save unmatched")
+	OSState.enter_game_mode("normal")
+	await get_tree().process_frame
+
+	# --- Shift end explains itself -----------------------------------------
+	var summary := ShiftSummary.new()
+	add_child(summary)
+	summary.setup()
+	await get_tree().process_frame
+	_check(summary.find_children("*", "Label", true, false).size() >= 4, "the end of a shift reports what it produced")
+	_check(summary.is_in_group("modal"), "the shift summary blocks the desktop behind it")
+	summary.queue_free()
+
+	var long_icon := DesktopIcon.new()
+	long_icon.setup("assessment_checklist.txt", "file", Color.WHITE, 34)
+	add_child(long_icon)
+	await get_tree().process_frame
+	var caption := ""
+	for node in long_icon.find_children("*", "Label", true, false):
+		caption = (node as Label).text
+	_check(caption.ends_with("…"), "a long desktop caption ends in an ellipsis instead of breaking mid-word")
+	_check(long_icon.tooltip_text == "assessment_checklist.txt", "the full name stays available on the tooltip")
+	long_icon.queue_free()
 
 	print("FAILS=" + str(fails))
 	get_tree().quit()

@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-08 · Branch `main` · HEAD `ce27d40`
+Last updated: 2026-12-08 · Branch `main` · HEAD `a040cd2` at the start of this batch
 
 ---
 
@@ -68,10 +68,14 @@ Source plans (read for intent, not as a task list):
   migration, competencies, assessment mode, audio, first-ten-minutes card,
   golden-path test, second engagement pack, accessibility, session continuity,
   localization readiness).
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **355 passes,
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **374 passes,
   `FAILS=0`**; `tests/golden_path_check.tscn` **`GOLDEN_FAILS=0`**;
   `tools/validate_content.tscn` **`CONTENT_FAILS=0`**, `ENGAGEMENTS=2`,
   `STRINGS=25`, `WARNINGS=0`.
+- The seven defects from the local playthrough are fixed in code (§13). They are
+  verified headless only: the harness now clicks the Task Board and the
+  first-day card with real mouse events, but nobody has looked at the changed
+  layout on a display.
 - Local playthrough 2026-12-08 (Windows host, 1920×1080, driven through
   computer use): launcher → Continue → one shift played to its 17:00 end, using
   Start/search, Network Scanner, Task Board, Terminal, the idle lock and the
@@ -348,18 +352,17 @@ manual screenshot job.
 
 ### Still open for whoever gets there first
 
-- **Found by hand on 2026-12-08, none fixed yet** (details in §13):
-  Task Board rows and its `Reopen` button ignore clicks; the first-day card
-  never dismisses; Network Scanner clips its `Scan` button; desktop shortcut
-  captions break mid-word; shift end returns to the launcher with no summary;
-  the launcher always shows "The Learning save could not be matched to this
-  mode"; and idle auto-lock fires during ordinary reading.
-- **Seventeen of the 26 app ids are opened by no check at all.**
-  `tests/ui_overhaul_check.gd` opens only `soc`, `rdp`, `terminal`, `settings`,
-  `notes`, `learning`, `explorer`, `compmgmt` and `calc`. The Task Board, Mail,
-  Portal, Report, Career, NetScan, Packets, VulnScan, Logs, Hashes, Chat, Task
-  Manager, PDF, Browser, Viewer, Photos and Archive have no harness case, which
-  is why a dead Task Board could ship behind 355 green assertions.
+- **The seven playthrough defects are fixed but not viewed.** Task Board
+  clicks, the first-day card, the Network Scanner header, desktop captions, the
+  shift summary, the Learning-save note and the idle lock all changed; the
+  harness proves the behaviour, no capture round has seen the result. A visual
+  pass is still the first thing to do on a machine with a display.
+- **The app-coverage hole is closed.** The harness now opens every registered
+  app id (all but `learning`, which is opened in Learning Mode), so a window
+  that fails to build fails a check instead of hiding behind a green count.
+- **The harness clicks at control centres and row edges.** It proves hit
+  testing for the cases it covers; it is not a substitute for a person using
+  the apps.
 - A visual pass over every new card/page at 1920×1080 and at a smaller window.
 - One full shift played by hand in Normal mode, then an assessment attempt.
 - A sandbox snapshot exported on one machine and imported on another (the file
@@ -370,6 +373,14 @@ manual screenshot job.
 ---
 
 ## 11. Gotchas that have already cost time
+
+- **Two cards shared the top-right corner.** The induction card and the
+  first-day card were both anchored there, so the later one covered the
+  induction's close button and "the card never dismisses" was really "the click
+  hits another card". Check corner placement before trusting a click report.
+- **`save_info()` read the save mode from the top level.** The payload writes
+  it under `profile`, so every Learning and Sandbox save looked like Normal and
+  `save_problem()` reported "could not be matched to this mode".
 
 - **GDScript warnings are errors** in this project (untyped inference on typed
   vars, `String(int)`, shadowing a Node method name, unused signals).
@@ -398,7 +409,16 @@ future request is open-ended: localise the lesson prose, a third engagement
 pack, an actual playable export on a host with templates, a visual pass over the
 new cards/pages, and a real audio-device check.
 
-Ranked after the 2026-12-08 playthrough (each is a proposal, not a commitment):
+The seven items ranked after the 2026-12-08 playthrough are now **done** (§13)
+except where noted below. What is left:
+
+- A visual pass over the changed screens on a display: the Task Board, the
+  Network Scanner header, the shift summary, the first-day card and desktop
+  captions.
+- Play the last hour of a shift again to see the summary arrive after the
+  shift-end sign-in, which no automated check can judge.
+
+Original ranking, kept for the reasoning behind each fix:
 
 1. **Make the Task Board clickable, with a harness case first.** It is the hub
    of the engagement and it is dead to the mouse. Write the failing
@@ -450,6 +470,38 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-08 — Seven fixes from the local playthrough**
+Worked through the ranked list the local agent left, in order.
+
+1. **Task Board clicks.** Selection repaints rows in place instead of freeing
+   the button whose `pressed` signal is still being delivered, and the priority
+   pill no longer swallows clicks on the right-hand side of a row.
+2. **First-day card.** The induction card and the first-day card both sat in the
+   top-right corner, so the first-day card covered the induction's "✕". The
+   first-day card is now hidden while the induction is open and re-evaluated
+   when it closes; "Continue working" dismisses instead of being disabled.
+3. **Coverage.** The harness opens every registered app id (26 windows; the
+   learning guide opens in Learning Mode), so an app that fails to build fails
+   the run.
+4. **Layout.** Network Scanner column widths and the detail card were reduced
+   so the content fits its 1020 px window and `Scan` is no longer clipped;
+   desktop captions now end in an ellipsis instead of breaking a file name
+   mid-word, with the full name on the tooltip.
+5. **Shift end.** A new `src/shell/shift_summary.gd` card shows objectives,
+   evidence, tasks left open and the career line after the 17:00 sign-in, then
+   returns to the launcher.
+6. **Learning save note.** `save_info()` read the mode from the top level while
+   the payload stores it under `profile`, so every Learning save looked
+   unmatched. `save_problem()` now compares modes and explains a real mismatch
+   instead of always reporting one.
+7. **Idle lock.** 180 s to 900 s: the workstation no longer locks during a
+   report or mailbox read. Quick settings and Ctrl+L still lock on purpose.
+
+Checks: harness **374 passes, `FAILS=0`** (no `SCRIPT ERROR` / `Parse Error`),
+golden **`GOLDEN_FAILS=0`**, validator **`CONTENT_FAILS=0`, `WARNINGS=0`**.
+Unverified: every changed pixel (no display here), the audio, and the shift
+summary as a player meets it.
 
 **2026-12-08 — Local playthrough (shell + apps reviewed by hand)**
 Local agent, Windows host, 1920×1080, driven with computer use: launcher →
