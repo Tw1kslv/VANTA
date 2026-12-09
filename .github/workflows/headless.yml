@@ -66,6 +66,22 @@ jobs:
             exit 1
           fi
 
+      - name: Run the performance budget
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . res://tools/perf_check.tscn 2>&1 | tee /tmp/perf.log
+          grep -q "^PERF_FAILS=0" /tmp/perf.log
+
+      - name: Run the pseudo-locale stress check
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --path . res://tests/locale_stress_check.tscn 2>&1 | tee /tmp/locale.log
+          if grep -qE "^(SCRIPT ERROR|Parse Error)" /tmp/locale.log; then
+            echo "::error::script errors in the locale log"
+            exit 1
+          fi
+          grep -q "^LOCALE_FAILS=0" /tmp/locale.log
+
       - name: Upload log
         if: always()
         uses: actions/upload-artifact@v4
@@ -97,6 +113,11 @@ jobs:
         run: |
           set -euo pipefail
           tools/screenshots.sh
+
+      - name: Compare against the baseline
+        run: |
+          set -euo pipefail
+          tools/screenshot_diff.sh
 
       - name: Upload the capture sheet
         uses: actions/upload-artifact@v4

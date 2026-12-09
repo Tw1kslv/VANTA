@@ -64,6 +64,8 @@ func _build() -> void:
 	var bundle := _bundle_card()
 	if bundle != null:
 		v.add_child(bundle)
+	if bool(req["submitted"]):
+		v.add_child(_review_card())
 
 func _mission_card(req: Dictionary) -> Control:
 	var p := CyberUi.card(LINE)
@@ -96,6 +98,10 @@ func _mission_card(req: Dictionary) -> Control:
 	v.add_child(pills)
 	pills.add_child(Ui.pill(str(int(req["evidence"])) + " / " + str(int(req["evidence_needed"])) + " evidence", Ui.ACCENT))
 	pills.add_child(Ui.pill("%d of %d findings reviewed" % [int(req["reviewed"]), int(req["findings"])], DIM))
+	# The case chain is invisible state unless an app shows it, so this is where
+	# a player sees which of the four tools is still missing.
+	var case_now := OSState.case_progress()
+	pills.add_child(Ui.pill("Case %d of %d tools" % [int(case_now["done"]), int(case_now["total"])], Ui.OK if bool(case_now["complete"]) else Ui.WARN))
 	pills.add_child(Ui.pill("Lead " + String(OSState.mission["lead"]), DIM))
 	if bool(req["submitted"]):
 		v.add_child(Ui.label("Delivered. The report is with the client lead.", 11, Ui.OK))
@@ -143,6 +149,40 @@ func _document_card() -> Control:
 	open_folder.custom_minimum_size = Vector2(0, 30)
 	open_folder.pressed.connect(_open_path.bind("/Documents/Clients/ACME"))
 	buttons.add_child(open_folder)
+	return p
+
+# The review is the difference between "the boxes were ticked" and "the work
+# holds up". It reads the delivered state, so it cannot be gamed by wording.
+func _review_card() -> Control:
+	var review := OSState.report_review_saved()
+	if review.is_empty():
+		review = OSState.report_review()
+	var p := CyberUi.card(LINE)
+	var v := CyberUi.inner(p, 14)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	var title := Ui.label("Quality review", 12, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var score := int(review.get("score", 0))
+	var tone := Ui.OK if score >= 75 else (Ui.WARN if score >= 55 else Ui.DANGER)
+	head.add_child(Ui.pill(str(score) + " / 100 · " + String(review.get("grade", "Weak")), tone))
+	for raw in (review.get("checks", []) as Array):
+		var check: Dictionary = raw
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		var mark := Ui.icon("check" if bool(check["ok"]) else "dot", 10, Ui.OK if bool(check["ok"]) else Ui.WARN)
+		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(mark)
+		var label := Ui.label(String(check["label"]), 10, Ui.TEXT if bool(check["ok"]) else Ui.TEXT_DIM)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		row.add_child(Ui.label(String(check["detail"]), 9, DIM))
+	var gaps: Array = review.get("gaps", [])
+	if not gaps.is_empty():
+		v.add_child(Ui.label("Next time: " + ", ".join(PackedStringArray(gaps)) + ".", 9, DIM))
 	return p
 
 func _bundle_card() -> Control:

@@ -786,6 +786,8 @@ func packets_matching(filter: String) -> Array:
 		var hay := ("%s %s %s %s %s %s" % [p["src"], p["dst"], p["protocol"], p["info"], p["src_port"], p["dst_port"]]).to_lower()
 		if _query_matches(hay, needle):
 			out.append(p)
+	if not out.is_empty() and _case_indicator(needle):
+		note_case_step("packet")
 	return out
 
 func event_counts() -> Dictionary:
@@ -813,6 +815,8 @@ func filtered_events(source: String, search: String, level: String = "All") -> A
 		if needle != "" and not _query_matches(hay, needle):
 			continue
 		out.append(e)
+	if not out.is_empty() and _case_indicator(needle):
+		note_case_step("log")
 	return out
 
 func _query_matches(hay: String, query: String) -> bool:
@@ -3440,6 +3444,9 @@ var _mission_ready := false
 var _evidence_seq := 0
 var _report_submitted := false
 var _report_bundle := ""
+var _report_review: Dictionary = {}
+var terminal_history: Array = []
+var case_steps: Dictionary = {}
 
 func _build_company() -> void:
 	if _company_ready:
@@ -3483,7 +3490,7 @@ func _build_company() -> void:
 		{"id": "t2", "title": "Gather publicly available information", "status": "Completed", "priority": "Medium", "due": "Dec 8", "detail": "Collect domains, certificates and anything else that is publicly reachable before active testing.", "objectives": ["Enumerate ACME domains", "Record public infrastructure", "Save findings to the client folder"]},
 		{"id": "t3", "title": "Perform network discovery", "status": "In progress", "priority": "High", "due": "Dec 9", "detail": "Map the external address space and record which services answer. Keep the scan rate conservative.", "objectives": ["Scan 10.20.4.0/24", "Record open ports", "Store the scan output as evidence"]},
 		{"id": "t4", "title": "Analyze discovered services", "status": "Pending", "priority": "High", "due": "Dec 9", "detail": "Fingerprint the services found during discovery and flag anything that looks out of date or exposed.", "objectives": ["Identify versions", "Flag exposed admin interfaces", "Note default certificates"]},
-		{"id": "t5", "title": "Investigate vulnerabilities", "status": "Pending", "priority": "Critical", "due": "Dec 10", "detail": "Validate suspected weaknesses in the lab before writing them up. Never test outside the agreed scope.", "objectives": ["Review default credentials", "Confirm impact", "Capture the filtered packet stream"]},
+		{"id": "t5", "title": "Investigate vulnerabilities", "status": "Pending", "priority": "Critical", "due": "Dec 10", "detail": "Validate suspected weaknesses in the lab before writing them up. Never test outside the agreed scope.", "objectives": ["Review default credentials", "Confirm impact", "Capture the filtered packet stream", "Correlate the Luminous Mantle case across four tools"]},
 		{"id": "t6", "title": "Collect evidence", "status": "Pending", "priority": "Medium", "due": "Dec 10", "detail": "Every finding needs reproducible evidence stored with the engagement.", "objectives": ["Hash a collected artifact", "Filter the captured logs", "Export the evidence summary"]},
 		{"id": "t7", "title": "Submit final report", "status": "Pending", "priority": "High", "due": "Dec 11", "detail": "Write the assessment report with an executive summary, findings and remediation guidance, then submit it to the lead.", "objectives": ["Write executive summary", "Document each finding", "Submit to Priya Nair"]},
 	]
@@ -3719,6 +3726,144 @@ func collect_evidence(task_id: String, index: int, kind: String, title: String, 
 		evidence_changed.emit()
 		career_changed.emit()
 	return out
+
+# --- The Luminous Mantle case -------------------------------------------
+# One incident that only closes when four tools agree. Each tool records the
+# step it can prove, and the fourth one writes the finding, so the objective
+# cannot be ticked by opening a menu.
+const CASE_STEPS := ["alert", "log", "packet", "hash"]
+const CASE_INDICATORS := ["luminous", "185.220.101.45", "update-checker", "invoice"]
+
+func _case_indicator(text: String) -> bool:
+	for marker in CASE_INDICATORS:
+		if text.contains(String(marker)):
+			return true
+	return false
+
+func case_step_label(step: String) -> String:
+	match step:
+		"alert":
+			return "Read the alert queue"
+		"log":
+			return "Filter the event log for the indicator"
+		"packet":
+			return "Find the callback in the packet capture"
+		"hash":
+			return "Hash the quarantined artefact"
+	return step
+
+func note_case_step(step: String) -> void:
+	if not CASE_STEPS.has(step):
+		return
+	if bool(case_steps.get(step, false)):
+		return
+	case_steps[step] = true
+	if case_complete():
+		_record("t5", 3, "finding", "Luminous Mantle case correlated", "The alert, the log line, the packet and the artefact hash all point at 185.220.101.45.", "SOC Sentinel", "just now")
+		notify("Case closed: the Luminous Mantle indicators agree across four tools.")
+		evidence_changed.emit()
+		career_changed.emit()
+
+func note_hash_checked(label: String) -> void:
+	if _case_indicator(label.to_lower()):
+		note_case_step("hash")
+
+func case_progress() -> Dictionary:
+	var done := 0
+	for step in CASE_STEPS:
+		if bool(case_steps.get(step, false)):
+			done += 1
+	return {"done": done, "total": CASE_STEPS.size(), "complete": done == CASE_STEPS.size()}
+
+func case_complete() -> bool:
+	return bool(case_progress()["complete"])
+
+# --- Report review -------------------------------------------------------
+# Submission used to prove only that the boxes were ticked. The review reads
+# the delivered work and returns a score, so the last step of the engagement
+# teaches something instead of just closing a task.
+func _review_check(id: String, label: String, ok: bool, detail: String, weight: int) -> Dictionary:
+	return {"id": id, "label": label, "ok": ok, "detail": detail, "weight": weight}
+
+func report_review() -> Dictionary:
+	_build_mission()
+	var checks: Array = []
+	var evidence_count := evidence.size()
+	checks.append(_review_check("evidence", "At least %d evidence items" % REPORT_EVIDENCE_TARGET, evidence_count >= REPORT_EVIDENCE_TARGET, "%d collected" % evidence_count, 20))
+	var kinds := evidence_counts()
+	var kind_count := 0
+	for key in kinds.keys():
+		if String(key) != "total" and int(kinds[key]) > 0:
+			kind_count += 1
+	checks.append(_review_check("kinds", "Evidence from three or more tools", kind_count >= 3, "%d kinds" % kind_count, 15))
+	var sources := {}
+	for raw in evidence:
+		sources[String((raw as Dictionary).get("source", ""))] = true
+	checks.append(_review_check("sources", "Evidence from three or more sources", sources.size() >= 3, "%d sources" % sources.size(), 10))
+	var reviewed := reviewed_vulns.size()
+	checks.append(_review_check("reviewed", "Every finding reviewed", vulnerabilities.size() > 0 and reviewed >= vulnerabilities.size(), "%d of %d" % [reviewed, vulnerabilities.size()], 15))
+	var open := 0
+	for raw in tasks:
+		if String((raw as Dictionary)["status"]) != "Completed":
+			open += 1
+	checks.append(_review_check("tasks", "Every task closed", open == 0, "%d open" % open, 15))
+	var case_done := case_complete()
+	checks.append(_review_check("case", "The case is correlated across four tools", case_done, "%d of %d steps" % [int(case_progress()["done"]), int(case_progress()["total"])], 10))
+	var document := String(resolve(report_path()).get("content", ""))
+	checks.append(_review_check("document", "The report document is written", document.length() > 400, "%d characters" % document.length(), 15))
+	var score := 0
+	var gaps: Array = []
+	for raw in checks:
+		var check: Dictionary = raw
+		if bool(check["ok"]):
+			score += int(check["weight"])
+		else:
+			gaps.append(String(check["label"]))
+	var grade := "Weak"
+	if score >= 90:
+		grade = "Excellent"
+	elif score >= 75:
+		grade = "Strong"
+	elif score >= 55:
+		grade = "Adequate"
+	return {"score": score, "grade": grade, "checks": checks, "gaps": gaps, "at": sim_long_stamp()}
+
+func report_review_saved() -> Dictionary:
+	return _report_review.duplicate(true)
+
+# --- Next day ------------------------------------------------------------
+# The shift ends at 17:00 and the day only advances when the player asks for
+# it. A delivered engagement closes; the next day opens the other pack on the
+# same machine, with the same rules.
+func begin_next_day() -> bool:
+	if not shift_over():
+		return false
+	shift_day += 1
+	shift_minutes = 0.0
+	_shift_accum = 0.0
+	_shift_warned = false
+	if _report_submitted:
+		var next := EngagementCatalog.next_id(engagement_id)
+		if next != "" and next != engagement_id:
+			engagement_id = next
+			engagement_seed = absi(engagement_seed) + 1
+			_rebuild_engagement()
+	save_game()
+	return true
+
+func _rebuild_engagement() -> void:
+	_company_ready = false
+	_mission_ready = false
+	evidence = []
+	objectives = {}
+	reviewed_vulns = {}
+	_report_submitted = false
+	_report_bundle = ""
+	_report_review = {}
+	_evidence_seq = 0
+	tasks = []
+	mission = {}
+	_build_mission()
 
 func report_requirements() -> Dictionary:
 	_build_mission()
@@ -3965,6 +4110,7 @@ func report_submit() -> bool:
 		return false
 	_record("t7", 2, "report", "Final report submitted", "Delivered the ACME assessment report to " + String(mission["lead"]) + ".", "Report", "just now")
 	_report_bundle = bundle
+	_report_review = report_review()
 	report_write_document()
 	var attachments: Array = []
 	if bundle != "":
@@ -5297,6 +5443,10 @@ func mark_learning_intro() -> void:
 func note_app_opened(app_id: String) -> void:
 	if app_id == "":
 		return
+	# The alert queue is the entry point of the case: opening it is the first
+	# of the four tools that have to agree before the finding is recorded.
+	if app_id == "soc":
+		note_case_step("alert")
 	launched_apps.append(app_id)
 	while launched_apps.size() > 40:
 		launched_apps.pop_front()
@@ -5814,7 +5964,7 @@ func sandbox_identity() -> Dictionary:
 const SAVE_FILE := "session.save"
 # Saves move forward, never sideways: a file written by an older build is
 # upgraded key by key, and only a file from a newer build is refused.
-const SAVE_VERSION := 5
+const SAVE_VERSION := 6
 const SAVE_MIN_VERSION := 3
 const MIN_BRIGHTNESS := 15
 const SHIFT_START_MIN := 9 * 60
@@ -6422,6 +6572,9 @@ func _reset_session() -> void:
 	reviewed_vulns = {}
 	_report_submitted = false
 	_report_bundle = ""
+	_report_review = {}
+	terminal_history = []
+	case_steps = {}
 	_evidence_seq = 0
 	career = {}
 	career_paths = []
@@ -6632,11 +6785,9 @@ func load_game() -> bool:
 	_apply_saved(data)
 	# Set after the reset, which clears the per-session provenance fields.
 	save_upgraded_from = upgraded_from
-	if shift_over():
-		shift_day += 1
-		shift_minutes = 0.0
-		_shift_accum = 0.0
-		_shift_warned = false
+	# The day used to roll forward here, which showed day 2 with day 1's
+	# finished board. The clock stays at the end of the shift; the player
+	# advances the day with begin_next_day(), from the shift summary.
 	session_ready = true
 	# A migrated save is rewritten on the next autosave, not left in the old
 	# format where the next upgrade would have to handle it again.
@@ -6687,6 +6838,14 @@ func _migrate_step(data: Dictionary, from: int) -> void:
 			data["onboarding"] = _onboarding_defaults()
 		if typeof(data.get("engagement")) != TYPE_DICTIONARY:
 			data["engagement"] = {"id": EngagementCatalog.default_id(), "seed": 0}
+	if from < 6:
+		# v6 added the report review, the case chain and terminal history.
+		if typeof(data.get("report_review")) != TYPE_DICTIONARY:
+			data["report_review"] = {}
+		if typeof(data.get("case")) != TYPE_DICTIONARY:
+			data["case"] = {}
+		if typeof(data.get("terminal")) != TYPE_DICTIONARY:
+			data["terminal"] = {"history": []}
 
 func _payload() -> Dictionary:
 	return {
@@ -6711,6 +6870,9 @@ func _payload() -> Dictionary:
 		"reviewed": reviewed_vulns,
 		"report_submitted": _report_submitted,
 		"report_bundle": _report_bundle,
+		"report_review": _report_review.duplicate(true),
+		"case": case_steps.duplicate(true),
+		"terminal": {"history": terminal_history.duplicate()},
 		"career": career,
 		"study": study_topics,
 		"certs": certifications,
@@ -6844,6 +7006,17 @@ func _apply_saved(data: Dictionary) -> void:
 		reviewed_vulns = (rv as Dictionary).duplicate(true)
 	_report_submitted = bool(data.get("report_submitted", false))
 	_report_bundle = String(data.get("report_bundle", ""))
+	var review = data.get("report_review")
+	if typeof(review) == TYPE_DICTIONARY:
+		_report_review = (review as Dictionary).duplicate(true)
+	var case_data = data.get("case")
+	if typeof(case_data) == TYPE_DICTIONARY:
+		case_steps = (case_data as Dictionary).duplicate(true)
+	var terminal_data = data.get("terminal")
+	if typeof(terminal_data) == TYPE_DICTIONARY:
+		var saved_history = (terminal_data as Dictionary).get("history")
+		if typeof(saved_history) == TYPE_ARRAY:
+			terminal_history = (saved_history as Array).duplicate()
 	var cr = data.get("career")
 	if typeof(cr) == TYPE_DICTIONARY and not (cr as Dictionary).is_empty():
 		career = (cr as Dictionary).duplicate(true)

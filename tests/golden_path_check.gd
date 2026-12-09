@@ -50,12 +50,29 @@ func _ready() -> void:
 			OSState._record(tid, i, "file", "Evidence for " + String(objectives[i]), "Collected while working " + tid + ".", "Terminal", "just now")
 		if tid != "t7":
 			_check(OSState.can_complete(tid), "objectives complete for " + tid)
+	# The case chain: four tools, one finding. It starts open and only the
+	# fourth tool writes the objective.
+	_check(not OSState.case_complete(), "the case starts open")
+	OSState.note_app_opened("soc")
+	OSState.filtered_events("All", "185.220.101.45")
+	OSState.packets_matching("185.220.101.45")
+	_check(not OSState.case_complete(), "three tools do not close the case")
+	OSState.note_hash_checked("invoice_88213.pdf.exe")
+	_check(OSState.case_complete(), "four tools close the case")
+	_check(OSState.objective_done("t5", 3), "the case writes its objective")
 	_check(OSState.onboarding_step_done("evidence"), "onboarding notices evidence")
 	_check(OSState.report_submit(), "the report submits end to end")
 	_check(bool(OSState._report_submitted), "submitted report is recorded")
 	_check(OSState.evidence.size() > 0, "the engagement produced evidence")
 	_check(OSState.mission_progress() >= 0.999, "every objective is done")
 	_check(OSState.onboarding_progress()["complete"], "onboarding completes from real work")
+
+	# The report review reads the delivered work, not the wording.
+	var review := OSState.report_review()
+	_check(int(review["score"]) >= 75, "a complete delivery scores well")
+	_check(String(review["grade"]) != "Weak", "a complete delivery is not graded weak")
+	_check((review["checks"] as Array).size() >= 6, "the review lists its checks")
+	_check(not OSState.report_review_saved().is_empty(), "the submitted review is kept")
 
 	# Competencies and role fit read the same state.
 	var profile := OSState.competency_profile()
@@ -111,6 +128,27 @@ func _ready() -> void:
 	_check(OSState.has_save(), "the upgraded save is readable")
 	_check(OSState.competency_profile().size() > 0, "an upgraded save still has a live profile")
 
+	# Checked-in old-format saves: the same bytes on every machine, so the
+	# upgrade path is proven against a file, not only a dictionary built here.
+	for fixture in [["res://tests/fixtures/save_v3.txt", 3], ["res://tests/fixtures/save_v4.txt", 4]]:
+		var path := String(fixture[0])
+		var from := int(fixture[1])
+		_check(FileAccess.file_exists(path), "fixture exists: " + path)
+		if not FileAccess.file_exists(path):
+			continue
+		var parsed_fixture = str_to_var(FileAccess.get_file_as_string(path))
+		_check(typeof(parsed_fixture) == TYPE_DICTIONARY, "fixture parses: " + path)
+		if typeof(parsed_fixture) != TYPE_DICTIONARY:
+			continue
+		var fixture_data: Dictionary = parsed_fixture
+		_check(int(fixture_data["version"]) == from, "fixture is format %d" % from)
+		_write_save("normal", fixture_data)
+		OSState.session_ready = false
+		_check(OSState.load_game(), "fixture opens: format %d" % from)
+		_check(OSState.save_upgraded_from == from, "fixture upgrade reported: format %d" % from)
+		_check(OSState.evidence.size() > 0, "fixture keeps its evidence: format %d" % from)
+		_check(OSState.career_score() > 0, "fixture keeps its career: format %d" % from)
+
 	# A save from a newer build is refused with a reason, and left on disk.
 	var future: Dictionary = OSState._payload()
 	future["version"] = 99
@@ -125,6 +163,27 @@ func _ready() -> void:
 	for i in range(481):
 		OSState.tick_shift(OSState.SHIFT_SECONDS_PER_MINUTE)
 	_check(OSState.shift_over(), "the shift reaches its end")
+
+	# The day advances only when the player asks for it, and a delivered
+	# engagement hands over to the other pack with open work.
+	var day_before := OSState.shift_day
+	var pack_before := OSState.engagement_id
+	OSState.save_game()
+	OSState.session_ready = false
+	_check(OSState.load_game(), "a finished shift loads")
+	_check(OSState.shift_day == day_before, "loading does not advance the day")
+	_check(OSState.shift_over(), "the loaded shift is still over")
+	_check(OSState.begin_next_day(), "the next day starts on request")
+	_check(OSState.shift_day == day_before + 1, "the day advanced once")
+	_check(not OSState.shift_over(), "the new day has a full clock")
+	_check(OSState.engagement_id == pack_before, "an open engagement continues on the next day")
+	# A delivered engagement closes and the next day opens the other pack. The
+	# fixture session is not delivered, so mark it delivered for this branch.
+	OSState._report_submitted = true
+	OSState.shift_minutes = float(OSState.SHIFT_LENGTH_MIN)
+	_check(OSState.begin_next_day(), "the day after a delivery starts")
+	_check(OSState.engagement_id != pack_before, "a delivered engagement hands over to the next pack")
+	_check(not OSState.mission_complete(), "the new engagement has open work")
 
 	OSState.discard_save()
 	print("GOLDEN_FAILS=%d" % fails)

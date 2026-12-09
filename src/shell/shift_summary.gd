@@ -7,6 +7,9 @@ signal closed
 # ending left open: what did this shift actually produce?
 func setup() -> void:
 	add_to_group("modal")
+	# Any caller gets a full-screen card: the shade covers the desktop and the
+	# card centres itself, whatever size the parent gave this control.
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	z_index = 900
 	var shade := ColorRect.new()
@@ -47,6 +50,18 @@ func setup() -> void:
 	var career := OSState.career
 	var delivered := int(career.get("delivered", 0))
 	v.add_child(Ui.label("%s · %d assessments delivered so far" % [OSState.career_title(), delivered], 11, Ui.TEXT_DIM))
+	var review := OSState.report_review_saved()
+	if not review.is_empty():
+		var score := int(review.get("score", 0))
+		var tone := Ui.OK if score >= 75 else (Ui.WARN if score >= 55 else Ui.DANGER)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		row.add_child(Ui.label("Report quality", 11, Ui.TEXT_DIM))
+		row.add_child(Ui.pill(str(score) + " / 100 · " + String(review.get("grade", "Weak")), tone))
+		var gaps: Array = review.get("gaps", [])
+		if not gaps.is_empty():
+			v.add_child(Ui.label("Gaps: " + ", ".join(PackedStringArray(gaps)) + ".", 9, Ui.TEXT_FAINT))
 	v.add_child(Ui.gap(4))
 	var open_tasks: Array = []
 	for raw in OSState.tasks:
@@ -71,10 +86,24 @@ func setup() -> void:
 			row.add_child(text)
 			row.add_child(Ui.label(String(task["status"]), 9, Ui.TEXT_FAINT))
 	v.add_child(Ui.gap(6))
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 8)
+	v.add_child(buttons)
+	var next_day := Ui.flat_button("Start day " + str(OSState.shift_day + 1), 12)
+	next_day.custom_minimum_size = Vector2(0, 34)
+	next_day.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	next_day.pressed.connect(_next_day)
+	buttons.add_child(next_day)
 	var leave := Ui.flat_button("Return to the launcher", 12)
 	leave.custom_minimum_size = Vector2(0, 34)
+	leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	leave.pressed.connect(_leave)
-	v.add_child(leave)
+	buttons.add_child(leave)
+
+func _next_day() -> void:
+	if not OSState.begin_next_day():
+		return
+	get_tree().reload_current_scene()
 
 func _leave() -> void:
 	closed.emit()

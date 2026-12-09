@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-08 · Branch `main` · HEAD `a040cd2` at the start of this batch
+Last updated: 2026-12-09 · Branch `main` · HEAD `5b8bb0d` at the start of this batch
 
 ---
 
@@ -68,14 +68,18 @@ Source plans (read for intent, not as a task list):
   migration, competencies, assessment mode, audio, first-ten-minutes card,
   golden-path test, second engagement pack, accessibility, session continuity,
   localization readiness).
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **374 passes,
-  `FAILS=0`**; `tests/golden_path_check.tscn` **`GOLDEN_FAILS=0`**;
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **384 passes,
+  `FAILS=0`**; `tests/golden_path_check.tscn` **79 passes, `GOLDEN_FAILS=0`**;
   `tools/validate_content.tscn` **`CONTENT_FAILS=0`**, `ENGAGEMENTS=2`,
-  `STRINGS=25`, `WARNINGS=0`.
-- The seven defects from the local playthrough are fixed in code (§13). They are
-  verified headless only: the harness now clicks the Task Board and the
-  first-day card with real mouse events, but nobody has looked at the changed
-  layout on a display.
+  `STRINGS=25`, `WARNINGS=0`; `tests/locale_stress_check.tscn`
+  **`LOCALE_FAILS=0`**; `tools/perf_check.tscn` **`PERF_FAILS=0`**;
+  `tools/compare_shots.tscn` **`SHOT_DIFF_FAILS=0`** over 39 captures.
+- The seven defects from the local playthrough are fixed in code (§13). The
+  changed screens have now been seen in software-rendered captures: Task Board,
+  Network Scanner, desktop captions, the report and its quality review, and the
+  shift summary. They have not been seen on a real GPU at another window size.
+- Save format is **6**. The report is scored, the day advances only on request,
+  and the case chain, terminal history and report review are saved.
 - Local playthrough 2026-12-08 (Windows host, 1920×1080, driven through
   computer use): launcher → Continue → one shift played to its 17:00 end, using
   Start/search, Network Scanner, Task Board, Terminal, the idle lock and the
@@ -126,8 +130,10 @@ src/
   shell/               menu, desktop shell (main.gd), lock screen, desktop icons
   apps/                application tools, each a Control content node
 content/               JSON: lessons, apps, commands, glossary, engagements, strings
-tests/                 ui_overhaul_check, golden_path_check (headless scenes)
-tools/                 validate_content, screenshot harness, build.sh
+tests/                 ui_overhaul_check, golden_path_check, locale_stress_check,
+                       fixtures/ (checked-in old-format saves)
+tools/                 validate_content, perf_check, compare_shots, screenshot
+                       harness, fixture generator, build.sh
 plans/                 design and build-log documents
 screenshots/           captured stills (live/ is gitignored)
 ```
@@ -184,9 +190,10 @@ engagement packs, 25 interface strings**.
 - `content/engagements.json` — framing-only packs (client, title, lead,
   deadline, scope, brief). `EngagementCatalog` resolves/validates the id.
 - `content/strings.en.json` — interface table read by `Loc`.
-- `src/core/loc.gd` — `Loc.t(key, english_fallback)`, `Loc.REQUIRED` keys.
-  Readiness, not translation: missing keys degrade to English, and the
-  validator fails if a required key is absent.
+- `src/core/loc.gd` — `Loc.t(key, english_fallback)`, `Loc.REQUIRED` keys and
+  `Loc.set_locale()` for the pseudo-locale stress check. Readiness, not
+  translation: missing keys degrade to English, and the validator fails if a
+  required key is absent.
 
 ---
 
@@ -220,6 +227,16 @@ engagement packs, 25 interface strings**.
 - **Learning.** Steps, checks (20 known ids in `LEARNING_CHECK_IDS`), hints,
   nudges after six simulated minutes on one step, baselines for restart,
   assessment score/best/attempts per lesson.
+- **Case chain.** One incident (Luminous Mantle) closes only when four tools
+  agree: the alert queue, a log filter, a packet filter and a hash of the
+  artefact. `case_steps` records each step, and the fourth writes objective
+  `t5:3`. The report app shows `Case n of 4 tools`.
+- **Report review.** `report_review()` scores the delivered work out of 100
+  across seven checks (evidence count, tool variety, source variety, findings
+  reviewed, tasks closed, case correlated, document written) and returns a
+  grade and a gap list. The score is saved at submission and shown in the
+  report app and the shift summary.
+- **Mission shape.** 7 tasks, **22 objectives** (t5 carries four).
 
 ---
 
@@ -228,10 +245,15 @@ engagement packs, 25 interface strings**.
 - One save per mode: `user://session.save` (normal), `session.learning.save`,
   `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
   A sandbox experiment can never overwrite the live engagement.
-- `SAVE_VERSION = 5`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
+- `SAVE_VERSION = 6`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
   version at a time, adding the keys each build expects (objectives, reviewed,
-  settings, learning assessments, onboarding, engagement) and keeping unknown
-  keys. A file newer than the build is refused.
+  settings, learning assessments, onboarding, engagement, then report review,
+  case steps and terminal history) and keeping unknown keys. A file newer than
+  the build is refused.
+- `tests/fixtures/save_v3.txt` and `save_v4.txt` are checked-in old-format
+  saves, generated by `tools/make_save_fixtures.tscn` and loaded by the golden
+  path, so the upgrade path is proven against a file rather than a dictionary
+  built in the test.
 - `save_issue` / `save_problem()` / `save_info()` (version + upgraded) let the
   menu explain *why* a save cannot open. `save_upgraded_from` feeds the
   "upgraded on load" subtitle and the welcome-back card.
@@ -261,6 +283,11 @@ engagement packs, 25 interface strings**.
   pack is one JSON file, not a second simulation.
 - `engagement_seed` shifts task due dates deterministically from the player
   name, so replays vary without contradicting authored evidence text.
+- **The day advances on request.** `begin_next_day()` increments `shift_day`,
+  resets the clock and saves. A delivered engagement closes and the next day
+  opens the other pack on the same machine; an open engagement continues. The
+  shift summary offers `Start day N`; loading a finished save no longer rolls
+  the day forward by itself.
 
 ---
 
@@ -288,6 +315,18 @@ engagement packs, 25 interface strings**.
 - **The first-ten-minutes card cannot be clicked.** Steps are computed from
   machine state (brief read, guide opened, first evidence, report opened);
   dismissal is saved so it never nags again.
+- **The report is scored from state, not from prose.** A rubric over evidence,
+  reviews, tasks and the case chain cannot be gamed by wording, and it needs no
+  language model. A free-text grader would be a second, unverifiable system.
+- **The day is a player action.** Rolling the day on load showed day 2 with day
+  1's finished board. The clock now stops at 17:00 until the player asks for
+  the next day, which also makes the handover to a new pack explicit.
+- **Screenshots are compared, not described.** A committed baseline plus a
+  mean-pixel diff gives the headless agent a way to prove layout work; a
+  tolerance of 3/255 ignores font rasterisation and catches a moved card.
+- **The pseudo-locale is a layout test.** `strings.xx.json` pads every value so
+  `tests/locale_stress_check.tscn` can fail on a label that cannot wrap or
+  trim. It is not a translation and never ships as one.
 
 ---
 
@@ -311,6 +350,21 @@ GODOT=~/bin/Godot_v4.7.2-stable_linux.x86_64
 # Full UI harness (~2 minutes)
 "$GODOT" --headless --path . res://tests/ui_overhaul_check.tscn
 # expect: FAILS=0, no SCRIPT ERROR / Parse Error lines
+
+# Pseudo-locale layout stress (padded strings, every app)
+"$GODOT" --headless --path . res://tests/locale_stress_check.tscn
+# expect: LOCALE_FAILS=0
+
+# Performance budget (startup, mission, content, save)
+"$GODOT" --headless --path . res://tools/perf_check.tscn
+# expect: PERF_FAILS=0, with PERF_* numbers printed
+
+# Regenerate the old-format save fixtures (only when the payload changes)
+"$GODOT" --headless --path . res://tools/make_save_fixtures.tscn
+
+# Screenshot baseline diff (after tools/screenshots.sh)
+tools/screenshot_diff.sh            # compare live against baseline
+tools/screenshot_diff.sh --accept   # replace the baseline after looking
 
 # Screenshots (needs a software render stack)
 tools/setup_capture_env.sh     # once, builds ~/.vanta-capture, no root
@@ -340,35 +394,38 @@ manual screenshot job.
 - **The GitHub workflow has never executed from the Cloud VM.** Its steps are
   written but not observed; treat the first real run as unproven until it
   passes, and fix the log rather than assuming infrastructure failure.
-- **Much of the newest UI has still never been viewed.** The local agent has
-  now seen, at 1920×1080 on a real display: the launcher, the desktop, the
-  first-day card, Start (pinned, search, all apps), Task View and a second
-  desktop, the lock screen at idle and at shift end, Terminal, Network Scanner
-  and Task Board (2026-12-08). Still unviewed by anyone: the welcome-back card,
-  the Settings Accessibility and Sound pages, the Competencies card, the lesson
-  page, the after-action report and the assessment states.
+- **The newest UI has been seen in software captures, not on a GPU.** The
+  cloud agent viewed, at 1920×1080 through Xvfb + lavapipe: the desktop and its
+  captions, Network Scanner, Task Board, the report with its quality review,
+  the shift summary, the Settings System page, the lesson page and the
+  after-action report. Still unviewed by anyone: the Settings Accessibility and
+  Sound pages, the Competencies card, the assessment states, and every screen
+  at a smaller window size.
 - **CI/export coverage is not proof of gameplay feel.** Harness and golden path
   prove state transitions, not readability or fun.
 
 ### Still open for whoever gets there first
 
-- **The seven playthrough defects are fixed but not viewed.** Task Board
-  clicks, the first-day card, the Network Scanner header, desktop captions, the
-  shift summary, the Learning-save note and the idle lock all changed; the
-  harness proves the behaviour, no capture round has seen the result. A visual
-  pass is still the first thing to do on a machine with a display.
-- **The app-coverage hole is closed.** The harness now opens every registered
-  app id (all but `learning`, which is opened in Learning Mode), so a window
-  that fails to build fails a check instead of hiding behind a green count.
+- **The seven playthrough defects have been seen in captures.** Task Board,
+  the Network Scanner header, desktop captions and the shift summary were
+  viewed in the software-rendered sheet. The first-day card, the Learning-save
+  note and the idle lock are proven by the harness only.
+- **The app-coverage hole is closed.** The harness opens every registered app
+  id (all but `learning`, which is opened in Learning Mode), so a window that
+  fails to build fails a check instead of hiding behind a green count.
 - **The harness clicks at control centres and row edges.** It proves hit
   testing for the cases it covers; it is not a substitute for a person using
   the apps.
-- A visual pass over every new card/page at 1920×1080 and at a smaller window.
+- **The screenshot baseline is 8.2 MB of PNGs.** It is committed on purpose;
+  if the repository size becomes a problem, capture at 1280×720 instead of
+  dropping the comparison.
+- **The case chain has no dedicated app.** It is advanced by the four tools and
+  shown as a pill in the report; there is no case-file window.
 - One full shift played by hand in Normal mode, then an assessment attempt.
 - A sandbox snapshot exported on one machine and imported on another (the file
   format is designed for it; it has never crossed machines).
-- Confirm the save-upgrade path against a genuinely old save file, not only a
-  synthesised v4 payload.
+- A real GPU pass at 1920×1080 and at a smaller window, over the new cards.
+- The GitHub workflow has still never run; the new steps are written, not seen.
 
 ---
 
@@ -378,6 +435,15 @@ manual screenshot job.
   first-day card were both anchored there, so the later one covered the
   induction's close button and "the card never dismisses" was really "the click
   hits another card". Check corner placement before trusting a click report.
+- **An ellipsis does not stop a wrap.** `assessment_checklist.txt` shortened to
+  `assessment_chec…` still wrapped inside the word, because the label wraps on
+  characters when a token is wider than the line. Break at `_` or `-` and put
+  the rest on the second line; keep the ellipsis for names with no separator.
+- **A modal that does not anchor itself lands in the corner.** `ShiftSummary`
+  relied on its caller to set full-rect anchors, so the capture showed the card
+  at the top-left with no shade. `setup()` now anchors itself.
+- **Capture and the harness share `user://`.** Run them one after the other,
+  not at the same time, or one run's save can land in the other's session.
 - **`save_info()` read the save mode from the top level.** The payload writes
   it under `profile`, so every Learning and Sandbox save looked like Normal and
   `save_problem()` reported "could not be matched to this mode".
@@ -404,19 +470,20 @@ manual screenshot job.
 
 ## 12. Where the next work would go (not started)
 
-Candidates only; nothing here is promised or in progress. Pick from these if a
-future request is open-ended: localise the lesson prose, a third engagement
-pack, an actual playable export on a host with templates, a visual pass over the
-new cards/pages, and a real audio-device check.
+Candidates only; nothing here is promised or in progress. The ten improvements
+from 2026-12-09 are **done** (§13). What is left, in order:
 
-The seven items ranked after the 2026-12-08 playthrough are now **done** (§13)
-except where noted below. What is left:
-
-- A visual pass over the changed screens on a display: the Task Board, the
-  Network Scanner header, the shift summary, the first-day card and desktop
-  captions.
-- Play the last hour of a shift again to see the summary arrive after the
-  shift-end sign-in, which no automated check can judge.
+1. **Watch the GitHub workflow run once.** The new steps (perf, pseudo-locale,
+   screenshot diff) are written but have never executed.
+2. **A real GPU pass** at 1920×1080 and at a smaller window, over the new cards
+   and the Settings Accessibility and Sound pages.
+3. **Play a delivered engagement into day 2 by hand.** The handover to the
+   other pack is proven by the golden path, not by a person.
+4. **A third engagement pack**, now that a delivered engagement hands over.
+5. **A case-file window** for the Luminous Mantle chain, instead of a pill.
+6. **Localise the lesson prose** (the interface table is ready; the prose is
+   not).
+7. **A playable export** on a host with templates, and an audio check by ear.
 
 Original ranking, kept for the reasoning behind each fix:
 
@@ -470,6 +537,46 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-09 — Ten improvements: scoring, day two, and eyes for the cloud**
+Worked the ranked follow-up list from the previous turn, in order.
+
+1. **Report review.** `report_review()` scores the delivered work out of 100
+   over seven checks and returns a grade and gaps. Saved at submission, shown
+   in the report app and the shift summary. The report used to prove only that
+   the boxes were ticked.
+2. **Day two.** Loading a finished save no longer rolls the day forward. The
+   shift summary offers `Start day N`; `begin_next_day()` resets the clock and,
+   after a delivery, opens the other engagement pack with open work.
+3. **Screenshot baseline diff.** `tools/compare_shots.tscn` plus
+   `tools/screenshot_diff.sh` compare 39 captures against a committed baseline
+   (mean byte difference, tolerance 3/255). CI runs it after the capture job.
+4. **Visual pass.** Viewed in the software-rendered sheet: desktop captions,
+   Network Scanner, Task Board, the report and its review card, the shift
+   summary, Settings System, the lesson page and the after-action report. This
+   found and fixed the caption wrap and the unanchored summary card.
+5. **Save fixtures.** `tests/fixtures/save_v3.txt` and `save_v4.txt` are
+   checked in and loaded by the golden path.
+6. **Pseudo-locale.** `content/strings.xx.json` plus
+   `tests/locale_stress_check.tscn`, which builds the shell and 12 apps with
+   padded strings and fails on a label that cannot wrap or trim. It found no
+   clipping.
+7. **Case chain.** The Luminous Mantle case closes only when the alert queue, a
+   log filter, a packet filter and an artefact hash agree; the fourth step
+   writes objective `t5:3`. The report shows the progress.
+8. **Terminal depth.** History is saved in the session and survives the window;
+   `help <command>` explains one command. Tab completion already existed.
+9. **Keyboard order.** The harness now proves a window exposes a focusable
+   control, that the focus order has a next control, and that focus stays
+   inside the window.
+10. **Performance budget.** `tools/perf_check.tscn` prints and bounds session
+    build, mission build, content load and save time; CI runs it.
+
+Checks: harness **384 passes, `FAILS=0`**; golden **79 passes,
+`GOLDEN_FAILS=0`**; validator **`CONTENT_FAILS=0`, `WARNINGS=0`**; locale
+**`LOCALE_FAILS=0`**; perf **`PERF_FAILS=0`** (session 3 ms, mission 0 ms,
+content 1 ms, save 3 ms); shot diff **`SHOT_DIFF_FAILS=0`**.
+Unverified: the CI run, a real GPU, audio, and the day-2 handover by hand.
 
 **2026-12-08 — Seven fixes from the local playthrough**
 Worked through the ranked list the local agent left, in order.

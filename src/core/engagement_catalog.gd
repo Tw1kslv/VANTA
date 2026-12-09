@@ -46,6 +46,21 @@ static func pack(id: String) -> Dictionary:
 			return entry
 	return {}
 
+# The pack after this one, wrapping around. Used when a delivered engagement
+# closes and the next day opens a new one.
+static func next_id(id: String) -> String:
+	var list := packs()
+	if list.is_empty():
+		return ""
+	var at := -1
+	for i in range(list.size()):
+		if String((list[i] as Dictionary).get("id", "")) == id:
+			at = i
+			break
+	if at < 0:
+		return default_id()
+	return String((list[(at + 1) % list.size()] as Dictionary).get("id", ""))
+
 static func label(id: String) -> String:
 	var entry := pack(id)
 	return String(entry.get("name", entry.get("title", id)))

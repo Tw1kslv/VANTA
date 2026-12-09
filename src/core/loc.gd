@@ -34,12 +34,26 @@ const REQUIRED := [
 
 static var _table: Dictionary = {}
 static var _loaded := false
+static var _locale := DEFAULT_LOCALE
+
+# The shipping build only reads English. The switch exists so the pseudo-locale
+# stress check can prove the layout survives longer words before a translator
+# ever sees the table.
+static func set_locale(name: String) -> void:
+	if name == _locale:
+		return
+	_locale = name
+	_loaded = false
+	_table = {}
+
+static func locale() -> String:
+	return _locale
 
 static func table() -> Dictionary:
 	if _loaded:
 		return _table
 	_loaded = true
-	var path := DATA_DIR + "/strings." + DEFAULT_LOCALE + ".json"
+	var path := DATA_DIR + "/strings." + _locale + ".json"
 	if not FileAccess.file_exists(path):
 		push_error("String table is missing: " + path)
 		return _table

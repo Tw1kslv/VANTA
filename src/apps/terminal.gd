@@ -155,6 +155,9 @@ func _input_row() -> Control:
 	return column
 
 func _boot() -> void:
+	if _history.is_empty() and not OSState.terminal_history.is_empty():
+		_history = OSState.terminal_history.duplicate()
+		_history_at = _history.size()
 	_emit_text("Windows PowerShell", FAINT)
 	_emit_text("Copyright (C) VANTA Corporation. All rights reserved.", FAINT)
 	_emit_text("", FAINT)
@@ -194,6 +197,10 @@ func _on_submit(text: String) -> void:
 	if cmd != "":
 		_history.append(cmd)
 		_history_at = _history.size()
+		# History survives the window and the session, like a real shell's.
+		OSState.terminal_history.append(cmd)
+		while OSState.terminal_history.size() > 50:
+			OSState.terminal_history.pop_front()
 		_execute(cmd)
 		OSState.induction_step("terminal")
 	_update_prompt()
@@ -275,6 +282,8 @@ func _run(stage: String, piped: Array) -> Dictionary:
 		return _run_remote(name, args, piped)
 	match name:
 		"help", "?":
+			if not args.is_empty():
+				return {"out": _explain_lines(String(args[0])), "err": ""}
 			return {"out": _help_lines(), "err": ""}
 		"explain", "man":
 			return {"out": _explain_lines(String(args[0]) if not args.is_empty() else ""), "err": ""}

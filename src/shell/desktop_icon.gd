@@ -69,15 +69,24 @@ func _rebuild() -> void:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(l)
 
-# Two short lines at most: cut at a space when there is one, otherwise leave an
-# ellipsis instead of letting the font break a file name in the middle of it.
+# Two short lines at most. A file name has no spaces, so an ellipsis alone still
+# let the font wrap inside a word ("assessment_chec / klist…"): break at an
+# underscore or hyphen instead, and only fall back to an ellipsis when the name
+# has no separator to break at.
 func _caption_text() -> String:
 	if label_text.length() <= 22:
 		return label_text
 	var cut := label_text.substr(0, 21)
 	var space := cut.rfind(" ")
 	if space > 8:
-		cut = cut.substr(0, space)
+		return cut.substr(0, space).rstrip(" ._-") + "…"
+	for mark in ["_", "-"]:
+		var at := cut.rfind(mark)
+		if at > 6 and at < label_text.length() - 1:
+			var tail := label_text.substr(at + 1)
+			if tail.length() > 16:
+				tail = tail.substr(0, 15).rstrip(" ._-") + "…"
+			return label_text.substr(0, at + 1) + "\n" + tail
 	return cut.rstrip(" ._-") + "…"
 
 func place(at_cell: Vector2i) -> void:

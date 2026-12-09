@@ -75,6 +75,21 @@ func _ready() -> void:
 		n += 1
 		main.windows.close(win)
 		await _settle(2)
+	# A delivered report, so the quality review card is in the sheet.
+	OSState._report_submitted = true
+	var review_win = main.windows.open("report")
+	await _settle(8)
+	# The review card sits under the checklist, so the sheet shows the end of
+	# the page rather than the top of it.
+	for node in review_win.find_children("*", "ScrollContainer", true, false):
+		var sc := node as ScrollContainer
+		sc.scroll_vertical = int(sc.get_v_scroll_bar().max_value)
+	await _settle(4)
+	await _shot("41-app-report-review")
+	if review_win != null:
+		main.windows.close(review_win)
+	OSState._report_submitted = false
+	await _settle(2)
 	# Settings, on its play-mode page.
 	var settings_win = main.windows.open("settings")
 	await _settle(8)
@@ -120,6 +135,16 @@ func _ready() -> void:
 	await _icon_sheet()
 	OSState.enter_game_mode("normal")
 	await _settle(4)
+	# The card that now ends the day, and the next-day offer on it.
+	if main.onboarding_card != null:
+		main.onboarding_card.visible = false
+	var summary := ShiftSummary.new()
+	main.add_child(summary)
+	summary.setup()
+	await _settle(8)
+	await _shot("55-shift-summary")
+	summary.queue_free()
+	await _settle(2)
 	main.lock()
 	await _settle(10)
 	await _shot("60-lock-screen")

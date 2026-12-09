@@ -96,6 +96,30 @@ func _ready() -> void:
 	# interface relies on must be present before anyone translates it.
 	var missing_keys := Loc.missing(Loc.REQUIRED)
 	_check(missing_keys.is_empty(), "strings.en.json covers required keys: " + str(missing_keys))
+	# The pseudo-locale is a layout test, not a translation: it must cover every
+	# English key and be longer, or it proves nothing about clipping.
+	var xx_path := "res://content/strings.xx.json"
+	_check(FileAccess.file_exists(xx_path), "the pseudo-locale table exists")
+	if FileAccess.file_exists(xx_path):
+		var parsed_xx = JSON.parse_string(FileAccess.get_file_as_string(xx_path))
+		_check(typeof(parsed_xx) == TYPE_DICTIONARY, "the pseudo-locale table parses")
+		if typeof(parsed_xx) == TYPE_DICTIONARY:
+			var xx: Dictionary = parsed_xx
+			var en := Loc.table()
+			for key in en.keys():
+				_check(xx.has(String(key)), "pseudo-locale covers " + String(key))
+				if xx.has(String(key)):
+					_check(String(xx[String(key)]).length() > String(en[key]).length(), "pseudo-locale pads " + String(key))
+	# Mission shape: a task with more than four objectives breaks the rule that
+	# the board never becomes a checklist of everything.
+	OSState._build_mission()
+	for raw_task in OSState.tasks:
+		var task: Dictionary = raw_task
+		_check((task["objectives"] as Array).size() <= 4, "task keeps at most four objectives: " + String(task["id"]))
+		for objective in (task["objectives"] as Array):
+			_check(String(objective).strip_edges() != "", "objective text is not empty: " + String(task["id"]))
+	for step in OSState.CASE_STEPS:
+		_check(OSState.case_step_label(String(step)) != String(step), "case step has a label: " + String(step))
 	# Competencies are a reading of state, so the definition and the reading must
 	# agree on every id or the career page would show a blank row.
 	var profile := OSState.competency_profile()

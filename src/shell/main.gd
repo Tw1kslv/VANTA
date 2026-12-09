@@ -117,6 +117,10 @@ func _ready() -> void:
 	if not OSState.window_session.is_empty():
 		windows.restore_session(OSState.window_session)
 	_refresh_taskbar()
+	# A session loaded after 17:00 opens on the shift summary, not on a desktop
+	# that pretends the day is still running.
+	if OSState.shift_over():
+		_show_shift_summary.call_deferred()
 	_refresh_notification_badge()
 	_show_induction_if_needed()
 	_maybe_open_learning_guide()

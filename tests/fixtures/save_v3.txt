@@ -1,0 +1,2574 @@
+{
+"account": "f.analyst",
+"accounts": [{
+"description": "Security analyst · daily driver account",
+"enabled": true,
+"expires_days": 90,
+"failed": 0,
+"full": "Fixture Analyst",
+"last": "Today 08:52",
+"locked_until": 0,
+"must_change": false,
+"name": "f.analyst",
+"password": "Vanta#2026",
+"password_age": 41,
+"type": "Administrator"
+}, {
+"description": "Built-in account for administering the computer",
+"enabled": true,
+"expires_days": 90,
+"failed": 0,
+"full": "Built-in administrator",
+"last": "Yesterday 17:40",
+"locked_until": 0,
+"must_change": false,
+"name": "Administrator",
+"password": "Adm1n#Vanta",
+"password_age": 12,
+"type": "Administrator"
+}, {
+"description": "Service account used by the backup agent",
+"enabled": true,
+"expires_days": 365,
+"failed": 0,
+"full": "Backup service",
+"last": "Today 07:05",
+"locked_until": 0,
+"must_change": false,
+"name": "svc_backup",
+"password": "Svc!Backup2026",
+"password_age": 186,
+"type": "Standard"
+}, {
+"description": "Shared desk for tier 1 support",
+"enabled": true,
+"expires_days": 90,
+"failed": 0,
+"full": "IT Helpdesk",
+"last": "Today 09:14",
+"locked_until": 0,
+"must_change": false,
+"name": "helpdesk",
+"password": "Helpdesk#1",
+"password_age": 96,
+"type": "Standard"
+}, {
+"description": "Former contractor · disabled at offboarding",
+"enabled": false,
+"expires_days": 90,
+"failed": 0,
+"full": "Jordan Hale",
+"last": "2026-09-30 16:12",
+"locked_until": 0,
+"must_change": false,
+"name": "j.hale",
+"password": "Contractor#22",
+"password_age": 220,
+"type": "Standard"
+}, {
+"description": "Built-in guest account",
+"enabled": false,
+"expires_days": 0,
+"failed": 0,
+"full": "Guest",
+"last": "Never",
+"locked_until": 0,
+"must_change": false,
+"name": "Guest",
+"password": "",
+"password_age": 0,
+"type": "Standard"
+}],
+"acl": {
+"/Documents/Clients": [{
+"allow": true,
+"inherited": false,
+"level": "Read",
+"principal": "Users"
+}, {
+"allow": true,
+"inherited": false,
+"level": "Modify",
+"principal": "helpdesk"
+}],
+"/Program Files": [{
+"allow": true,
+"inherited": false,
+"level": "Read & execute",
+"principal": "Users"
+}]
+},
+"announcements": [{
+"author": "Priya Nair",
+"body": "The Q4 client backlog is now visible in the portal. Confirm your assignments by Friday so resourcing can finalise the schedule.",
+"title": "Q4 assessment backlog published",
+"when": "Today 09:12"
+}, {
+"author": "IT Operations",
+"body": "All analyst workstations now run VANTA Endpoint Sensor 4.2. Report false positives through the SOC channel rather than disabling the agent.",
+"title": "New EDR agent rollout complete",
+"when": "Yesterday 17:40"
+}, {
+"author": "Compliance",
+"body": "Screenshots and logs collected during an engagement belong in the client folder under /Documents/Clients. Do not store client data on removable media.",
+"title": "Reminder: evidence handling policy",
+"when": "Monday 11:05"
+}, {
+"author": "Priya Nair",
+"body": "The ACME build server (acme-ci-01, 10.20.4.35) and the engineering wiki (acme-wiki-01, 10.20.4.36) are confirmed in scope. The VPN pool remains out of scope.",
+"title": "ACME build server added to scope",
+"when": "Today 10:40"
+}, {
+"author": "IT Operations",
+"body": "The ACME certificate renewal is booked for 2026-12-11 17:00. Keep the default-certificate finding in the report as a delivery risk until the change is confirmed.",
+"title": "Certificate renewal scheduled",
+"when": "Today 09:48"
+}],
+"calc": [],
+"career": {
+"badge": "VSA-0421",
+"breaches": 0,
+"delivered": 12,
+"path": "blue",
+"rank": 1,
+"salary": 78000,
+"started": "2024-03-04",
+"unlocks": ["Standard assessment toolkit", "Client evidence repository"]
+},
+"certs": [{
+"earned": "",
+"id": "CPT",
+"min_evidence": 10,
+"min_reviewed": 3,
+"name": "VANTA Certified Penetration Tester",
+"note": "Core delivery certification for assessment work.",
+"short": "CPT",
+"topics": ["scope", "methodology"]
+}, {
+"earned": "",
+"id": "CRT",
+"min_evidence": 10,
+"min_reviewed": 4,
+"name": "VANTA Certified Red Team Operator",
+"note": "Required for adversary emulation engagements.",
+"short": "CRT",
+"topics": ["adversary", "reporting"]
+}, {
+"earned": "",
+"id": "CSA",
+"min_evidence": 6,
+"min_reviewed": 3,
+"name": "VANTA Certified SOC Analyst",
+"note": "Detection and triage certification for the operations track.",
+"short": "CSA",
+"topics": ["triage", "logs"]
+}, {
+"earned": "",
+"id": "THP",
+"min_evidence": 8,
+"min_reviewed": 4,
+"name": "VANTA Threat Hunter Practitioner",
+"note": "Hunting certification built around indicators and log correlation.",
+"short": "THP",
+"topics": ["threat-intel", "logs"]
+}, {
+"earned": "",
+"id": "CWA",
+"min_evidence": 9,
+"min_reviewed": 3,
+"name": "VANTA Web Application Tester",
+"note": "Web assessment certification for exposed application tiers.",
+"short": "CWA",
+"topics": ["web", "methodology"]
+}, {
+"earned": "",
+"id": "CSP",
+"min_evidence": 9,
+"min_reviewed": 3,
+"name": "VANTA Cloud Security Practitioner",
+"note": "Cloud and build pipeline security for delivery work.",
+"short": "CSP",
+"topics": ["cloud", "scope"]
+}],
+"chat": {
+"acme-assessment": [{
+"from": "Priya Nair",
+"text": "Alex, the ACME scope is signed and in your inbox. Shout here if anything looks out of scope.",
+"when": "09:26"
+}, {
+"from": "Marcus Bell",
+"text": "If you hit the Tomcat manager, grab the response headers too. The client asked about version disclosure.",
+"when": "09:31"
+}, {
+"from": "You",
+"text": "Will do. Starting with the discovery output already in the client folder.",
+"when": "09:33"
+}],
+"engagement-review": [{
+"from": "Priya Nair",
+"text": "Scope update is in your inbox and the announcements. Build server and wiki are in, VPN pool is out.",
+"when": "10:41"
+}, {
+"from": "You",
+"text": "Read it. The Jenkins console has no auth at all, and the FTP share still takes anonymous writes.",
+"when": "10:44"
+}, {
+"from": "Marcus Bell",
+"text": "Both are good findings. Keep them inside the window and write them up with the request and response.",
+"when": "10:47"
+}, {
+"from": "Priya Nair",
+"text": "And remember the invoice domain in your inbox is not ACME. Do not sign in to it from the workstation.",
+"when": "10:52"
+}],
+"random": [{
+"from": "Owen Grant",
+"text": "Whoever keeps booking the lab for 6am, I owe you a coffee and an apology for the angry ticket.",
+"when": "Monday"
+}, {
+"from": "Tom Whitfield",
+"text": "If the Jenkins box falls over again I am renaming it to acme-ci-02 and pretending it was always like that.",
+"when": "Yesterday"
+}],
+"soc-general": [{
+"from": "Dana Okafor",
+"text": "Four alerts open from the night shift. Two brute force, one malware, one phishing URL.",
+"when": "07:12"
+}, {
+"from": "Yuki Tanaka",
+"text": "The phishing URL matches the Luminous Mantle lure pattern. Do not browse it from an enrolled host.",
+"when": "07:40"
+}]
+},
+"chat_sent": 0,
+"custom_hosts": [],
+"denials": 0,
+"denied_paths": [],
+"desktop": 0,
+"desktops": ["Desktop 1"],
+"event_seq": 0,
+"events": [{
+"computer": "dc-01",
+"event_id": 4625,
+"level": "Warning",
+"message": "An account failed to log on. Subject: a.johnson, Source: 10.20.4.31, Logon type: 3.",
+"source": "Security",
+"time": "10:32:45"
+}, {
+"computer": "WKS-F-ANALYST",
+"event_id": 1116,
+"level": "Warning",
+"message": "VANTA Endpoint Sensor detected a malicious file and moved it to quarantine.",
+"source": "EDR",
+"time": "10:31:12"
+}, {
+"computer": "WKS-F-ANALYST",
+"event_id": 4624,
+"level": "Information",
+"message": "An account was successfully logged on. Logon type: 2.",
+"source": "Security",
+"time": "10:30:05"
+}, {
+"computer": "dmz-fw-01",
+"event_id": 5157,
+"level": "Warning",
+"message": "The Windows Filtering Platform has blocked a connection from 198.51.100.23 to 10.20.8.10:443.",
+"source": "Firewall",
+"time": "10:28:33"
+}, {
+"computer": "WKS-F-ANALYST",
+"event_id": 4104,
+"level": "Critical",
+"message": "Outbound connection to a known command-and-control address 185.220.101.45 was blocked.",
+"source": "EDR",
+"time": "10:24:10"
+}, {
+"computer": "dmz-fw-01",
+"event_id": 5156,
+"level": "Information",
+"message": "The Windows Filtering Platform has permitted a connection from 192.0.2.88 to 10.20.8.10:80.",
+"source": "Firewall",
+"time": "10:18:02"
+}, {
+"computer": "dc-01",
+"event_id": 4776,
+"level": "Warning",
+"message": "The computer attempted to validate the credentials for an account. Authentication package: NTLM.",
+"source": "Security",
+"time": "10:05:41"
+}, {
+"computer": "acme-cert-01",
+"event_id": 1134,
+"level": "Information",
+"message": "Certificate expiry monitor: the default certificate on port 443 expires in 12 days.",
+"source": "Application",
+"time": "09:52:18"
+}, {
+"computer": "dmz-fw-01",
+"event_id": 5157,
+"level": "Warning",
+"message": "Inbound port scan from 203.0.113.45 was blocked at the DMZ firewall.",
+"source": "Firewall",
+"time": "09:44:03"
+}, {
+"computer": "WKS-F-ANALYST",
+"event_id": 4688,
+"level": "Information",
+"message": "A new process has been created: powershell.exe -nop -w hidden -enc <base64>.",
+"source": "Security",
+"time": "09:31:27"
+}, {
+"computer": "dc-01",
+"event_id": 4720,
+"level": "Information",
+"message": "A user account was created: svc_temp_admin, created by a.johnson.",
+"source": "Security",
+"time": "09:12:55"
+}, {
+"computer": "vpn-gw-01",
+"event_id": 4624,
+"level": "Information",
+"message": "An account was successfully logged on from 203.0.113.78 (VPN).",
+"source": "Security",
+"time": "08:58:34"
+}, {
+"computer": "acme-web-01",
+"event_id": 404,
+"level": "Information",
+"message": "Repeated request to /admin/login returned 404 (18 attempts in 5 minutes).",
+"source": "Application",
+"time": "08:41:19"
+}, {
+"computer": "WKS-F-ANALYST",
+"event_id": 4104,
+"level": "Critical",
+"message": "Blocked outbound connection to 185.220.101.45:443 (Luminous Mantle indicator).",
+"source": "EDR",
+"time": "Yesterday 22:17:44"
+}, {
+"computer": "WKS-F-ANALYST",
+"event_id": 4624,
+"level": "Information",
+"message": "Sign-in from a new device: Chrome on Windows, 203.0.113.78.",
+"source": "Security",
+"time": "Yesterday 21:36:08"
+}, {
+"computer": "dc-01",
+"event_id": 4672,
+"level": "Warning",
+"message": "Special privileges assigned to a new logon: SeDebugPrivilege, SeTcbPrivilege.",
+"source": "Security",
+"time": "Yesterday 19:02:51"
+}, {
+"computer": "dmz-fw-01",
+"event_id": 5156,
+"level": "Information",
+"message": "Permitted an outbound transfer of 412 MB from 10.20.4.12 to 203.0.113.200:443.",
+"source": "Firewall",
+"time": "Yesterday 16:48:02"
+}, {
+"computer": "WKS-F-ANALYST",
+"event_id": 1116,
+"level": "Critical",
+"message": "Malware quarantined: invoice_88213.pdf.exe.",
+"source": "EDR",
+"time": "Yesterday 14:12:37"
+}, {
+"computer": "dmz-fw-01",
+"event_id": 5157,
+"level": "Warning",
+"message": "Reconnaissance scan from 192.0.2.88 blocked at the DMZ firewall.",
+"source": "Firewall",
+"time": "Yesterday 11:27:09"
+}, {
+"computer": "WKS-F-ANALYST",
+"event_id": 7045,
+"level": "Information",
+"message": "A service was installed: VANTA Endpoint Sensor 4.2.",
+"source": "System",
+"time": "07:05:00"
+}, {
+"computer": "WKS-F-ANALYST",
+"event_id": 1102,
+"level": "Warning",
+"message": "The audit log was cleared. Subject: WKS-ANALYST-07\\a.johnson.",
+"source": "Security",
+"time": "07:01:12"
+}, {
+"computer": "acme-ci-01",
+"event_id": 2003,
+"level": "Information",
+"message": "Jenkins controller started with security disabled. Script approval is bypassed for the jenkins account.",
+"source": "Application",
+"time": "10:36:44"
+}, {
+"computer": "acme-ci-01",
+"event_id": 4624,
+"level": "Information",
+"message": "An account was successfully logged on. Logon type: 3. Source: 10.20.4.17. Account: jenkins.",
+"source": "Security",
+"time": "10:35:51"
+}, {
+"computer": "acme-wiki-01",
+"event_id": 4000,
+"level": "Warning",
+"message": "Confluence version check: 7.19.6 is outside the supported branch. Plugin inventory reports 14 outdated add-ons.",
+"source": "Application",
+"time": "10:34:06"
+}, {
+"computer": "acme-ftp-01",
+"event_id": 4663,
+"level": "Information",
+"message": "An attempt was made to access an object. Object: C:\\inetpub\\ftproot. Account: ANONYMOUS LOGON.",
+"source": "Security",
+"time": "10:33:22"
+}, {
+"computer": "acme-ftp-01",
+"event_id": 7036,
+"level": "Information",
+"message": "The FTP Server service entered the running state after the migration rollback.",
+"source": "System",
+"time": "10:32:07"
+}, {
+"computer": "acme-cert-01",
+"event_id": 1001,
+"level": "Information",
+"message": "Certificate renewal workflow started for CN=acme.example. Expected completion 2026-12-11.",
+"source": "Application",
+"time": "09:48:10"
+}],
+"evidence": [{
+"detail": "Signed scope and testing window read from the client folder.",
+"id": "EV-001",
+"index": 0,
+"key": "file|scope_of_work.txt|Signed scope and testing window read from the client folder.",
+"kind": "file",
+"source": "File Explorer",
+"task": "t1",
+"title": "scope_of_work.txt",
+"when": "Dec 8 09:31"
+}, {
+"detail": "Window 2026-12-08 09:00 to 2026-12-11 18:00 noted before active testing.",
+"id": "EV-002",
+"index": 1,
+"key": "log|Testing window|Window 2026-12-08 09:00 to 2026-12-11 18:00 noted before active testing.",
+"kind": "log",
+"source": "Assessment notes",
+"task": "t1",
+"title": "Testing window",
+"when": "Dec 8 09:34"
+}, {
+"detail": "Third-party hosting, denial of service and social engineering confirmed out of scope.",
+"id": "EV-003",
+"index": 2,
+"key": "notes|Out-of-scope systems|Third-party hosting, denial of service and social engineering confirmed out of scope.",
+"kind": "notes",
+"source": "Assessment notes",
+"task": "t1",
+"title": "Out-of-scope systems",
+"when": "Dec 8 09:36"
+}, {
+"detail": "acme.example, acme-app-01, acme-cert-01 and acme-db-01 enumerated.",
+"id": "EV-004",
+"index": 0,
+"key": "notes|ACME domains|acme.example, acme-app-01, acme-cert-01 and acme-db-01 enumerated.",
+"kind": "notes",
+"source": "OSINT",
+"task": "t2",
+"title": "ACME domains",
+"when": "Dec 8 10:12"
+}, {
+"detail": "External address ranges recorded from public records.",
+"id": "EV-005",
+"index": 1,
+"key": "log|Public infrastructure|External address ranges recorded from public records.",
+"kind": "log",
+"source": "OSINT",
+"task": "t2",
+"title": "Public infrastructure",
+"when": "Dec 8 10:40"
+}, {
+"detail": "First findings written to /Documents/Clients/ACME/observations.md.",
+"id": "EV-006",
+"index": 2,
+"key": "file|observations.md|First findings written to /Documents/Clients/ACME/observations.md.",
+"kind": "file",
+"source": "File Explorer",
+"task": "t2",
+"title": "observations.md",
+"when": "Dec 8 11:02"
+}, {
+"detail": "Subnet 10.20.4.0/24 discovered in the previous pass.",
+"id": "EV-007",
+"index": 0,
+"key": "file|network_scan.txt|Subnet 10.20.4.0/24 discovered in the previous pass.",
+"kind": "file",
+"source": "Client folder",
+"task": "t3",
+"title": "network_scan.txt",
+"when": "Dec 9 14:22"
+}, {
+"detail": "Open ports recorded for the ACME delivery hosts.",
+"id": "EV-008",
+"index": 1,
+"key": "log|Open services|Open ports recorded for the ACME delivery hosts.",
+"kind": "log",
+"source": "Client folder",
+"task": "t3",
+"title": "Open services",
+"when": "Dec 9 14:24"
+}, {
+"detail": "Written by the fixture generator.",
+"id": "EV-009",
+"index": 2,
+"key": "file|Fixture evidence|Written by the fixture generator.",
+"kind": "file",
+"source": "Terminal",
+"task": "t3",
+"title": "Fixture evidence",
+"when": "just now"
+}],
+"evidence_seq": 9,
+"failed_accounts": [],
+"filesystem": {
+"children": {
+"desktop": {
+"children": {
+"assessment_checklist.md": {
+"children": {},
+"content": "# Engagement checklist
+
+- [x] Review authorized scope
+- [x] Collect public information
+- [ ] Network discovery
+- [ ] Service analysis
+- [ ] Vulnerability review
+- [ ] Collect evidence
+- [ ] Write the report
+",
+"name": "assessment_checklist.md",
+"path": "/Desktop/assessment_checklist.md",
+"type": "file"
+}
+},
+"content": "",
+"name": "Desktop",
+"path": "/Desktop",
+"type": "folder"
+},
+"documents": {
+"children": {
+"clients": {
+"children": {
+"acme": {
+"children": {
+"appendix_a.txt": {
+"children": {},
+"content": "APPENDIX A - AUTHORISED EXTERNAL ADDRESS RANGES
+
+Corporate LAN (10.20.4.0/24)
+  10.20.4.1    gateway
+  10.20.4.10   domain controller
+  10.20.4.12   file server
+  10.20.4.17   analyst workstation
+  10.20.4.21   print server
+  10.20.4.31   application server
+  10.20.4.33   database server
+  10.20.4.35   build server
+  10.20.4.36   documentation wiki
+  10.20.4.44   certificate host
+
+Client DMZ (10.20.8.0/24)
+  10.20.8.5    dmz firewall
+  10.20.8.10   web server
+  10.20.8.15   legacy FTP share
+  10.20.8.20   mail server
+
+OUT OF SCOPE
+The VPN pool (10.20.12.0/24) and all third-party hosting are excluded.
+Testing outside this appendix is a scope breach and is logged.
+",
+"name": "appendix_a.txt",
+"path": "/Documents/Clients/ACME/appendix_a.txt",
+"type": "file"
+},
+"authorisation_letter.pdf": {
+"children": {},
+"content": "Letter of Authorisation - ACME Corporation
+
+# Permission to test
+ACME Corporation authorises VANTA Security to perform security testing against the systems listed in Appendix A of the signed scope of work.
+
+The named tester for this engagement is Alex Johnson. Access to the build server (acme-ci-01, 10.20.4.35) and the documentation wiki (acme-wiki-01, 10.20.4.36) is included for the duration of the window.
+
+# Terms
+All activity is logged by the client's monitoring platform. The tester must carry this letter while on site and must notify the security team before any test that could affect availability.
+
+- No testing against the VPN pool (10.20.12.0/24)
+- No third party or hosted services
+- Findings are confidential to ACME until the report is accepted
+
+Contact: Marta Ellison, cto@acme.example, +44 20 7946 0108.
+",
+"name": "authorisation_letter.pdf",
+"path": "/Documents/Clients/ACME/authorisation_letter.pdf",
+"type": "file"
+},
+"credentials_backup.csv": {
+"children": {},
+"content": "user,service,password,notes
+svc_backup,ssh,Winter-Sunrise-42,service account
+j.hale,vpn,Hale2026!,last rotation 41 days ago
+admin,tomcat,changeme,default credentials left in place
+",
+"name": "credentials_backup.csv",
+"path": "/Documents/Clients/ACME/credentials_backup.csv",
+"type": "file"
+},
+"dns_zone.txt": {
+"children": {},
+"content": "; vanta.local zone export - 2026-12-08
+$TTL 300
+@   IN SOA dc-01.vanta.local. hostmaster.vanta.local. ( 2026120801 3600 900 604800 300 )
+    IN NS  dc-01.vanta.local.
+dc-01           IN A 10.20.4.10
+fs-01            IN A 10.20.4.12
+acme-app-01      IN A 10.20.4.31
+acme-db-01       IN A 10.20.4.33
+acme-ci-01       IN A 10.20.4.35
+acme-wiki-01     IN A 10.20.4.36
+acme-cert-01     IN A 10.20.4.44
+acme-web-01      IN A 10.20.8.10
+acme-mail-01     IN A 10.20.8.20
+ftp              IN CNAME acme-ftp-01.vanta.local.
+staging          IN CNAME acme-cert-01.vanta.local.
+",
+"name": "dns_zone.txt",
+"path": "/Documents/Clients/ACME/dns_zone.txt",
+"type": "file"
+},
+"engagement_brief.html": {
+"children": {},
+"content": "<!doctype html>
+<html><head><title>ACME engagement brief</title>
+<style>body{font-family:Segoe UI} h1{color:#222}</style></head>
+<body>
+<h1>ACME engagement brief</h1>
+<p>This page is the internal summary the delivery team keeps next to the signed scope. It is stored locally, so it opens from the file system rather than from a server.</p>
+<h2>What is in scope</h2>
+<ul>
+<li>The external web tier at acme-web-01 (10.20.8.10)</li>
+<li>The build server acme-ci-01 (10.20.4.35)</li>
+<li>The documentation wiki acme-wiki-01 (10.20.4.36)</li>
+</ul>
+<h2>What is out of scope</h2>
+<ul>
+<li>The VPN pool 10.20.12.0/24</li>
+<li>Any hosted or third party service</li>
+<li>Anything that could interrupt production</li>
+</ul>
+<h2>Contacts</h2>
+<p>Priya Nair is the VANTA engagement lead. Marta Ellison is the client sponsor and the only person who can widen the scope during the window.</p>
+<p>Evidence goes into the client folder under evidence/, hashed before it is attached to the report.</p>
+</body></html>
+",
+"name": "engagement_brief.html",
+"path": "/Documents/Clients/ACME/engagement_brief.html",
+"type": "file"
+},
+"evidence": {
+"children": {
+"readme.txt": {
+"children": {},
+"content": "Evidence handling for the ACME assessment
+
+1. Save captures and exports here, named by tool and timestamp.
+2. Hash every file with the Hash Calculator before it is attached.
+3. Keep the original untouched; work on a copy in the lab.
+4. Record the request/response pair for every web finding.
+
+The final report links back to the files in this folder.
+",
+"name": "README.txt",
+"path": "/Documents/Clients/ACME/evidence/README.txt",
+"type": "file"
+}
+},
+"content": "",
+"name": "evidence",
+"path": "/Documents/Clients/ACME/evidence",
+"type": "folder"
+},
+"meeting_notes.md": {
+"children": {},
+"content": "# ACME kickoff - 2026-12-08 09:15
+
+Present: Priya Nair (VANTA lead), Alex Johnson (tester), Marta Ellison (ACME CTO)
+
+- Testing window is 08 Dec 09:00 to 11 Dec 18:00. No DoS, no social engineering.
+- Marta confirmed the build server and wiki are both operated by ACME, not a hosting provider.
+- ACME asked for the certificate finding to be written as a business risk, not just a CVSS score.
+- Evidence goes into the shared client folder; nothing leaves the workstation unhashed.
+",
+"name": "meeting_notes.md",
+"path": "/Documents/Clients/ACME/meeting_notes.md",
+"type": "file"
+},
+"network_scan.txt": {
+"children": {},
+"content": "VANTA network scan :: 2026-12-09 14:22
+target subnet 10.20.4.0/24
+
+PORT     STATE   SERVICE    VERSION
+22/tcp   open    ssh        OpenSSH 9.6
+80/tcp   open    http       nginx 1.26.2
+443/tcp  open    https      nginx 1.26.2
+445/tcp  filtered smb        -
+3306/tcp open    mysql      8.4.3
+8080/tcp open    http-alt   Apache Tomcat 10.1
+
+notes
+  - 10.20.4.31 exposes an admin panel on 8080
+  - 10.20.4.44 responds to 443 with a default certificate
+",
+"name": "network_scan.txt",
+"path": "/Documents/Clients/ACME/network_scan.txt",
+"type": "file"
+},
+"observations.md": {
+"children": {},
+"content": "# ACME assessment - working notes
+
+- 10.20.4.31 admin console is reachable from the assessment desk
+- Tomcat manager page still uses a default password
+- Certificate on 10.20.4.44 expires in 12 days
+- Jenkins on 10.20.4.35 answers without authentication
+- Legacy FTP on 10.20.8.15 still accepts anonymous uploads
+- Next step: confirm whether the admin console is in scope
+
+Reminder: collect a screenshot and the request/response pair as evidence.
+",
+"name": "observations.md",
+"path": "/Documents/Clients/ACME/observations.md",
+"type": "file"
+},
+"previous_findings.txt": {
+"children": {},
+"content": "VANTA - prior ACME engagement summary (2025-06)
+
+F-01  Tomcat manager exposed with default credentials ............ Critical
+F-02  Self-signed certificate on the staging host ................. Medium
+F-03  SMB signing optional on the file server ..................... Low
+
+Notes from the last delivery:
+  - F-01 was reported twice; ACME closed it as accepted risk.
+  - The build server was added to scope for this engagement because the
+    platform team now treats deployments as part of the public tier.
+  - Request captured last time: 'GET /manager/html' returned 401 then 200
+    after Basic authentication with admin:changeme.
+",
+"name": "previous_findings.txt",
+"path": "/Documents/Clients/ACME/previous_findings.txt",
+"type": "file"
+},
+"scope_of_work.pdf": {
+"children": {},
+"content": "Scope of Work - ACME Corporation
+
+# 1. Parties
+This agreement is between VANTA Security (\"the assessor\") and ACME Corporation (\"the client\"), represented by Marta Ellison, Chief Technology Officer.
+
+# 2. Objective
+A controlled penetration test of the external estate and the build platform, carried out to validate the findings raised in the June 2025 engagement.
+
+- Confirm which services are exposed to the internet
+- Validate the suspected default credentials on the Tomcat manager
+- Record reproducible evidence for every finding
+
+# 3. Testing window
+Active testing runs from 08 December 2026 09:00 to 11 December 2026 18:00 (local time). Work outside this window requires written approval from the client lead.
+
+# 4. Rules of engagement
+Denial of service, social engineering and any form of persistence are excluded. Data must not be modified or removed. The assessor stops and contacts the client if a production outage is suspected.
+
+- Scan rates stay conservative during business hours
+- Only the addresses in Appendix A are in scope
+- Credentials found in the environment are recorded, never reused
+
+# 5. Deliverables
+A written report with an executive summary, prioritised findings, evidence references and remediation guidance, delivered within five working days of the closing meeting.
+
+# 6. Signatures
+Signed for VANTA Security: Priya Nair, Engagement Lead.
+Signed for ACME Corporation: Marta Ellison, Chief Technology Officer.
+",
+"name": "scope_of_work.pdf",
+"path": "/Documents/Clients/ACME/scope_of_work.pdf",
+"type": "file"
+},
+"scope_of_work.txt": {
+"children": {},
+"content": "CLIENT: ACME Corporation
+ENGAGEMENT: External Network Security Assessment
+REFERENCE: VANTA-2026-0417
+
+AUTHORIZED TESTING WINDOW
+  2026-12-08 09:00  ->  2026-12-11 18:00 (local)
+
+IN SCOPE
+  - Public-facing web applications owned by ACME
+  - External IP ranges listed in appendix_a.txt
+
+OUT OF SCOPE
+  - Third-party hosting providers
+  - Denial of service testing of any kind
+  - Social engineering of ACME staff
+
+CONTACT
+  - Client lead: priya.nair@acme.example
+  - Escalation: soc@vanta.security
+
+All testing must stay inside the simulation. Stop and report if a
+system is outside the agreed scope.
+",
+"name": "scope_of_work.txt",
+"path": "/Documents/Clients/ACME/scope_of_work.txt",
+"type": "file"
+}
+},
+"content": "",
+"name": "ACME",
+"path": "/Documents/Clients/ACME",
+"type": "folder"
+}
+},
+"content": "",
+"name": "Clients",
+"path": "/Documents/Clients",
+"type": "folder"
+}
+},
+"content": "",
+"name": "Documents",
+"path": "/Documents",
+"type": "folder"
+},
+"downloads": {
+"children": {
+"suspicious_activity.log": {
+"children": {},
+"content": "2026-12-07T10:28:33Z  auth    brute force attempt from 203.0.113.45
+2026-12-07T10:31:12Z  web     malformed request to /admin/login
+2026-12-07T10:39:05Z  dns     query to known phishing domain
+2026-12-07T10:44:17Z  edr     unsigned binary blocked on WKS-ANALYST-07
+",
+"name": "suspicious_activity.log",
+"path": "/Downloads/suspicious_activity.log",
+"type": "file"
+}
+},
+"content": "",
+"name": "Downloads",
+"path": "/Downloads",
+"type": "folder"
+},
+"music": {
+"children": {},
+"content": "",
+"name": "Music",
+"path": "/Music",
+"type": "folder"
+},
+"pictures": {
+"children": {
+"cert_expiry.png": {
+"children": {},
+"content": "Capture 2026-12-09 15:22 - WKS-ANALYST-07 - certificate details for acme-cert-01",
+"name": "cert_expiry.png",
+"path": "/Pictures/cert_expiry.png",
+"type": "file"
+},
+"deck_front.jpg": {
+"children": {},
+"content": "Photo 2026-12-08 09:31 - visitor parking - building front desk, logged for the report",
+"name": "deck_front.jpg",
+"path": "/Pictures/deck_front.jpg",
+"type": "file"
+},
+"rack_view.jpg": {
+"children": {},
+"content": "Photo 2026-12-08 13:04 - ACME server room - top-of-rack switch and patch panel",
+"name": "rack_view.jpg",
+"path": "/Pictures/rack_view.jpg",
+"type": "file"
+},
+"site_visit_01.png": {
+"children": {},
+"content": "Photo 2026-12-08 10:42 - ACME HQ lobby - badge reader at the main entrance",
+"name": "site_visit_01.png",
+"path": "/Pictures/site_visit_01.png",
+"type": "file"
+},
+"whiteboard_plan.png": {
+"children": {},
+"content": "Photo 2026-12-08 11:15 - ACME war room - scope board from the kickoff meeting",
+"name": "whiteboard_plan.png",
+"path": "/Pictures/whiteboard_plan.png",
+"type": "file"
+}
+},
+"content": "",
+"name": "Pictures",
+"path": "/Pictures",
+"type": "folder"
+},
+"recycle bin": {
+"children": {},
+"content": "",
+"name": "Recycle Bin",
+"path": "/Recycle Bin",
+"type": "folder"
+},
+"videos": {
+"children": {},
+"content": "",
+"name": "Videos",
+"path": "/Videos",
+"type": "folder"
+}
+},
+"content": "",
+"name": "This PC",
+"path": "/",
+"type": "folder"
+},
+"groups": [{
+"description": "Full control of the computer",
+"members": ["Administrator", "f.analyst"],
+"name": "Administrators",
+"parents": []
+}, {
+"description": "Standard day-to-day access",
+"members": ["f.analyst", "svc_backup", "helpdesk", "j.hale", "Guest"],
+"name": "Users",
+"parents": []
+}, {
+"description": "May sign in over Remote Desktop",
+"members": ["helpdesk"],
+"name": "Remote Desktop Users",
+"parents": ["Users"]
+}, {
+"description": "Back up and restore every file",
+"members": [],
+"name": "Backup Operators",
+"parents": ["Users"]
+}, {
+"description": "Restricted temporary access",
+"members": ["Guest"],
+"name": "Guests",
+"parents": []
+}],
+"induction": {
+"dismissed": false,
+"done": false,
+"steps": {}
+},
+"inspected": {},
+"interfaces": [{
+"description": "Intel I219-V Gigabit",
+"dhcp": true,
+"dhcp_server": "10.20.4.1",
+"dns": "10.20.0.10, 10.20.0.11",
+"enabled": true,
+"gateway": "10.20.4.1",
+"ip": "10.20.4.17",
+"mac": "3c:52:82:1a:7f:04",
+"mask": "255.255.255.0",
+"name": "Ethernet",
+"speed": "1 Gbps",
+"type": "ethernet"
+}, {
+"description": "Intel Wi-Fi 6E AX211",
+"dhcp": true,
+"dhcp_server": "",
+"dns": "",
+"enabled": false,
+"gateway": "",
+"ip": "",
+"mac": "8c:c6:81:44:9b:2e",
+"mask": "",
+"name": "Wi-Fi",
+"speed": "Disconnected",
+"type": "wifi"
+}, {
+"description": "VANTA Secure Tunnel Adapter",
+"dhcp": false,
+"dhcp_server": "",
+"dns": "10.20.0.10, 10.20.0.11",
+"enabled": true,
+"gateway": "10.20.12.1",
+"ip": "10.20.12.17",
+"mac": "00:ff:56:41:4e:54",
+"mask": "255.255.255.0",
+"name": "VANTA VPN",
+"speed": "180 Mbps",
+"type": "vpn"
+}, {
+"description": "Software loopback interface 1",
+"dhcp": false,
+"dhcp_server": "",
+"dns": "",
+"enabled": true,
+"gateway": "",
+"ip": "127.0.0.1",
+"mac": "",
+"mask": "255.0.0.0",
+"name": "Loopback",
+"speed": "1 Gbps",
+"type": "loopback"
+}],
+"jobs": [],
+"launched": [],
+"learning": {
+"done": {},
+"hints": {},
+"intro": false,
+"lesson": "",
+"reports": {},
+"steps": {}
+},
+"logon_seq": 0,
+"logons": [],
+"machines": {},
+"mail": [{
+"address": "priya.nair@vanta.security",
+"attachments": [{
+"name": "scope_of_work.txt",
+"path": "/Documents/Clients/ACME/scope_of_work.txt"
+}],
+"body": "Hi Alex,
+
+The ACME assessment is now assigned to you. The signed scope is attached and the client lead is copied.
+
+Please confirm the testing window before you start any active scanning, and remember that 10.20.4.31 was flagged in the previous engagement — check it first, but only if it falls inside the agreed ranges.
+
+Priya",
+"from": "Priya Nair",
+"id": "m1",
+"subject": "ACME kickoff — scope and contacts",
+"unread": true,
+"when": "09:24"
+}, {
+"address": "marcus.bell@vanta.security",
+"attachments": [],
+"body": "Saw your note about the Tomcat manager page. Last time we looked it still accepted the default password, which is exactly the kind of thing the client wants confirmed.
+
+Do not change anything, just document what you see and pull the request/response pair.
+
+Marcus",
+"from": "Marcus Bell",
+"id": "m2",
+"subject": "Re: 10.20.4.31 admin panel",
+"unread": true,
+"when": "08:51"
+}, {
+"address": "dana.okafor@vanta.security",
+"attachments": [{
+"name": "suspicious_activity.log",
+"path": "/Downloads/suspicious_activity.log"
+}],
+"body": "Handing over four open alerts. Two are brute force attempts from 203.0.113.45 and one is a malware detection on WKS-ANALYST-07.
+
+The fourth looks like a phishing URL in a finance mailbox. I have not clicked it and neither should you — analyse it in the sandbox instead.
+
+Dana",
+"from": "Dana Okafor",
+"id": "m3",
+"subject": "Alert triage handover — night shift",
+"unread": false,
+"when": "07:05"
+}, {
+"address": "it@vanta.security",
+"attachments": [],
+"body": "Your VANTA account password expires in 7 days. Update it from the account settings page to avoid losing access to client engagements.",
+"from": "IT Operations",
+"id": "m4",
+"subject": "Your password expires in 7 days",
+"unread": false,
+"when": "Yesterday"
+}, {
+"address": "billing@acme-invoices.example",
+"attachments": [],
+"body": "Dear customer,
+
+Our records show invoice #88213 remains unpaid. To avoid service suspension, confirm your payment details at the portal below within 24 hours.
+
+http://acme-invoices.example/secure/pay
+
+Accounts Receivable",
+"from": "Accounts Receivable",
+"id": "m5",
+"subject": "Invoice #88213 overdue — immediate action required",
+"unread": true,
+"when": "Yesterday"
+}, {
+"address": "yuki.tanaka@vanta.security",
+"attachments": [],
+"body": "New indicators for the Luminous Mantle campaign: 185.220.101.45 and the domain update-checker.example. The campaign targets finance teams with invoice-themed lures, so the mail in your inbox is probably a sample of it.
+
+Yuki",
+"from": "Yuki Tanaka",
+"id": "m6",
+"subject": "Threat intel: Luminous Mantle IOCs",
+"unread": false,
+"when": "Monday"
+}, {
+"address": "priya.nair@vanta.security",
+"attachments": [{
+"name": "appendix_a.txt",
+"path": "/Documents/Clients/ACME/appendix_a.txt"
+}],
+"body": "Alex,
+
+Two additions to the signed scope: acme-ci-01 (10.20.4.35) and acme-wiki-01 (10.20.4.36). Both are operated by ACME, so they are fair game inside the testing window.
+
+The VPN pool (10.20.12.0/24) stays out of scope. The full address list is in appendix_a.txt in the client folder, and the scope change is in the announcements.
+
+Priya",
+"from": "Priya Nair",
+"id": "m9",
+"subject": "ACME scope follow-up — build server and wiki added",
+"unread": true,
+"when": "10:39"
+}, {
+"address": "marcus.bell@vanta.security",
+"attachments": [],
+"body": "The build box has no authentication at all — the config sets useSecurity to false and leaves the script console open. It deploys to acme-app-01 over SCP.
+
+Do not restart it or change the config. Open the console read-only, capture the headers and the script page, and note the deploy path for the write-up.
+
+Marcus",
+"from": "Marcus Bell",
+"id": "m10",
+"subject": "Re: Jenkins on acme-ci-01",
+"unread": true,
+"when": "10:42"
+}, {
+"address": "tom.whitfield@vanta.security",
+"attachments": [],
+"body": "The ACME certificate renewal is booked for 2026-12-11 at 17:00. Until it lands, keep the default-certificate finding in the report as a business risk rather than closing it early.
+
+Tom
+IT Operations",
+"from": "Tom Whitfield",
+"id": "m11",
+"subject": "Cert renewal booked for 11 Dec",
+"unread": false,
+"when": "09:50"
+}, {
+"address": "dana.okafor@vanta.security",
+"attachments": [],
+"body": "The invoice mail in your inbox points at acme-invoices.example, which is not an ACME domain. It is the Luminous Mantle pattern we saw in the night-shift alerts.
+
+You can look at the page in the Browser sandbox, but do not enter credentials or mark it as trusted. Flag the domain in your report notes.
+
+Dana",
+"from": "Dana Okafor",
+"id": "m12",
+"subject": "Invoice lure — do not sign in",
+"unread": true,
+"when": "11:05"
+}],
+"note_seq": 1,
+"notes": [{
+"body": "- SOC queue is quiet; two low alerts still open
+- ACME evidence lives in /Documents/Clients/ACME/evidence
+- Hash everything before attaching it to the report
+- Handover note for the next analyst goes here
+",
+"id": "n1",
+"title": "Shift handover",
+"updated": "09:02"
+}],
+"notifications_log": [{
+"body": "Evidence logged · Fixture evidence · 9 collected",
+"id": 1,
+"source": "",
+"title": "",
+"when": "09:00"
+}],
+"notifications_unread": 1,
+"photo_favorites": {},
+"pinned": ["explorer", "browser", "soc"],
+"process_runtime": {},
+"profile": {
+"mode": "normal",
+"name": "Fixture Analyst",
+"role": "SOC Analyst"
+},
+"recent": [],
+"registry": {
+"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer": {
+"NoDesktopIcons": {
+"data": "0",
+"type": "DWORD"
+}
+},
+"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run": {
+"OneDrive": {
+"data": "C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe",
+"type": "String"
+},
+"VANTA Agent": {
+"data": "C:\\Program Files\\VANTA\\Agent\\VANTA-Agent.exe",
+"type": "String"
+}
+},
+"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System": {
+"DisableTaskMgr": {
+"data": "0",
+"type": "DWORD"
+}
+},
+"HKLM\\SOFTWARE\\VANTA\\Agent": {
+"Enrollment": {
+"data": "enrolled",
+"type": "String"
+},
+"Server": {
+"data": "https://agent.vanta.local",
+"type": "String"
+}
+},
+"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server": {
+"fDenyTSConnections": {
+"data": "1",
+"type": "DWORD"
+}
+},
+"HKLM\\SYSTEM\\CurrentControlSet\\Services\\Spooler": {
+"Start": {
+"data": "2",
+"type": "DWORD"
+}
+},
+"HKLM\\SYSTEM\\CurrentControlSet\\Services\\VantaAgent": {
+"Start": {
+"data": "2",
+"type": "DWORD"
+}
+},
+"HKLM\\SYSTEM\\CurrentControlSet\\Services\\VantaEDR": {
+"Start": {
+"data": "2",
+"type": "DWORD"
+}
+},
+"HKLM\\SYSTEM\\CurrentControlSet\\Services\\VantaVPN": {
+"Start": {
+"data": "2",
+"type": "DWORD"
+}
+},
+"HKLM\\SYSTEM\\CurrentControlSet\\Services\\wuauserv": {
+"Start": {
+"data": "3",
+"type": "DWORD"
+}
+}
+},
+"remote": {},
+"remote_sessions": [],
+"report_bundle": "",
+"report_submitted": false,
+"reviews": [{
+"date": "2026-09-12",
+"detail": "Exceeds expectations. Strong evidence handling and clear documentation.",
+"title": "Q3 performance review"
+}, {
+"date": "2026-06-30",
+"detail": "Salary adjusted to $78,000 with the move into the assessment team.",
+"title": "Compensation review"
+}],
+"saved_at": "2026-12-08 09:00",
+"services": [{
+"depends": [],
+"description": "Windows Audio",
+"name": "Audiosrv",
+"recovery": "Take no action",
+"start": "Automatic",
+"status": "Running"
+}, {
+"depends": [],
+"description": "Base Filtering Engine",
+"name": "BFE",
+"recovery": "Restart the service",
+"start": "Automatic",
+"status": "Running"
+}, {
+"depends": ["BFE"],
+"description": "DHCP Client",
+"name": "Dhcp",
+"recovery": "Take no action",
+"start": "Automatic",
+"status": "Running"
+}, {
+"depends": ["Dhcp"],
+"description": "DNS Client",
+"name": "Dnscache",
+"recovery": "Restart the service",
+"start": "Automatic",
+"status": "Running"
+}, {
+"depends": ["BFE"],
+"description": "Windows Defender Firewall",
+"name": "MpsSvc",
+"recovery": "Restart the service",
+"start": "Automatic",
+"status": "Running"
+}, {
+"depends": ["BFE"],
+"description": "VANTA Endpoint Sensor",
+"name": "VantaEDR",
+"recovery": "Restart the service",
+"start": "Automatic",
+"status": "Running"
+}, {
+"depends": ["BFE"],
+"description": "VANTA Agent",
+"name": "VantaAgent",
+"recovery": "Take no action",
+"start": "Automatic",
+"status": "Running"
+}, {
+"depends": ["Dhcp", "Dnscache"],
+"description": "VANTA VPN Client",
+"name": "VantaVPN",
+"recovery": "Restart the service",
+"start": "Automatic",
+"status": "Running"
+}, {
+"depends": ["BFE"],
+"description": "Microsoft Defender Antivirus Service",
+"name": "WinDefend",
+"recovery": "Take no action",
+"start": "Automatic",
+"status": "Running"
+}, {
+"depends": [],
+"description": "Windows Search",
+"name": "WSearch",
+"recovery": "Take no action",
+"start": "Automatic",
+"status": "Running"
+}, {
+"depends": [],
+"description": "Security Accounts Manager",
+"name": "SamSs",
+"recovery": "Take no action",
+"start": "Automatic",
+"status": "Running"
+}, {
+"depends": [],
+"description": "Print Spooler",
+"name": "Spooler",
+"recovery": "Take no action",
+"start": "Automatic",
+"status": "Stopped"
+}, {
+"depends": ["BFE"],
+"description": "Windows Update",
+"name": "wuauserv",
+"recovery": "Take no action",
+"start": "Manual",
+"status": "Stopped"
+}, {
+"depends": [],
+"description": "Remote Desktop Services",
+"name": "TermService",
+"recovery": "Take no action",
+"start": "Manual",
+"status": "Stopped"
+}],
+"settings": {
+"brightness": 80,
+"display_scale": "100%",
+"night_light": false,
+"notifications": true,
+"volume": 64
+},
+"shell": {
+"defaults": {},
+"icon_size": "medium",
+"icons_visible": true,
+"pdf_bookmarks": {},
+"positions": {}
+},
+"shift": {
+"day": 1,
+"minutes": 0.0
+},
+"startup": {},
+"study": {
+"adversary": {
+"area": "Red team",
+"studied": false,
+"title": "Adversary emulation basics",
+"when": ""
+},
+"cloud": {
+"area": "Delivery",
+"studied": false,
+"title": "Build pipelines and credential scope",
+"when": ""
+},
+"logs": {
+"area": "Operations",
+"studied": false,
+"title": "Evidence and log analysis",
+"when": ""
+},
+"methodology": {
+"area": "Delivery",
+"studied": false,
+"title": "Assessment methodology",
+"when": ""
+},
+"reporting": {
+"area": "Reporting",
+"studied": false,
+"title": "Writing findings clients act on",
+"when": ""
+},
+"scope": {
+"area": "Delivery",
+"studied": false,
+"title": "Engagement scoping and authorisation",
+"when": ""
+},
+"threat-intel": {
+"area": "Intelligence",
+"studied": false,
+"title": "Threat intelligence indicators",
+"when": ""
+},
+"triage": {
+"area": "Operations",
+"studied": false,
+"title": "Alert triage workflow",
+"when": ""
+},
+"web": {
+"area": "Delivery",
+"studied": false,
+"title": "Assessing exposed application tiers",
+"when": ""
+}
+},
+"tasks": [{
+"detail": "Confirm what is authorised before touching anything. The signed scope of work is in the client folder.",
+"due": "Dec 8",
+"id": "t1",
+"objectives": ["Read scope_of_work.txt", "Note the authorised testing window", "Confirm out-of-scope systems"],
+"priority": "High",
+"status": "Completed",
+"title": "Review target scope"
+}, {
+"detail": "Collect domains, certificates and anything else that is publicly reachable before active testing.",
+"due": "Dec 8",
+"id": "t2",
+"objectives": ["Enumerate ACME domains", "Record public infrastructure", "Save findings to the client folder"],
+"priority": "Medium",
+"status": "Completed",
+"title": "Gather publicly available information"
+}, {
+"detail": "Map the external address space and record which services answer. Keep the scan rate conservative.",
+"due": "Dec 9",
+"id": "t3",
+"objectives": ["Scan 10.20.4.0/24", "Record open ports", "Store the scan output as evidence"],
+"priority": "High",
+"status": "Completed",
+"title": "Perform network discovery"
+}, {
+"detail": "Fingerprint the services found during discovery and flag anything that looks out of date or exposed.",
+"due": "Dec 9",
+"id": "t4",
+"objectives": ["Identify versions", "Flag exposed admin interfaces", "Note default certificates"],
+"priority": "High",
+"status": "Pending",
+"title": "Analyze discovered services"
+}, {
+"detail": "Validate suspected weaknesses in the lab before writing them up. Never test outside the agreed scope.",
+"due": "Dec 10",
+"id": "t5",
+"objectives": ["Review default credentials", "Confirm impact", "Capture the filtered packet stream", "Correlate the Luminous Mantle case across four tools"],
+"priority": "Critical",
+"status": "Pending",
+"title": "Investigate vulnerabilities"
+}, {
+"detail": "Every finding needs reproducible evidence stored with the engagement.",
+"due": "Dec 10",
+"id": "t6",
+"objectives": ["Hash a collected artifact", "Filter the captured logs", "Export the evidence summary"],
+"priority": "Medium",
+"status": "Pending",
+"title": "Collect evidence"
+}, {
+"detail": "Write the assessment report with an executive summary, findings and remediation guidance, then submit it to the lead.",
+"due": "Dec 11",
+"id": "t7",
+"objectives": ["Write executive summary", "Document each finding", "Submit to Priya Nair"],
+"priority": "High",
+"status": "Pending",
+"title": "Submit final report"
+}],
+"tray": {
+"edr": "Protected",
+"network": true,
+"vpn": true
+},
+"version": 3,
+"web_pages": {
+"acme/about": {
+"blocks": [{
+"t": "h",
+"text": "A booking platform built over twelve years"
+}, {
+"t": "p",
+"text": "ACME started in a single office in 2014 and now runs a booking platform used by service businesses in the UK, Ireland and the Netherlands."
+}, {
+"k": "Founded",
+"t": "kv",
+"v": "2014"
+}, {
+"k": "Employees",
+"t": "kv",
+"v": "310"
+}, {
+"k": "Chief executive",
+"t": "kv",
+"v": "Marta Ellison"
+}, {
+"t": "p",
+"text": "The public booking application moved to a container platform in 2025. Operations are split between the Bristol office and a managed data centre."
+}],
+"links": [{
+"label": "Back to home",
+"to": "acme/home"
+}, {
+"label": "Newsroom",
+"to": "acme/news"
+}],
+"path": "/about",
+"site": "acme",
+"study": "",
+"tag": "Public website",
+"title": "About ACME"
+},
+"acme/careers": {
+"blocks": [{
+"t": "h",
+"text": "Work with us"
+}, {
+"t": "p",
+"text": "ACME is hiring platform engineers, support specialists and a security lead for the booking platform."
+}, {
+"t": "li",
+"text": "Platform engineer — Bristol or remote"
+}, {
+"t": "li",
+"text": "Application security lead — Bristol"
+}, {
+"t": "li",
+"text": "Customer support specialist — Amsterdam"
+}, {
+"k": "Responsible disclosure",
+"t": "kv",
+"v": "security@acme.example (PGP on request)"
+}],
+"links": [{
+"label": "Back to home",
+"to": "acme/home"
+}, {
+"label": "Services",
+"to": "acme/services"
+}],
+"path": "/careers",
+"site": "acme",
+"study": "",
+"tag": "Public website",
+"title": "Careers at ACME"
+},
+"acme/home": {
+"blocks": [{
+"t": "h",
+"text": "Building the future, one booking at a time"
+}, {
+"t": "p",
+"text": "ACME builds scheduling, payments and logistics software for 40,000 small businesses across three regions."
+}, {
+"t": "li",
+"text": "ACME Bookings — scheduling and customer records"
+}, {
+"t": "li",
+"text": "ACME Pay — embedded payments"
+}, {
+"t": "li",
+"text": "ACME Logistics — route planning and dispatch"
+}, {
+"k": "Head office",
+"t": "kv",
+"v": "Bristol, United Kingdom"
+}, {
+"k": "Security contact",
+"t": "kv",
+"v": "security@acme.example"
+}],
+"links": [{
+"label": "About ACME",
+"to": "acme/about"
+}, {
+"label": "Services",
+"to": "acme/services"
+}, {
+"label": "Newsroom",
+"to": "acme/news"
+}, {
+"label": "Careers",
+"to": "acme/careers"
+}, {
+"label": "Security",
+"to": "acme/security"
+}, {
+"label": "Status",
+"to": "acme/status"
+}],
+"path": "/",
+"site": "acme",
+"study": "",
+"tag": "Public website",
+"title": "ACME Corporation"
+},
+"acme/news": {
+"blocks": [{
+"t": "h",
+"text": "ACME strengthens platform security ahead of peak season"
+}, {
+"t": "p",
+"text": "Published this week — ACME has engaged VANTA Security to complete an external network assessment of its public booking platform before the December peak."
+}, {
+"t": "p",
+"text": "The assessment covers the public web tier, the staging certificate host and the externally reachable application tier. Findings will be reported to the platform team in January."
+}, {
+"t": "li",
+"text": "Booking platform migration completed in 2025"
+}, {
+"t": "li",
+"text": "New payments partnership announced"
+}, {
+"t": "li",
+"text": "ACME opens a second support centre"
+}],
+"links": [{
+"label": "Back to home",
+"to": "acme/home"
+}, {
+"label": "About ACME",
+"to": "acme/about"
+}],
+"path": "/news",
+"site": "acme",
+"study": "",
+"tag": "Public website",
+"title": "Newsroom"
+},
+"acme/security": {
+"blocks": [{
+"t": "h",
+"text": "Security at ACME"
+}, {
+"t": "p",
+"text": "ACME runs an external assessment every quarter. Report a suspected issue to the security team and include the affected domain, time and any request or response you captured."
+}, {
+"k": "Contact",
+"t": "kv",
+"v": "security@acme.example"
+}, {
+"k": "PGP key",
+"t": "kv",
+"v": "0xC0FFEE41 (fingerprint on request)"
+}, {
+"k": "Response window",
+"t": "kv",
+"v": "Two business days"
+}, {
+"t": "p",
+"text": "Please do not test systems outside the published scope. The current assessment covers the booking platform, the build server and the engineering wiki."
+}],
+"links": [{
+"label": "Back to home",
+"to": "acme/home"
+}, {
+"label": "Service status",
+"to": "acme/status"
+}],
+"path": "/security",
+"site": "acme",
+"study": "",
+"tag": "Public website",
+"title": "Security at ACME"
+},
+"acme/services": {
+"blocks": [{
+"t": "h",
+"text": "Products for service businesses"
+}, {
+"t": "li",
+"text": "ACME Bookings — appointment scheduling, reminders and customer records"
+}, {
+"t": "li",
+"text": "ACME Pay — card payments and reconciliation"
+}, {
+"t": "li",
+"text": "ACME Logistics — route planning for field teams"
+}, {
+"t": "p",
+"text": "All products are delivered as web applications. Customers sign in through the ACME employee and customer portals."
+}],
+"links": [{
+"label": "Back to home",
+"to": "acme/home"
+}, {
+"label": "Careers",
+"to": "acme/careers"
+}],
+"path": "/services",
+"site": "acme",
+"study": "",
+"tag": "Public website",
+"title": "ACME Services"
+},
+"acme/status": {
+"blocks": [{
+"t": "h",
+"text": "All systems operational"
+}, {
+"k": "Booking platform",
+"t": "kv",
+"v": "Operational"
+}, {
+"k": "Payments",
+"t": "kv",
+"v": "Operational"
+}, {
+"k": "Build pipeline",
+"t": "kv",
+"v": "Maintenance 2026-12-11 17:00–17:30"
+}, {
+"k": "Engineering wiki",
+"t": "kv",
+"v": "Operational"
+}, {
+"t": "p",
+"text": "A certificate replacement is scheduled for the staging host on 11 December. The maintenance window is published here and in the change calendar."
+}, {
+"t": "p",
+"text": "Staging host: acme-cert-01.vanta.local. Contact the platform team through the security address if the maintenance window changes."
+}],
+"links": [{
+"label": "Back to home",
+"to": "acme/home"
+}, {
+"label": "Security",
+"to": "acme/security"
+}],
+"path": "/status",
+"site": "acme",
+"study": "",
+"tag": "Public website",
+"title": "ACME service status"
+},
+"devhub/acme-booking": {
+"blocks": [{
+"t": "h",
+"text": "acme-booking"
+}, {
+"t": "p",
+"text": "Public mirror of the ACME booking platform configuration. Deployment notes are kept in the private repository."
+}, {
+"t": "code",
+"text": "server.tomcat.manager=/manager/html
+server.tomcat.port=8080
+spring.datasource.url=jdbc:mysql://acme-db-01:3306/bookings"
+}, {
+"t": "p",
+"text": "Issues mention that the manager console is reachable from the corporate LAN and that the staging certificate is still the nginx default."
+}],
+"links": [{
+"label": "Back to DevHub",
+"to": "devhub/home"
+}],
+"path": "/acme-booking",
+"site": "devhub",
+"study": "",
+"tag": "Repository",
+"title": "acme-booking — README"
+},
+"devhub/home": {
+"blocks": [{
+"t": "h",
+"text": "Public repositories"
+}, {
+"t": "p",
+"text": "DevHub hosts open repositories and issue trackers for small teams."
+}, {
+"t": "li",
+"text": "acme-booking — ACME booking platform (public mirror)"
+}, {
+"t": "li",
+"text": "vanta-tools — internal assessment helper scripts"
+}],
+"links": [{
+"label": "acme-booking",
+"to": "devhub/acme-booking"
+}, {
+"label": "vanta-tools",
+"to": "devhub/vanta-tools"
+}, {
+"label": "acme-booking issues",
+"to": "devhub/issues/acme-booking"
+}],
+"path": "/",
+"site": "devhub",
+"study": "",
+"tag": "Public website",
+"title": "DevHub"
+},
+"devhub/issues/acme-booking": {
+"blocks": [{
+"t": "h",
+"text": "Open issues (4)"
+}, {
+"t": "li",
+"text": "#212 — Tomcat manager still accepts the default admin account (open, security)"
+}, {
+"t": "li",
+"text": "#219 — Staging certificate expired, renewal booked for 11 Dec (open, ops)"
+}, {
+"t": "li",
+"text": "#224 — Jenkins console reachable from the corporate LAN (open, security)"
+}, {
+"t": "li",
+"text": "#228 — MySQL listener allows the whole workstation range (open, database)"
+}, {
+"t": "p",
+"text": "Issues marked security are triaged by the platform team. The assessment is read-only; do not comment on or close issues during testing."
+}],
+"links": [{
+"label": "Back to the repository",
+"to": "devhub/acme-booking"
+}, {
+"label": "Back to DevHub",
+"to": "devhub/home"
+}],
+"path": "/acme-booking/issues",
+"site": "devhub",
+"study": "",
+"tag": "Repository",
+"title": "acme-booking — open issues"
+},
+"devhub/vanta-tools": {
+"blocks": [{
+"t": "h",
+"text": "vanta-tools"
+}, {
+"t": "p",
+"text": "Internal helper scripts for evidence collection and report assembly. The public mirror contains no client data."
+}, {
+"t": "code",
+"text": "./collect_evidence.sh --client ACME --output /Documents/Clients/ACME/evidence"
+}],
+"links": [{
+"label": "Back to DevHub",
+"to": "devhub/home"
+}],
+"path": "/vanta-tools",
+"site": "devhub",
+"study": "",
+"tag": "Repository",
+"title": "vanta-tools — README"
+},
+"intranet/home": {
+"blocks": [{
+"t": "h",
+"text": "Welcome back, Fixture Analyst"
+}, {
+"t": "p",
+"text": "The intranet holds the security knowledge base, delivery policies and the people directory. Everything here is simulated and safe to explore."
+}, {
+"t": "li",
+"text": "Security knowledge base — methodology, reporting, triage, threat intelligence"
+}, {
+"t": "li",
+"text": "Delivery handbook — scoping and authorisation"
+}, {
+"t": "li",
+"text": "People directory — teams and contacts"
+}],
+"links": [{
+"label": "Knowledge base",
+"to": "intranet/kb"
+}, {
+"label": "Delivery policies",
+"to": "intranet/policies"
+}, {
+"label": "People directory",
+"to": "intranet/people"
+}],
+"path": "/",
+"site": "intranet",
+"study": "",
+"tag": "Internal",
+"title": "VANTA Intranet"
+},
+"intranet/kb": {
+"blocks": [{
+"t": "h",
+"text": "Security knowledge base"
+}, {
+"t": "p",
+"text": "Studying an article records it against your professional development and opens the related certification exam."
+}, {
+"t": "li",
+"text": "Engagement scoping and authorisation — Delivery"
+}, {
+"t": "li",
+"text": "Assessment methodology — Delivery"
+}, {
+"t": "li",
+"text": "Writing findings clients act on — Reporting"
+}, {
+"t": "li",
+"text": "Alert triage workflow — Operations"
+}, {
+"t": "li",
+"text": "Adversary emulation basics — Red team"
+}, {
+"t": "li",
+"text": "Evidence and log analysis — Operations"
+}, {
+"t": "li",
+"text": "Threat intelligence indicators — Intelligence"
+}],
+"links": [{
+"label": "Scoping and authorisation",
+"to": "intranet/kb/scope"
+}, {
+"label": "Assessment methodology",
+"to": "intranet/kb/methodology"
+}, {
+"label": "Writing findings",
+"to": "intranet/kb/reporting"
+}, {
+"label": "Alert triage",
+"to": "intranet/kb/triage"
+}, {
+"label": "Adversary emulation",
+"to": "intranet/kb/adversary"
+}, {
+"label": "Evidence and logs",
+"to": "intranet/kb/logs"
+}, {
+"label": "Threat intelligence",
+"to": "intranet/kb/threat-intel"
+}, {
+"label": "Exposed application tiers",
+"to": "intranet/kb/web"
+}, {
+"label": "Build pipelines and credentials",
+"to": "intranet/kb/cloud"
+}],
+"path": "/kb",
+"site": "intranet",
+"study": "",
+"tag": "Internal",
+"title": "Security knowledge base"
+},
+"intranet/kb/adversary": {
+"blocks": [{
+"t": "h",
+"text": "Adversary emulation basics"
+}, {
+"t": "p",
+"text": "Red team work reproduces adversary behaviour inside an authorised environment to measure detection, not to prove a point."
+}, {
+"t": "li",
+"text": "Define the behaviour and the expected detection"
+}, {
+"t": "li",
+"text": "Stay inside the authorised environment and time window"
+}, {
+"t": "li",
+"text": "Debrief the defenders with the telemetry, not the story"
+}],
+"links": [{
+"label": "Back to the knowledge base",
+"to": "intranet/kb"
+}],
+"path": "/kb/adversary",
+"site": "intranet",
+"study": "adversary",
+"tag": "Knowledge base",
+"title": "Adversary emulation basics"
+},
+"intranet/kb/cloud": {
+"blocks": [{
+"t": "h",
+"text": "Build pipelines and credential scope"
+}, {
+"t": "p",
+"text": "A pipeline credential is only as narrow as the account behind it. A deploy key that can write to every application host is an application-wide compromise, not a build issue."
+}, {
+"t": "li",
+"text": "Identify the account each pipeline step runs as"
+}, {
+"t": "li",
+"text": "List the hosts and repositories that account can write to"
+}, {
+"t": "li",
+"text": "Prefer short-lived, per-environment credentials"
+}, {
+"t": "p",
+"text": "Build servers and the credentials they store belong in the engagement scope. The ACME build server and its deploy account are covered by the current assessment."
+}],
+"links": [{
+"label": "Back to the knowledge base",
+"to": "intranet/kb"
+}, {
+"label": "Engagement scoping",
+"to": "intranet/kb/scope"
+}],
+"path": "/kb/cloud",
+"site": "intranet",
+"study": "cloud",
+"tag": "Knowledge base",
+"title": "Build pipelines and credential scope"
+},
+"intranet/kb/logs": {
+"blocks": [{
+"t": "h",
+"text": "Evidence and log analysis"
+}, {
+"t": "p",
+"text": "Logs answer the who, when and from where. Evidence files answer the what."
+}, {
+"t": "li",
+"text": "Filter by source, event ID and time before reading"
+}, {
+"t": "li",
+"text": "Hash collected artifacts so the evidence can be verified later"
+}, {
+"t": "li",
+"text": "Keep the original, work on a copy"
+}, {
+"t": "p",
+"text": "The Log Analyzer and Hash Calculator on this workstation produce evidence that lands in the engagement report."
+}],
+"links": [{
+"label": "Back to the knowledge base",
+"to": "intranet/kb"
+}],
+"path": "/kb/logs",
+"site": "intranet",
+"study": "logs",
+"tag": "Knowledge base",
+"title": "Evidence and log analysis"
+},
+"intranet/kb/methodology": {
+"blocks": [{
+"t": "h",
+"text": "Assessment methodology"
+}, {
+"t": "p",
+"text": "VANTA assessments follow a repeatable path: scope, discovery, service analysis, vulnerability review, evidence collection and reporting."
+}, {
+"t": "li",
+"text": "Discovery maps the reachable hosts and services"
+}, {
+"t": "li",
+"text": "Service analysis fingerprints versions and exposed interfaces"
+}, {
+"t": "li",
+"text": "Vulnerability review validates impact before anything is written up"
+}, {
+"t": "p",
+"text": "Every phase produces evidence. A finding without evidence is an opinion."
+}],
+"links": [{
+"label": "Back to the knowledge base",
+"to": "intranet/kb"
+}],
+"path": "/kb/methodology",
+"site": "intranet",
+"study": "methodology",
+"tag": "Knowledge base",
+"title": "Assessment methodology"
+},
+"intranet/kb/reporting": {
+"blocks": [{
+"t": "h",
+"text": "Writing findings clients act on"
+}, {
+"t": "p",
+"text": "A finding needs four things: what it is, how it was confirmed, what it means to the client and how to fix it."
+}, {
+"t": "li",
+"text": "Lead with the business impact, not the CVE"
+}, {
+"t": "li",
+"text": "Quote the evidence: request, response, log line, file"
+}, {
+"t": "li",
+"text": "Give remediation the client can schedule"
+}, {
+"t": "p",
+"text": "Executive summaries are written last, after the findings are complete."
+}],
+"links": [{
+"label": "Back to the knowledge base",
+"to": "intranet/kb"
+}],
+"path": "/kb/reporting",
+"site": "intranet",
+"study": "reporting",
+"tag": "Knowledge base",
+"title": "Writing findings clients act on"
+},
+"intranet/kb/scope": {
+"blocks": [{
+"t": "h",
+"text": "Engagement scoping and authorisation"
+}, {
+"t": "p",
+"text": "An engagement starts with a signed scope. The scope names the target ranges, the testing window and the systems that are explicitly excluded."
+}, {
+"t": "li",
+"text": "Confirm the signed scope before active testing"
+}, {
+"t": "li",
+"text": "Record the testing window and the escalation contact"
+}, {
+"t": "li",
+"text": "Stop and report if a system is outside the agreed scope"
+}, {
+"t": "p",
+"text": "Scanning outside the scope is not a technical mistake, it is a contractual one. It is logged against your delivery record."
+}],
+"links": [{
+"label": "Back to the knowledge base",
+"to": "intranet/kb"
+}],
+"path": "/kb/scope",
+"site": "intranet",
+"study": "scope",
+"tag": "Knowledge base",
+"title": "Engagement scoping and authorisation"
+},
+"intranet/kb/threat-intel": {
+"blocks": [{
+"t": "h",
+"text": "Threat intelligence indicators"
+}, {
+"t": "p",
+"text": "Indicators are only useful with context: which campaign, which sector and how confident the source is."
+}, {
+"t": "li",
+"text": "An IP or domain on its own is a lead, not a conclusion"
+}, {
+"t": "li",
+"text": "Check indicators against captured traffic and alert history"
+}, {
+"t": "li",
+"text": "Record the source and the date with every indicator"
+}],
+"links": [{
+"label": "Back to the knowledge base",
+"to": "intranet/kb"
+}],
+"path": "/kb/threat-intel",
+"site": "intranet",
+"study": "threat-intel",
+"tag": "Knowledge base",
+"title": "Threat intelligence indicators"
+},
+"intranet/kb/triage": {
+"blocks": [{
+"t": "h",
+"text": "Alert triage workflow"
+}, {
+"t": "p",
+"text": "Triage answers three questions quickly: is the alert real, what is the blast radius and what should happen next."
+}, {
+"t": "li",
+"text": "Correlate the alert with host and identity logs"
+}, {
+"t": "li",
+"text": "Check whether the source or destination is known infrastructure"
+}, {
+"t": "li",
+"text": "Escalate with the evidence attached"
+}, {
+"t": "p",
+"text": "Close an alert only when the reason is written down. A closed alert with no note is a future incident."
+}],
+"links": [{
+"label": "Back to the knowledge base",
+"to": "intranet/kb"
+}],
+"path": "/kb/triage",
+"site": "intranet",
+"study": "triage",
+"tag": "Knowledge base",
+"title": "Alert triage workflow"
+},
+"intranet/kb/web": {
+"blocks": [{
+"t": "h",
+"text": "Assessing exposed application tiers"
+}, {
+"t": "p",
+"text": "An application tier is more than its login page. Map the build pipeline, the deployment path and the credentials the service uses before you decide what the exposure means."
+}, {
+"t": "li",
+"text": "Find how the application is built and deployed"
+}, {
+"t": "li",
+"text": "Check admin consoles for default or missing authentication"
+}, {
+"t": "li",
+"text": "Follow the deploy account to see the blast radius"
+}, {
+"t": "p",
+"text": "The ACME build server is the example: an unauthenticated console on acme-ci-01 deploys straight to acme-app-01, so the exposure reaches the booking platform."
+}],
+"links": [{
+"label": "Back to the knowledge base",
+"to": "intranet/kb"
+}, {
+"label": "Writing findings",
+"to": "intranet/kb/reporting"
+}],
+"path": "/kb/web",
+"site": "intranet",
+"study": "web",
+"tag": "Knowledge base",
+"title": "Assessing exposed application tiers"
+},
+"intranet/people": {
+"blocks": [{
+"k": "Priya Nair",
+"t": "kv",
+"v": "Engagement Lead · Offensive Security"
+}, {
+"k": "Marcus Bell",
+"t": "kv",
+"v": "Senior Penetration Tester · Offensive Security"
+}, {
+"k": "Dana Okafor",
+"t": "kv",
+"v": "SOC Analyst · Security Operations"
+}, {
+"k": "Yuki Tanaka",
+"t": "kv",
+"v": "Threat Intelligence Analyst · Threat Intel"
+}, {
+"k": "Owen Grant",
+"t": "kv",
+"v": "Red Team Operator · Red Team"
+}, {
+"k": "Lena Fischer",
+"t": "kv",
+"v": "GRC Consultant · Governance"
+}, {
+"k": "Tom Whitfield",
+"t": "kv",
+"v": "IT Operations Lead · IT Operations"
+}, {
+"k": "Iris Chen",
+"t": "kv",
+"v": "Platform Lead (ACME) · Client Engineering"
+}],
+"links": [{
+"label": "Back to the intranet",
+"to": "intranet/home"
+}],
+"path": "/people",
+"site": "intranet",
+"study": "",
+"tag": "Internal",
+"title": "People directory"
+},
+"intranet/policies": {
+"blocks": [{
+"t": "h",
+"text": "Delivery policies"
+}, {
+"t": "li",
+"text": "Client data stays in the client folder under /Documents/Clients"
+}, {
+"t": "li",
+"text": "Testing stays inside the signed scope and window"
+}, {
+"t": "li",
+"text": "Evidence is hashed before it leaves the workstation"
+}, {
+"t": "li",
+"text": "Reports go to the engagement lead before the client"
+}],
+"links": [{
+"label": "Back to the intranet",
+"to": "intranet/home"
+}, {
+"label": "Knowledge base",
+"to": "intranet/kb"
+}, {
+"label": "People directory",
+"to": "intranet/people"
+}],
+"path": "/policies",
+"site": "intranet",
+"study": "",
+"tag": "Internal",
+"title": "Delivery policies"
+},
+"invoices/secure/pay": {
+"blocks": [{
+"t": "h",
+"text": "Invoice #88213 — immediate action required"
+}, {
+"t": "p",
+"text": "Our records show invoice #88213 remains unpaid. To avoid service suspension, confirm your payment details below within 24 hours."
+}, {
+"k": "Invoice",
+"t": "kv",
+"v": "#88213"
+}, {
+"k": "Amount",
+"t": "kv",
+"v": "£2,480.00"
+}, {
+"k": "Deadline",
+"t": "kv",
+"v": "24 hours"
+}, {
+"t": "p",
+"text": "This page is not part of acme.example. The domain, urgency and request for payment details match the Luminous Mantle pattern described by ThreatLens. Close the page and report the mail."
+}],
+"links": [{
+"label": "Back to the mail",
+"to": "invoices/secure/pay"
+}],
+"path": "/secure/pay",
+"site": "invoices",
+"study": "",
+"tag": "Unverified domain",
+"title": "Confirm your payment details"
+},
+"techforum/home": {
+"blocks": [{
+"t": "h",
+"text": "Infrastructure discussion board"
+}, {
+"t": "p",
+"text": "A public forum for administrators and engineers. Threads are archived after 90 days."
+}, {
+"t": "li",
+"text": "Tomcat manager exposed on 8080 — still a thing?"
+}, {
+"t": "li",
+"text": "Nginx default certificate in production, again"
+}, {
+"t": "li",
+"text": "Do you actually require SMB signing?"
+}],
+"links": [{
+"label": "Tomcat manager thread",
+"to": "techforum/tomcat"
+}, {
+"label": "SMB signing thread",
+"to": "techforum/smb"
+}, {
+"label": "MySQL exposure thread",
+"to": "techforum/mysql"
+}, {
+"label": "Jenkins console thread",
+"to": "techforum/jenkins"
+}],
+"path": "/",
+"site": "techforum",
+"study": "",
+"tag": "Community",
+"title": "TechForum — infrastructure"
+},
+"techforum/jenkins": {
+"blocks": [{
+"t": "h",
+"text": "Build server with no authentication — normal here?"
+}, {
+"t": "p",
+"text": "Posted by pipeline_pete: Our Jenkins controller has security disabled because the old agents could not authenticate. The script console is reachable from the whole corporate LAN."
+}, {
+"t": "p",
+"text": "Reply from sec_matt: That is a remote code execution finding waiting for a reason. Enable authentication, remove anonymous script access and rotate the deploy key that ships to the application tier."
+}, {
+"t": "p",
+"text": "Reply from pipeline_pete: Agreed. It deploys to acme-app-01 as the jenkins account, so the blast radius is the booking platform."
+}],
+"links": [{
+"label": "Back to the forum",
+"to": "techforum/home"
+}, {
+"label": "Tomcat manager thread",
+"to": "techforum/tomcat"
+}],
+"path": "/thread/1201",
+"site": "techforum",
+"study": "",
+"tag": "Community thread",
+"title": "Build server with no authentication — normal here?"
+},
+"techforum/mysql": {
+"blocks": [{
+"t": "h",
+"text": "MySQL listener on the whole corporate LAN"
+}, {
+"t": "p",
+"text": "Posted by dba_anna: The booking database still binds to 0.0.0.0 and the firewall rule allows the entire 10.20.4.0/24 range. Every workstation can reach 3306."
+}, {
+"t": "p",
+"text": "Reply from sec_matt: Bind it to the application host, add TLS and make the rule application-tier only. A database on the workstation VLAN is a finding, not a convenience."
+}, {
+"t": "p",
+"text": "Reply from dba_anna: The app tier lives on acme-app-01 and acme-db-01 is the read replica. Both changes are queued for the December maintenance window."
+}],
+"links": [{
+"label": "Back to the forum",
+"to": "techforum/home"
+}, {
+"label": "Tomcat manager thread",
+"to": "techforum/tomcat"
+}],
+"path": "/thread/1155",
+"site": "techforum",
+"study": "",
+"tag": "Community thread",
+"title": "MySQL listener on the whole corporate LAN"
+},
+"techforum/smb": {
+"blocks": [{
+"t": "h",
+"text": "Do you actually require SMB signing?"
+}, {
+"t": "p",
+"text": "Posted by fileserver_jon: Signing is optional on our file server because an old backup appliance broke with it enforced. What is everyone else doing?"
+}, {
+"t": "p",
+"text": "Reply from sec_matt: Optional signing means relay attacks stay possible. Enforce it and replace the appliance — that is the whole argument."
+}],
+"links": [{
+"label": "Back to the forum",
+"to": "techforum/home"
+}],
+"path": "/thread/0987",
+"site": "techforum",
+"study": "",
+"tag": "Community thread",
+"title": "Do you actually require SMB signing?"
+},
+"techforum/tomcat": {
+"blocks": [{
+"t": "h",
+"text": "Tomcat manager exposed on 8080 — still a thing?"
+}, {
+"t": "p",
+"text": "Posted by netops_kat: I keep finding Tomcat manager consoles published on 8080 with the default admin:changeme account left in tomcat-users.xml. Two this month alone."
+}, {
+"t": "p",
+"text": "Reply from sec_matt: It is still the fastest way into an app tier. If the console is reachable from a workstation VLAN, assume the service account is already gone."
+}, {
+"t": "p",
+"text": "Reply from netops_kat: The fix is boring — rotate the account, remove manager-gui from service users, restrict /manager to the admin network."
+}],
+"links": [{
+"label": "Back to the forum",
+"to": "techforum/home"
+}],
+"path": "/thread/1042",
+"site": "techforum",
+"study": "",
+"tag": "Community thread",
+"title": "Tomcat manager exposed on 8080 — still a thing?"
+},
+"threatlens/home": {
+"blocks": [{
+"t": "h",
+"text": "ThreatLens — campaign tracking"
+}, {
+"t": "p",
+"text": "Public research on financially motivated intrusion sets. Reports are written for defenders and published after the affected organisations are notified."
+}, {
+"t": "li",
+"text": "Luminous Mantle — invoice-themed phishing against finance teams"
+}, {
+"t": "li",
+"text": "Default credentials remain the most common initial access path"
+}],
+"links": [{
+"label": "Luminous Mantle report",
+"to": "threatlens/luminous-mantle"
+}],
+"path": "/",
+"site": "threatlens",
+"study": "",
+"tag": "Public intel",
+"title": "ThreatLens"
+},
+"threatlens/luminous-mantle": {
+"blocks": [{
+"t": "h",
+"text": "Luminous Mantle"
+}, {
+"t": "p",
+"text": "First observed in October 2026. The campaign sends invoice-themed mail from finance-looking domains, then harvests credentials from a look-alike payment page."
+}, {
+"k": "C2 address",
+"t": "kv",
+"v": "185.220.101.45"
+}, {
+"k": "Look-alike domain",
+"t": "kv",
+"v": "update-checker.example"
+}, {
+"k": "Invoice lure domain",
+"t": "kv",
+"v": "acme-invoices.example"
+}, {
+"t": "p",
+"text": "Organisations should block the indicators, warn finance teams and verify payment changes over a second channel. Never sign in to the look-alike page."
+}, {
+"t": "p",
+"text": "indicator confidence: high for the C2 address, medium for the look-alike domains"
+}],
+"links": [{
+"label": "Back to ThreatLens",
+"to": "threatlens/home"
+}],
+"path": "/luminous-mantle",
+"site": "threatlens",
+"study": "",
+"tag": "Public intel",
+"title": "Luminous Mantle — campaign report"
+}
+},
+"windows": []
+}

@@ -258,6 +258,33 @@ func _ready() -> void:
 		await get_tree().process_frame
 		var painted: Array = tw.content._log.get_children()
 		_check(painted.size() > 0 and painted[painted.size() - 1] is RichTextLabel, "terminal colours its output")
+		# History lives in the session, and help takes a command name.
+		tw.content.run("pwd")
+		_check(OSState.terminal_history.has("pwd"), "terminal history is kept in the session")
+		tw.content.run("help ls")
+		var help_text := ""
+		for node in tw.content._log.get_children():
+			if node is RichTextLabel:
+				help_text += (node as RichTextLabel).text
+		_check(help_text.contains("lists a directory"), "help <command> explains one command")
+		# Keyboard order: a window's controls must be reachable in sequence.
+		var focus_button: Button = null
+		for node in tw.find_children("*", "Button", true, false):
+			var candidate := node as Button
+			if candidate.focus_mode == Control.FOCUS_ALL and candidate.is_visible_in_tree():
+				focus_button = candidate
+				break
+		_check(focus_button != null, "a window exposes a keyboard-focusable control")
+		if focus_button != null:
+			focus_button.grab_focus()
+			await get_tree().process_frame
+			var next_focus := focus_button.find_next_valid_focus()
+			_check(next_focus != null and next_focus != focus_button, "the focus order has a next control")
+			if next_focus != null:
+				next_focus.grab_focus()
+				await get_tree().process_frame
+				_check(main.get_viewport().gui_get_focus_owner() == next_focus, "focus moves to the next control")
+				_check(tw.is_ancestor_of(next_focus), "focus stays inside the window")
 	main._set_start(true)
 	for i in range(3):
 		await get_tree().process_frame
@@ -1377,6 +1404,22 @@ func _ready() -> void:
 	OSState.enter_game_mode("normal")
 	await get_tree().process_frame
 
+	# --- Report review ------------------------------------------------------
+	# A delivered report is scored from the state, not from its wording.
+	OSState._report_submitted = true
+	var report_win = main.windows.open("report")
+	await get_tree().process_frame
+	var review_found := false
+	if report_win != null:
+		for node in report_win.find_children("*", "Label", true, false):
+			if (node as Label).text == "Quality review":
+				review_found = true
+	_check(review_found, "a delivered report shows its quality review")
+	if report_win != null:
+		main.windows.close(report_win)
+	OSState._report_submitted = false
+	await get_tree().process_frame
+
 	# --- Shift end explains itself -----------------------------------------
 	var summary := ShiftSummary.new()
 	add_child(summary)
@@ -1384,6 +1427,12 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_check(summary.find_children("*", "Label", true, false).size() >= 4, "the end of a shift reports what it produced")
 	_check(summary.is_in_group("modal"), "the shift summary blocks the desktop behind it")
+	var next_day_found := false
+	for node in summary.find_children("*", "Button", true, false):
+		if (node as Button).text.begins_with("Start day"):
+			next_day_found = true
+	_check(next_day_found, "the shift summary offers the next day")
+	_check(not OSState.begin_next_day(), "the next day cannot start before the shift ends")
 	summary.queue_free()
 
 	var long_icon := DesktopIcon.new()
@@ -1393,7 +1442,11 @@ func _ready() -> void:
 	var caption := ""
 	for node in long_icon.find_children("*", "Label", true, false):
 		caption = (node as Label).text
-	_check(caption.ends_with("…"), "a long desktop caption ends in an ellipsis instead of breaking mid-word")
+	# A file name has no spaces, so the break has to fall on a separator: either
+	# the first line ends in "_" or the whole caption ends in an ellipsis.
+	var first_line := caption.split("\n")[0]
+	_check(first_line.ends_with("_") or caption.ends_with("…"), "a long desktop caption breaks at a separator, not mid-word")
+	_check(caption.contains("checklist"), "the caption keeps the readable part of the name")
 	_check(long_icon.tooltip_text == "assessment_checklist.txt", "the full name stays available on the tooltip")
 	long_icon.queue_free()
 
