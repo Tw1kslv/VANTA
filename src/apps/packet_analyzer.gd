@@ -10,9 +10,13 @@ var _selected_no := 1
 # Set when the window was opened from a .pcap file: the header then names the
 # capture instead of claiming to be live.
 var capture_path := ""
+# An indicator picked in SOC Sentinel arrives as a starting filter.
+var initial_filter := ""
 
 func _ready() -> void:
 	OSState._build_cyber()
+	if initial_filter != "":
+		_filter = initial_filter
 	_build()
 
 func _packets() -> Array:

@@ -19,6 +19,8 @@ const PAGES := [
 	{"id": "events", "label": "Event Viewer", "icon": "notes", "hint": "System, security and application events"},
 	{"id": "registry", "label": "Registry", "icon": "gear", "hint": "Policy and service configuration values"},
 	{"id": "storage", "label": "Storage", "icon": "archive", "hint": "Disks, partitions, volumes and permissions"},
+	{"id": "firewall", "label": "Firewall", "icon": "shield", "hint": "Inbound and outbound rules on this workstation"},
+	{"id": "schedule", "label": "Task Scheduler", "icon": "clock", "hint": "Scheduled tasks and the persistence they leave behind"},
 ]
 
 var _page := "processes"
@@ -206,6 +208,10 @@ func _rebuild() -> void:
 			_build_registry()
 		"storage":
 			_build_storage()
+		"firewall":
+			_build_firewall()
+		"schedule":
+			_build_schedule()
 	# Live pages refresh on a timer, so the reader keeps their place in the list.
 	if _scroll != null and is_instance_valid(_scroll) and keep_scroll > 0:
 		_scroll.set_deferred("scroll_vertical", keep_scroll)
@@ -1613,6 +1619,130 @@ func _registry_delete(value_name: String) -> void:
 	_rebuild()
 
 # --- Live refresh --------------------------------------------------------
+
+# --- Firewall ------------------------------------------------------------
+
+func _build_firewall() -> void:
+	var active := 0
+	var blocks := 0
+	for raw in OSState.firewall_rows():
+		var rule: Dictionary = raw
+		if bool(rule["enabled"]):
+			active += 1
+		if String(rule["action"]) == "Block":
+			blocks += 1
+	_stat_row([
+		{"title": "PROFILE", "value": "Domain", "sub": "Workstation policy", "tint": Ui.TEXT},
+		{"title": "ACTIVE RULES", "value": str(active), "sub": "of " + str(OSState.firewall_rows().size()), "tint": Ui.OK},
+		{"title": "BLOCK RULES", "value": str(blocks), "sub": "Inbound and outbound", "tint": Ui.DANGER},
+		{"title": "BLOCKED IPS", "value": str(OSState.blocked_ips.size()), "sub": "Installed at dmz-fw-01", "tint": Color("#b197fc")},
+	])
+	var v := _panel("Rules for " + OSState.machine_name, "Disabling an inbound allow rule closes that port to the network; enabling a block rule drops the traffic. Every change writes a 5157 or 5158 event.")
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	head.add_child(_cell("Rule", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Direction", 76, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Protocol", 88, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Remote", 132, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Action", 62, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("State", 68, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("", 84, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	for raw in OSState.firewall_rows():
+		var rule2: Dictionary = raw
+		var enabled := bool(rule2["enabled"])
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		row.add_child(_cell(String(rule2["name"]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10))
+		row.add_child(_cell(String(rule2["direction"]), 76, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(rule2["protocol"]) + " " + str(int(rule2["port"])), 88, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(rule2["remote"]), 132, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(rule2["action"]), 62, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.DANGER if String(rule2["action"]) == "Block" else Ui.OK, 10))
+		row.add_child(_cell("Enabled" if enabled else "Disabled", 68, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.OK if enabled else DIM, 10))
+		row.add_child(_action("Disable" if enabled else "Enable", _toggle_rule.bind(String(rule2["id"]), enabled), 84))
+	if not OSState.isolated_hosts.is_empty():
+		var iso := _panel("Isolated hosts")
+		for host in OSState.isolated_hosts:
+			iso.add_child(Ui.label(String(host) + " · only the management channel stays open", 10, Color("#b197fc")))
+
+func _toggle_rule(id: String, enabled: bool) -> void:
+	OSState.notify(OSState.toggle_firewall_rule(id, not enabled))
+	OSState.save_if_changed()
+	_rebuild()
+
+# --- Task Scheduler ------------------------------------------------------
+
+func _build_schedule() -> void:
+	var malicious := 0
+	for raw in OSState.scheduled_task_rows():
+		if bool((raw as Dictionary)["malicious"]):
+			malicious += 1
+	_stat_row([
+		{"title": "TASKS", "value": str(OSState.scheduled_task_rows().size()), "sub": "Registered on this machine", "tint": Ui.TEXT},
+		{"title": "ENABLED", "value": str(_enabled_tasks()), "sub": "Will run on schedule", "tint": Ui.OK},
+		{"title": "SUSPICIOUS", "value": str(malicious), "sub": "Binary outside System32", "tint": Ui.DANGER},
+		{"title": "NEXT RUN", "value": "05:00", "sub": "Telemetry task", "tint": Color("#ffc25c")},
+	])
+	var v := _panel("Task Scheduler Library", "A task runs a binary as its stored account. Disabling it stops the run; deleting a task that is also launched from a Run key does not remove the persistence.")
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	head.add_child(_cell("Task", 172, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Program", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Schedule", 138, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Run as", 74, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("State", 66, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("", 216, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	for raw in OSState.scheduled_task_rows():
+		var task: Dictionary = raw
+		var enabled := bool(task["enabled"])
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		var name_color := Ui.DANGER if bool(task["malicious"]) else Ui.TEXT
+		row.add_child(_cell(String(task["name"]), 172, false, HORIZONTAL_ALIGNMENT_LEFT, name_color, 10))
+		row.add_child(_cell(String(task["binary"]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(task["schedule"]), 138, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(task["user"]), 74, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell("Ready" if enabled else "Disabled", 66, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.OK if enabled else DIM, 10))
+		row.add_child(_action("Run now", _run_task.bind(String(task["id"])), 74))
+		row.add_child(_action("Disable" if enabled else "Enable", _toggle_task.bind(String(task["id"]), enabled), 74))
+		row.add_child(_action("Delete", _delete_task.bind(String(task["id"])), 64))
+	var hint := Ui.label("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run is checked by the scheduled-task service on every start.", 9, DIM)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(hint)
+
+func _enabled_tasks() -> int:
+	var count := 0
+	for raw in OSState.scheduled_task_rows():
+		if bool((raw as Dictionary)["enabled"]):
+			count += 1
+	return count
+
+func _run_task(id: String) -> void:
+	for raw in OSState.scheduled_task_rows():
+		var task: Dictionary = raw
+		if String(task["id"]) != id:
+			continue
+		if not bool(task["enabled"]):
+			OSState.notify(String(task["name"]) + " is disabled and did not run.")
+			return
+		OSState.log_event("Security", 4688, "Critical" if bool(task["malicious"]) else "Information", OSState.machine_name, "A new process has been created by the task scheduler: " + String(task["binary"]) + " as " + String(task["user"]) + ".", bool(task["malicious"]))
+		if bool(task["malicious"]):
+			OSState.record_traffic(OSState.local_ip, "185.220.101.45", "TLS", "Client Hello (SNI: update-checker.example) · scheduled beacon", 0, 443)
+		OSState.notify("Scheduled task " + String(task["name"]) + " started " + String(task["binary"]) + ".")
+		return
+
+func _toggle_task(id: String, enabled: bool) -> void:
+	OSState.notify(OSState.toggle_scheduled_task(id, not enabled))
+	OSState.save_if_changed()
+	_rebuild()
+
+func _delete_task(id: String) -> void:
+	OSState.notify(OSState.delete_scheduled_task(id))
+	OSState.save_if_changed()
+	_rebuild()
 
 func _tick() -> void:
 	if not is_visible_in_tree():

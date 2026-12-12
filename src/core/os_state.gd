@@ -438,6 +438,7 @@ func _build_network() -> void:
 		_alert("Yesterday 14:12:37", "Malware Quarantined", "High", local_ip, local_ip, "Blocked"),
 		_alert("Yesterday 11:27:09", "Reconnaissance Scan", "Low", "192.0.2.88", "10.20.8.5", "Blocked"),
 	]
+	_index_alerts()
 
 func _merge_custom_hosts() -> void:
 	for raw in custom_hosts:
@@ -620,6 +621,316 @@ func blocked_threats() -> int:
 
 func recent_alerts(limit: int = 5) -> Array:
 	return alerts.slice(0, mini(limit, alerts.size()))
+
+# --- Alert triage, containment and finding validation ---------------------
+# The queue is derived from the engagement, but what the analyst did to it is
+# session state: triage, ownership, blocked addresses and isolated hosts are
+# saved by id so a reloaded shift keeps the work.
+const ALERT_STATUSES := ["New", "Investigating", "Closed", "Blocked"]
+var alert_status: Dictionary = {}
+var alert_owner: Dictionary = {}
+var blocked_ips: Array = []
+var isolated_hosts: Array = []
+var containment_log: Array = []
+var vuln_checks: Dictionary = {}
+
+# --- Time-based campaign ------------------------------------------------
+# One lure arrives at 11:00. If nobody warns the team or blocks the
+# indicator, a staff member opens it at 12:30 and a host starts beaconing.
+var campaign: Dictionary = {}
+
+func _campaign_handled() -> bool:
+	return bool(campaign.get("handled", false))
+
+func advance_campaign() -> void:
+	if not session_ready:
+		return
+	_build_company()
+	if not bool(campaign.get("sent", false)) and shift_minutes >= 120.0:
+		campaign["sent"] = true
+		mail.push_front({
+			"id": "m-lure-live",
+			"from": "ACME Billing",
+			"address": "billing@acme-invoices.example",
+			"subject": "Invoice #88213 is overdue — action required",
+			"when": sim_clock_text(),
+			"unread": true,
+			"body": "A second reminder about invoice #88213 (£2,480.00). Confirm the payment details within 24 hours or the account is suspended.\n\nhttp://acme-invoices.example/secure/pay\n\nACME Billing",
+			"attachments": [],
+		})
+		log_event("Mail", 1010, "Warning", "acme-mail-01", "Inbound message from acme-invoices.example delivered to the analyst mailbox.")
+		push_notification("New mail", "Invoice #88213 is overdue — confirm your payment details.", "Mail")
+	if bool(campaign.get("clicked", false)) or _campaign_handled():
+		return
+	if bool(campaign.get("sent", false)) and shift_minutes >= 210.0:
+		campaign["clicked"] = true
+		log_event("Security", 4688, "Critical", "acme-app-01", "A staff member opened the invoice lure; powershell.exe -nop -enc started on acme-app-01.", true)
+		record_traffic("10.20.4.31", "185.220.101.45", "TLS", "Client Hello (SNI: update-checker.example) · beacon every 60 s", 0, 443)
+		alerts.push_front(_alert(sim_clock_text(), "Invoice Lure Opened on acme-app-01", "Critical", "10.20.4.31", "185.220.101.45", "New"))
+		_index_alerts()
+		push_notification("Critical · lure opened", "acme-app-01 is beaconing to 185.220.101.45. Contain it from SOC Sentinel.", "SOC Sentinel")
+
+func _index_alerts() -> void:
+	for i in range(alerts.size()):
+		var a: Dictionary = alerts[i]
+		var id := "AL-%02d" % (i + 1)
+		a["id"] = id
+		if alert_status.has(id):
+			a["status"] = String(alert_status[id])
+		a["owner"] = String(alert_owner.get(id, ""))
+
+func alert_by_id(id: String) -> Dictionary:
+	_build_cyber()
+	for a in alerts:
+		if String(a.get("id", "")) == id:
+			return a
+	return {}
+
+func alert_rows(status: String = "All", search: String = "") -> Array:
+	_build_cyber()
+	var needle := search.strip_edges().to_lower()
+	var out: Array = []
+	for a in alerts:
+		if status != "All" and String(a["status"]) != status:
+			continue
+		if needle != "":
+			var hay := ("%s %s %s %s" % [a["title"], a["source"], a["destination"], a["status"]]).to_lower()
+			if not hay.contains(needle):
+				continue
+		out.append(a)
+	return out
+
+func triage_alert(id: String, status: String, owner: String = "") -> bool:
+	var alert := alert_by_id(id)
+	if alert.is_empty() or not ALERT_STATUSES.has(status):
+		return false
+	alert_status[id] = status
+	alert["status"] = status
+	if owner != "":
+		alert_owner[id] = owner
+		alert["owner"] = owner
+	elif status != "New" and String(alert.get("owner", "")) == "":
+		alert_owner[id] = session_user()
+		alert["owner"] = session_user()
+	log_event("SOC", 9002, "Warning" if status == "Blocked" else "Information", machine_name, "Alert " + id + " (" + String(alert["title"]) + ") moved to " + status + ".")
+	if status == "Closed" or status == "Blocked":
+		push_notification("Alert " + status.to_lower(), String(alert["title"]) + " · " + String(alert["source"]) + " → " + String(alert["destination"]), "SOC Sentinel")
+	return true
+
+func is_ip_blocked(ip: String) -> bool:
+	return blocked_ips.has(ip.strip_edges())
+
+func is_host_isolated(hostname: String) -> bool:
+	return isolated_hosts.has(hostname.strip_edges().to_lower())
+
+# Containment is a state change, not a button that says "done": it writes a
+# firewall/EDR event, closes the matching alerts and shows up in the report.
+func contain(kind: String, target: String) -> String:
+	var value := target.strip_edges()
+	if value == "":
+		return "Choose a target first."
+	if kind == "ip":
+		if is_ip_blocked(value):
+			return value + " is already blocked at dmz-fw-01."
+		blocked_ips.append(value)
+		log_event("Firewall", 5157, "Warning", "dmz-fw-01", "Block rule installed: all traffic to and from " + value + " is denied.", true)
+		if CASE_INDICATORS.has(value):
+			campaign["handled"] = true
+		for a in alerts:
+			if String(a["source"]) == value or String(a["destination"]) == value:
+				if String(a["status"]) != "Closed":
+					triage_alert(String(a["id"]), "Blocked")
+		containment_log.append({"kind": "ip", "target": value, "when": sim_clock_text(), "by": session_user()})
+		evidence_changed.emit()
+		return value + " blocked at dmz-fw-01."
+	if kind == "host":
+		var host := host_by_name(value)
+		if host.is_empty():
+			return "No host named " + value + " on the network."
+		var name := String(host["hostname"])
+		if is_host_isolated(name):
+			return name + " is already isolated from the network."
+		isolated_hosts.append(name.to_lower())
+		log_event("EDR", 1117, "Critical", machine_name, "Network isolation applied to " + name + " (" + String(host["ip"]) + ") by " + session_user() + ". Only the management channel stays open.", true)
+		containment_log.append({"kind": "host", "target": name, "when": sim_clock_text(), "by": session_user()})
+		evidence_changed.emit()
+		return name + " isolated from the network."
+	return "Unknown containment action."
+
+# Each finding has one probe that a scanner cannot fake: a port has to answer,
+# the host has to be reachable, and containment has to be lifted first.
+const VULN_PROBES := {
+	"VANTA-001": {"label": "Sign in to the Tomcat manager as admin:changeme", "port": 8080, "trace": "POST /manager/html · 200 OK · Basic YWRtaW46Y2hhbmdlbWU= accepted"},
+	"VANTA-002": {"label": "Reuse svc_backup's password over SSH and MySQL", "port": 22, "trace": "SSH auth accepted for svc_backup · same secret accepted by MySQL"},
+	"VANTA-003": {"label": "Connect to MySQL from the analyst subnet", "port": 3306, "trace": "Handshake accepted from 10.20.4.17 · server ACL allows 10.20.4.0/24"},
+	"VANTA-004": {"label": "Read the certificate served on 443", "port": 443, "trace": "CN=acme-cert-01 · issuer snakeoil · 12 days to expiry"},
+	"VANTA-005": {"label": "Negotiate an SMB session without signing", "port": 445, "trace": "SMB2 negotiate ok · signing required = false"},
+	"VANTA-006": {"label": "Open /scriptText on the Jenkins controller", "port": 8080, "trace": "GET /scriptText · 200 OK · Groovy console reached anonymously"},
+	"VANTA-007": {"label": "Log in to FTP as anonymous and upload", "port": 21, "trace": "230 Login successful · STOR accepted on the root share"},
+	"VANTA-008": {"label": "Read the Confluence version banner", "port": 8090, "trace": "GET /login.action · 200 OK · Confluence 7.19.6"},
+}
+
+const VULN_EVIDENCE := {
+	"VANTA-001": ["t5", 0],
+	"VANTA-002": ["t4", 1],
+	"VANTA-003": ["t4", 1],
+	"VANTA-004": ["t4", 1],
+	"VANTA-005": ["t5", 1],
+	"VANTA-006": ["t4", 1],
+	"VANTA-007": ["t4", 1],
+	"VANTA-008": ["t5", 1],
+}
+
+func vuln_by_id(id: String) -> Dictionary:
+	_build_cyber()
+	for v in vulnerabilities:
+		if String(v["id"]) == id:
+			return v
+	return {}
+
+func vuln_probe(id: String) -> Dictionary:
+	if VULN_PROBES.has(id):
+		return VULN_PROBES[id]
+	return {}
+
+func vuln_validated(id: String) -> bool:
+	if not vuln_checks.has(id):
+		return false
+	return bool((vuln_checks[id] as Dictionary).get("validated", false))
+
+func validate_vuln(id: String) -> Dictionary:
+	var finding := vuln_by_id(id)
+	if finding.is_empty():
+		return {"ok": false, "message": "No finding with that id."}
+	var probe := vuln_probe(id)
+	if probe.is_empty():
+		return {"ok": false, "message": "This finding has no validation step."}
+	var ip := String(finding["host"])
+	var host := host_by_ip(ip)
+	if host.is_empty():
+		return {"ok": false, "message": "The host is no longer in the asset list."}
+	var name := String(host["hostname"])
+	if String(host.get("state", "online")) != "online":
+		return {"ok": false, "message": name + " is powered off; nothing answers."}
+	if is_host_isolated(name):
+		return {"ok": false, "message": name + " is isolated from the network. Lift the isolation before you validate."}
+	if is_ip_blocked(ip):
+		return {"ok": false, "message": ip + " is blocked at the firewall, so the probe cannot connect."}
+	var port := int(probe["port"])
+	var listening := false
+	for p in open_ports(ip):
+		if int(p["port"]) == port:
+			listening = true
+	if not listening:
+		return {"ok": false, "message": "Port %d on %s is closed; the service does not answer." % [port, name]}
+	vuln_checks[id] = {"validated": true, "when": sim_clock_text(), "trace": String(probe["trace"])}
+	record_traffic(local_ip, ip, "TCP", String(probe["trace"]), 0, port)
+	log_event("Vulnerability", 3001, "Information", name, "Finding " + id + " validated: " + String(probe["label"]) + ".")
+	return {"ok": true, "message": "Validated · " + String(probe["trace"]), "trace": String(probe["trace"])}
+
+func confirm_vuln(id: String) -> Dictionary:
+	if not vuln_validated(id):
+		return {"ok": false, "message": "Validate the finding before you confirm it for the report."}
+	var finding := vuln_by_id(id)
+	if finding.is_empty():
+		return {"ok": false, "message": "No finding with that id."}
+	review_vuln(id)
+	var target: Array = VULN_EVIDENCE.get(id, ["t4", 0])
+	var trace := String((vuln_checks[id] as Dictionary).get("trace", ""))
+	collect_evidence(String(target[0]), int(target[1]), "finding", "Confirmed: " + String(finding["title"]) + " (" + String(finding["hostname"]) + ")", "Validated in the Vulnerability Scanner · " + trace, "Vulnerability Scanner")
+	return {"ok": true, "message": "Confirmed for the report."}
+
+# Live traffic: a command the player runs appends real packets, so Packet
+# Analyzer sees the scan the player just performed.
+func record_traffic(src: String, dst: String, protocol: String, info: String, src_port: int = 0, dst_port: int = 0, flags: String = "0x0018") -> Dictionary:
+	var next := 1
+	for p in packet_capture:
+		next = maxi(next, int((p as Dictionary).get("no", 0)) + 1)
+	var seconds := 10.0 + float(shift_minutes) * 60.0
+	var entry := _packet(next, "%.6f" % seconds, src, dst, protocol, 74 + info.length() % 120, info, src_port, dst_port, flags)
+	packet_capture.append(entry)
+	while packet_capture.size() > 400:
+		packet_capture.pop_front()
+	return entry
+
+# --- Local firewall rules ------------------------------------------------
+var firewall_rules: Array = []
+
+func _build_firewall() -> void:
+	if not firewall_rules.is_empty():
+		return
+	firewall_rules = [
+		{"id": "rdp-in", "name": "Remote Desktop", "direction": "Inbound", "protocol": "TCP", "port": 3389, "remote": "10.20.4.0/24", "action": "Block", "enabled": false},
+		{"id": "smb-in", "name": "File and printer sharing", "direction": "Inbound", "protocol": "TCP", "port": 445, "remote": "10.20.4.0/24", "action": "Allow", "enabled": true},
+		{"id": "web-out", "name": "Web browsing (HTTP)", "direction": "Outbound", "protocol": "TCP", "port": 80, "remote": "Any", "action": "Allow", "enabled": true},
+		{"id": "tls-out", "name": "Web browsing (HTTPS)", "direction": "Outbound", "protocol": "TCP", "port": 443, "remote": "Any", "action": "Allow", "enabled": true},
+		{"id": "smb-out", "name": "Internal file shares", "direction": "Outbound", "protocol": "TCP", "port": 445, "remote": "10.20.4.0/24", "action": "Allow", "enabled": true},
+		{"id": "c2-out", "name": "Luminous Mantle indicator", "direction": "Outbound", "protocol": "TCP", "port": 443, "remote": "185.220.101.45", "action": "Block", "enabled": true},
+	]
+
+func firewall_rows() -> Array:
+	_build_firewall()
+	return firewall_rules
+
+func toggle_firewall_rule(id: String, enabled: bool) -> String:
+	_build_firewall()
+	for raw in firewall_rules:
+		var rule: Dictionary = raw
+		if String(rule["id"]) != id:
+			continue
+		rule["enabled"] = enabled
+		var state_text := "enabled" if enabled else "disabled"
+		log_event("Firewall", 5157 if enabled else 5158, "Warning" if enabled and String(rule["action"]) == "Block" else "Information", machine_name, "Firewall rule " + String(rule["name"]) + " (" + String(rule["direction"]) + " " + String(rule["protocol"]) + "/" + str(rule["port"]) + ") was " + state_text + " for " + String(rule["remote"]) + ".", true)
+		if String(rule["id"]) == "c2-out":
+			if enabled:
+				if not is_ip_blocked("185.220.101.45"):
+					blocked_ips.append("185.220.101.45")
+			else:
+				blocked_ips.erase("185.220.101.45")
+		return "Firewall rule " + String(rule["name"]) + " " + state_text + "."
+	return "No firewall rule with that id."
+
+# --- Scheduled tasks and persistence ------------------------------------
+var scheduled_tasks: Array = []
+
+func _build_schedule() -> void:
+	if not scheduled_tasks.is_empty():
+		return
+	scheduled_tasks = [
+		{"id": "defrag", "name": "Weekly disk defrag", "binary": "C:\\Windows\\System32\\defrag.exe", "schedule": "Weekly · Sunday 02:00", "user": "SYSTEM", "enabled": true, "malicious": false},
+		{"id": "retention", "name": "Log retention sweep", "binary": "C:\\Windows\\System32\\wevtutil.exe", "schedule": "Daily · 03:30", "user": "SYSTEM", "enabled": true, "malicious": false},
+		{"id": "telemetry", "name": "VantaTelemetry", "binary": "C:\\Users\\Public\\update-checker.exe", "schedule": "Every 5 minutes", "user": "SYSTEM", "enabled": true, "malicious": true},
+	]
+
+func scheduled_task_rows() -> Array:
+	_build_schedule()
+	return scheduled_tasks
+
+func toggle_scheduled_task(id: String, enabled: bool) -> String:
+	_build_schedule()
+	for raw in scheduled_tasks:
+		var task: Dictionary = raw
+		if String(task["id"]) != id:
+			continue
+		task["enabled"] = enabled
+		log_event("TaskScheduler", 4702 if enabled else 4699, "Warning" if bool(task["malicious"]) else "Information", machine_name, "Scheduled task " + String(task["name"]) + " (" + String(task["binary"]) + ") was " + ("enabled" if enabled else "disabled") + ".", bool(task["malicious"]) and enabled)
+		return String(task["name"]) + (" enabled." if enabled else " disabled.")
+	return "No scheduled task with that id."
+
+func delete_scheduled_task(id: String) -> String:
+	_build_schedule()
+	for i in range(scheduled_tasks.size()):
+		var task: Dictionary = scheduled_tasks[i]
+		if String(task["id"]) != id:
+			continue
+		if bool(task["malicious"]):
+			# A Run key recreates the task, so deletion alone is not remediation.
+			push_notification("Persistence detected", "VantaTelemetry was recreated from HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run.", "Task Scheduler")
+			return "The task was recreated minutes later: HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run still launches " + String(task["binary"]) + ". Disable the Run value first."
+		scheduled_tasks.remove_at(i)
+		log_event("TaskScheduler", 4699, "Information", machine_name, "Scheduled task " + String(task["name"]) + " was deleted.")
+		return "Deleted " + String(task["name"]) + "."
+	return "No scheduled task with that id."
 
 func _build_cyber() -> void:
 	_build_network()
@@ -1517,6 +1828,78 @@ func write_file(path: String, content: String) -> bool:
 		_add_file(parent, name, content)
 	files_changed.emit(parent_path(path))
 	return true
+
+# --- Explorer clipboard --------------------------------------------------
+# Copy and cut hold paths, not text: the paste has to preserve folders and
+# permissions, so it goes through the same tree the rest of the shell reads.
+var file_clipboard: Array = []
+var file_clip_mode := "copy"
+
+func clip_files(paths: Array, cut: bool) -> String:
+	file_clipboard = []
+	for raw in paths:
+		var path := String(raw)
+		if not resolve(path).is_empty() and path != "/" and path != BIN_PATH:
+			file_clipboard.append(path)
+	file_clip_mode = "cut" if cut else "copy"
+	if file_clipboard.is_empty():
+		return "Nothing can be copied from this selection."
+	return str(file_clipboard.size()) + " item" + ("" if file_clipboard.size() == 1 else "s") + " ready to " + ("move" if cut else "copy") + "."
+
+func duplicate_item(src_path: String, target_path: String) -> bool:
+	var src := resolve(src_path)
+	if src.is_empty():
+		return false
+	if String(src["type"]) == "file":
+		return write_file(target_path, String(src["content"]))
+	if not make_folder(parent_path(target_path), target_path.get_file()):
+		return false
+	for raw in (src["children"] as Dictionary).values():
+		var child: Dictionary = raw
+		if not duplicate_item(String(child["path"]), target_path + "/" + String(child["name"])):
+			return false
+	return true
+
+func paste_files(folder: String) -> String:
+	if file_clipboard.is_empty():
+		return "The clipboard is empty."
+	var parent := resolve(folder)
+	if parent.is_empty() or String(parent["type"]) != "folder":
+		return "Open a folder before you paste."
+	var moving := file_clip_mode == "cut"
+	var done := 0
+	for raw in file_clipboard.duplicate():
+		var path := String(raw)
+		if resolve(path).is_empty():
+			continue
+		var name := path.get_file()
+		var target := (folder if folder != "/" else "") + "/" + name
+		if not resolve(target).is_empty():
+			return name + " already exists in this folder. Rename it first."
+		var ok := move_item(path, target) if moving else duplicate_item(path, target)
+		if not ok:
+			return "Could not " + ("move " if moving else "copy ") + name + " here."
+		done += 1
+	if moving:
+		file_clipboard = []
+	files_changed.emit(folder)
+	return ("Moved " if moving else "Copied ") + str(done) + " item" + ("" if done == 1 else "s") + "."
+
+# A new text file is an ordinary file from the moment it exists, so the
+# editor, the terminal and the report all see the same content.
+func create_text_file(folder: String, requested: String, content: String = "") -> String:
+	var clean := requested.strip_edges()
+	if clean == "":
+		return "Give the file a name."
+	if clean.get_extension() == "":
+		clean += ".txt"
+	var path := (folder if folder != "/" else "") + "/" + clean
+	if not resolve(path).is_empty():
+		return "That name is already used in this folder."
+	if not write_file(path, content):
+		return "Could not create the file here."
+	files_changed.emit(folder)
+	return path
 
 func rename_item(path: String, new_name: String) -> bool:
 	var clean := new_name.strip_edges()
@@ -3717,6 +4100,50 @@ func _sync_task(task_id: String) -> void:
 	elif int(p["done"]) > 0 and String(t["status"]) == "Pending":
 		t["status"] = "In progress"
 
+# --- Screen capture ------------------------------------------------------
+# A capture is a real PNG on disk plus an evidence row, so the report can cite
+# what the analyst saw instead of describing it from memory.
+var screen_captures: Array = []
+
+func capture_screen(node: Node, label: String = "") -> String:
+	if node == null or not node.is_inside_tree():
+		return "There is nothing to capture."
+	var texture := node.get_viewport().get_texture()
+	if texture == null:
+		return "The screen could not be captured."
+	var image: Image = texture.get_image()
+	if image == null:
+		return "The screen could not be captured."
+	var dir := "user://captures"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var seq := screen_captures.size() + 1
+	var name := "capture_%02d.png" % seq
+	var file := dir + "/" + name
+	if image.save_png(file) != OK:
+		return "The capture could not be written."
+	var shown := ProjectSettings.globalize_path(file)
+	screen_captures.append({"name": name, "file": shown, "when": sim_clock_text(), "label": label})
+	collect_evidence("", -1, "capture", "Screen capture · " + (label if label != "" else sim_clock_text()), "Saved to " + shown, "Screenshot")
+	return "Captured " + name + " into " + shown
+
+func has_hash_evidence() -> bool:
+	for raw in evidence:
+		if String((raw as Dictionary).get("kind", "")) == "hash":
+			return true
+	return false
+
+# A colleague pushes back when the report cites a finding nobody hashed, so
+# evidence discipline is taught by the team instead of a tooltip.
+func _nudge_for_hash() -> void:
+	if bool(campaign.get("hash_nudge", false)) or has_hash_evidence():
+		return
+	campaign["hash_nudge"] = true
+	var lines: Array = chat_channels.get("acme-assessment", [])
+	lines.append({"from": "Priya Nair", "when": "now", "text": "Before I sign this off: I need the SHA-256 of the artefact you cite, not just the finding. Run it through the Hash Calculator and log the digest as evidence."})
+	chat_channels["acme-assessment"] = lines
+	chat_changed.emit("acme-assessment")
+	push_notification("Priya Nair", "She wants the SHA-256 digest logged before she signs off.", "Team Chat")
+
 func collect_evidence(task_id: String, index: int, kind: String, title: String, detail: String, source: String) -> Dictionary:
 	_build_mission()
 	var out := _record(task_id, index, kind, title, detail, source, "just now")
@@ -3725,6 +4152,8 @@ func collect_evidence(task_id: String, index: int, kind: String, title: String, 
 		notify("Evidence logged · " + title + " · " + str(int(counts["evidence"])) + " collected")
 		evidence_changed.emit()
 		career_changed.emit()
+		if kind == "finding":
+			_nudge_for_hash()
 	return out
 
 # --- The Luminous Mantle case -------------------------------------------
@@ -4205,6 +4634,10 @@ func send_chat(channel: String, text: String, sender: String = "You") -> void:
 	var lines: Array = chat_channels.get(channel, [])
 	lines.append({"from": sender, "when": "now", "text": text})
 	chat_channels[channel] = lines
+	# A warning in team chat is remediation too: it stops the simulated click.
+	var lower := text.to_lower()
+	if lower.contains("phish") or lower.contains("lure") or lower.contains("invoice"):
+		campaign["handled"] = true
 	chat_sent += 1
 	chat_changed.emit(channel)
 	career_changed.emit()
@@ -4913,8 +5346,19 @@ func _build_web() -> void:
 		_blk_p("This page is not part of acme.example. The domain, urgency and request for payment details match the Luminous Mantle pattern described by ThreatLens. Close the page and report the mail."),
 	], [_lnk("Back to the mail", "invoices/secure/pay")])
 
+func _add_console_pages() -> void:
+	# The admin consoles are interactive in the Browser: the page here only offers the address, title and framing.
+	_add_page("acme/manager/html", "acme", "/manager/html", "Tomcat Web Application Manager", "Admin console", [
+		_blk_p("Apache Tomcat 10.1 manager. Deploy and manage the ACME booking application."),
+	], [])
+	_add_page("acme/script", "acme", "/script", "Jenkins Script Console", "Build server", [
+		_blk_p("The Jenkins controller on acme-ci-01 runs Groovy from this page."),
+	], [])
+
 func web_page(key: String) -> Dictionary:
 	_build_web()
+	if not web_pages.has(key) and (key == "acme/manager/html" or key == "acme/script"):
+		_add_console_pages()
 	return web_pages.get(key, {})
 
 func web_site(id: String) -> Dictionary:
@@ -5964,7 +6408,7 @@ func sandbox_identity() -> Dictionary:
 const SAVE_FILE := "session.save"
 # Saves move forward, never sideways: a file written by an older build is
 # upgraded key by key, and only a file from a newer build is refused.
-const SAVE_VERSION := 6
+const SAVE_VERSION := 7
 const SAVE_MIN_VERSION := 3
 const MIN_BRIGHTNESS := 15
 const SHIFT_START_MIN := 9 * 60
@@ -6575,6 +7019,15 @@ func _reset_session() -> void:
 	_report_review = {}
 	terminal_history = []
 	case_steps = {}
+	alert_status = {}
+	alert_owner = {}
+	blocked_ips = []
+	isolated_hosts = []
+	containment_log = []
+	vuln_checks = {}
+	campaign = {}
+	firewall_rules = []
+	scheduled_tasks = []
 	_evidence_seq = 0
 	career = {}
 	career_paths = []
@@ -6846,6 +7299,15 @@ func _migrate_step(data: Dictionary, from: int) -> void:
 			data["case"] = {}
 		if typeof(data.get("terminal")) != TYPE_DICTIONARY:
 			data["terminal"] = {"history": []}
+	if from < 7:
+		# v7 added alert triage, containment, finding validation and the new
+		# administration surfaces (firewall rules, scheduled tasks).
+		if typeof(data.get("soc")) != TYPE_DICTIONARY:
+			data["soc"] = {}
+		if typeof(data.get("firewall")) != TYPE_ARRAY:
+			data["firewall"] = []
+		if typeof(data.get("schedule")) != TYPE_ARRAY:
+			data["schedule"] = []
 
 func _payload() -> Dictionary:
 	return {
@@ -6873,6 +7335,10 @@ func _payload() -> Dictionary:
 		"report_review": _report_review.duplicate(true),
 		"case": case_steps.duplicate(true),
 		"terminal": {"history": terminal_history.duplicate()},
+		"soc": {"status": alert_status.duplicate(true), "owner": alert_owner.duplicate(true), "blocked": blocked_ips.duplicate(), "isolated": isolated_hosts.duplicate(), "log": containment_log.duplicate(true), "checks": vuln_checks.duplicate(true)},
+		"firewall": firewall_rules.duplicate(true),
+		"schedule": scheduled_tasks.duplicate(true),
+		"campaign": campaign.duplicate(true),
 		"career": career,
 		"study": study_topics,
 		"certs": certifications,
@@ -7017,6 +7483,46 @@ func _apply_saved(data: Dictionary) -> void:
 		var saved_history = (terminal_data as Dictionary).get("history")
 		if typeof(saved_history) == TYPE_ARRAY:
 			terminal_history = (saved_history as Array).duplicate()
+	var soc_data = data.get("soc")
+	if typeof(soc_data) == TYPE_DICTIONARY:
+		var soc: Dictionary = soc_data
+		var status_map = soc.get("status")
+		if typeof(status_map) == TYPE_DICTIONARY:
+			alert_status = (status_map as Dictionary).duplicate(true)
+		var owner_map = soc.get("owner")
+		if typeof(owner_map) == TYPE_DICTIONARY:
+			alert_owner = (owner_map as Dictionary).duplicate(true)
+		var blocked = soc.get("blocked")
+		if typeof(blocked) == TYPE_ARRAY:
+			blocked_ips = (blocked as Array).duplicate()
+		var isolated = soc.get("isolated")
+		if typeof(isolated) == TYPE_ARRAY:
+			isolated_hosts = (isolated as Array).duplicate()
+		var contained = soc.get("log")
+		if typeof(contained) == TYPE_ARRAY:
+			containment_log = (contained as Array).duplicate(true)
+		var checks = soc.get("checks")
+		if typeof(checks) == TYPE_DICTIONARY:
+			vuln_checks = (checks as Dictionary).duplicate(true)
+	_index_alerts()
+	var saved_rules = data.get("firewall")
+	if typeof(saved_rules) == TYPE_ARRAY and not (saved_rules as Array).is_empty():
+		var rules: Array = (saved_rules as Array).duplicate(true)
+		# Keep any rule this build added after the save was written.
+		var known := {}
+		for raw in rules:
+			known[String((raw as Dictionary).get("id", ""))] = true
+		_build_firewall()
+		for raw in firewall_rules:
+			if not known.has(String((raw as Dictionary).get("id", ""))):
+				rules.append((raw as Dictionary).duplicate(true))
+		firewall_rules = rules
+	var saved_campaign = data.get("campaign")
+	if typeof(saved_campaign) == TYPE_DICTIONARY:
+		campaign = (saved_campaign as Dictionary).duplicate(true)
+	var saved_tasks = data.get("schedule")
+	if typeof(saved_tasks) == TYPE_ARRAY and not (saved_tasks as Array).is_empty():
+		scheduled_tasks = (saved_tasks as Array).duplicate(true)
 	var cr = data.get("career")
 	if typeof(cr) == TYPE_DICTIONARY and not (cr as Dictionary).is_empty():
 		career = (cr as Dictionary).duplicate(true)
@@ -7384,5 +7890,6 @@ func tick_shift(delta: float) -> void:
 		if not _shift_warned and before < float(SHIFT_LENGTH_MIN - SHIFT_WARN_MIN) and shift_minutes >= float(SHIFT_LENGTH_MIN - SHIFT_WARN_MIN):
 			_shift_warned = true
 			notify("One hour left in your shift.")
+	advance_campaign()
 	if shift_over():
 		shift_ended.emit()

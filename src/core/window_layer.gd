@@ -303,12 +303,14 @@ func _make_content(app_id: String, args: Dictionary):
 		"packets":
 			var pa = load("res://src/apps/packet_analyzer.gd").new()
 			pa.capture_path = String(args.get("path", ""))
+			pa.initial_filter = String(args.get("query", ""))
 			return pa
 		"vulnscan":
 			return load("res://src/apps/vuln_scanner.gd").new()
 		"logs":
 			var la = load("res://src/apps/log_analyzer.gd").new()
 			la.log_path = String(args.get("path", ""))
+			la.initial_filter = String(args.get("query", ""))
 			return la
 		"hashes":
 			return load("res://src/apps/hash_calculator.gd").new()
@@ -328,6 +330,7 @@ func _make_content(app_id: String, args: Dictionary):
 		"viewer":
 			var v = load("res://src/apps/text_viewer.gd").new()
 			v.file_path = String(args.get("path", ""))
+			v.editable = bool(args.get("edit", false))
 			return v
 	return null
 

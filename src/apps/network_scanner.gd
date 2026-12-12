@@ -194,6 +194,17 @@ func _finish_scan() -> void:
 		OSState.notify("Scan of " + _subnet + " runs outside the ACME scope. Nothing was collected.")
 		_build()
 		return
+	# The scan leaves packets behind: Packet Analyzer now shows the player's own
+	# discovery traffic instead of a canned capture.
+	for host in hosts:
+		if String(host["state"]) != "online":
+			continue
+		var ports := OSState.open_ports(String(host["ip"]))
+		var port := 0
+		if not ports.is_empty():
+			port = int((ports[0] as Dictionary)["port"])
+		OSState.record_traffic(OSState.local_ip, String(host["ip"]), "TCP", "SYN to %d · host discovery from Network Scanner" % port, 0, port, "0x0002")
+	OSState.log_event("Firewall", 5156, "Information", "dmz-fw-01", "Scope scan of " + _subnet + " reached " + str(hosts.size()) + " hosts and " + str(services) + " open services.")
 	OSState.notify("Scan complete · %d hosts and %d open services on %s" % [hosts.size(), services, _subnet])
 	OSState.collect_evidence("t3", 2, "log", "Scope scan of " + _subnet, "%d hosts and %d open services recorded" % [hosts.size(), services], "Network Scanner")
 	_build()

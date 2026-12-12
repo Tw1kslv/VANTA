@@ -7,6 +7,9 @@ const DIM := Color("#a6adbb")
 
 var _selected := 0
 var _last_scan := "not run yet"
+# The probe result and the confirmation both report here, so the player sees
+# why a button refused instead of a toast that disappears.
+var _note := ""
 
 func _ready() -> void:
 	OSState._build_cyber()
@@ -90,6 +93,16 @@ func _toolbar() -> Control:
 func _scan() -> void:
 	_last_scan = "just now"
 	OSState.note_activity(7.0, 5.0, 18.0, "vulnscan")
+	# The scan creates the traffic the player can then find in Packet Analyzer.
+	for host in OSState.hosts:
+		if String(host["state"]) != "online":
+			continue
+		var open_list := OSState.open_ports(String(host["ip"]))
+		if open_list.is_empty():
+			continue
+		var first: Dictionary = open_list[0]
+		OSState.record_traffic(OSState.local_ip, String(host["ip"]), "TCP", "SYN to %d · version probe · %s" % [int(first["port"]), String(first["version"])], 0, int(first["port"]), "0x0002")
+	OSState.log_event("Vulnerability", 3000, "Information", OSState.machine_name, "Authenticated configuration scan ran across the ACME hosts.")
 	var counts := OSState.vuln_counts()
 	OSState.notify("Scan complete · %d findings across the ACME hosts (%d critical)" % [int(counts["total"]), int(counts["critical"])])
 	OSState.collect_evidence("t4", 0, "finding", "Service versions fingerprinted", "%d findings checked for version disclosure on the ACME hosts." % int(counts["total"]), "Vulnerability Scanner")
@@ -142,12 +155,21 @@ func _finding_row(index: int) -> Button:
 	return b
 
 func _pick(index: int) -> void:
+	# Selecting a row only selects it. Confirming a finding takes a probe.
 	_selected = index
-	if index >= 0 and index < OSState.vulnerabilities.size():
-		var finding: Dictionary = OSState.vulnerabilities[index]
-		OSState.review_vuln(String(finding["id"]))
-		if String(finding["id"]) == "VANTA-001":
-			OSState.collect_evidence("t5", 0, "finding", "Default credentials on " + String(finding["host"]), "admin:changeme accepted by the Tomcat manager.", "Vulnerability Scanner")
+	_note = ""
+	_build()
+
+func _validate(id: String) -> void:
+	var result := OSState.validate_vuln(id)
+	_note = String(result["message"])
+	OSState.notify(_note)
+	_build()
+
+func _confirm(id: String) -> void:
+	var result := OSState.confirm_vuln(id)
+	_note = String(result["message"])
+	OSState.notify(_note)
 	_build()
 
 func _detail_card() -> Control:
@@ -175,11 +197,44 @@ func _detail_card() -> Control:
 	v.add_child(_section("DESCRIPTION", String(finding["description"])))
 	v.add_child(_section("EVIDENCE", String(finding["evidence"])))
 	v.add_child(_section("REMEDIATION", String(finding["remediation"])))
+	v.add_child(_validation_block(finding))
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(fill)
 	return p
+
+# A scanner lead is not a confirmed finding until the player proves it. The
+# probe runs against the simulated host, so a powered-off or isolated host
+# cannot be validated.
+func _validation_block(finding: Dictionary) -> Control:
+	var id := String(finding["id"])
+	var probe := OSState.vuln_probe(id)
+	var validated := OSState.vuln_validated(id)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	box.add_child(Ui.label("VALIDATION", 9, DIM))
+	if not probe.is_empty():
+		box.add_child(Ui.label(String(probe["label"]), 10, Ui.TEXT))
+	if validated:
+		var check: Dictionary = OSState.vuln_checks.get(id, {})
+		box.add_child(Ui.label("Validated · " + String(check.get("trace", "")), 9, Ui.OK))
+		if OSState.reviewed_vulns.has(id):
+			box.add_child(Ui.label("Confirmed for the report.", 9, Ui.OK))
+		else:
+			var confirm := CyberUi.action_button("  Confirm for the report  ", Ui.OK)
+			confirm.pressed.connect(_confirm.bind(id))
+			box.add_child(confirm)
+	else:
+		box.add_child(Ui.label("Run the probe before this finding counts. A reviewed lead with no evidence is not a result.", 9, DIM))
+		var probe_button := CyberUi.action_button("  Validate finding  ", Color("#ff9f6e"))
+		probe_button.pressed.connect(_validate.bind(id))
+		box.add_child(probe_button)
+	if _note != "":
+		var note := Ui.label(_note, 9, Ui.TEXT)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(note)
+	return box
 
 func _section(title: String, body: String) -> Control:
 	var v := VBoxContainer.new()

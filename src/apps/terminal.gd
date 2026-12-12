@@ -23,6 +23,12 @@ var _prompt_label: Label
 var _history: Array = []
 var _history_at := -1
 
+# Tabs keep a local shell available while another is SSH'd into a host. Each
+# tab owns its directory, remote session and history; the output is shared.
+var _tabs: Array = [{"cwd": "/", "remote_ip": "", "remote_user": "", "remote_cwd": "/", "history": []}]
+var _tab := 0
+var _tab_row: HBoxContainer
+
 const HELP := [
 	["help", "Show this command list"],
 	["explain <command>", "Explain what a command does and what it changes"],
@@ -110,9 +116,15 @@ func _header() -> Control:
 	m.add_theme_constant_override("margin_top", 8)
 	m.add_theme_constant_override("margin_bottom", 8)
 	p.add_child(m)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	m.add_child(column)
+	_tab_row = HBoxContainer.new()
+	_tab_row.add_theme_constant_override("separation", 4)
+	column.add_child(_tab_row)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	m.add_child(row)
+	column.add_child(row)
 	row.add_child(UiIcon.new("terminal", 13, Ui.ACCENT))
 	var l := Ui.label("PowerShell", 12, Ui.TEXT)
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -122,6 +134,8 @@ func _header() -> Control:
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(fill)
 	row.add_child(Ui.label("VANTA\\" + OSState.username, 10, FAINT))
+	if _tab_row != null:
+		_refresh_tabs()
 	return p
 
 func _input_row() -> Control:
@@ -154,6 +168,62 @@ func _input_row() -> Control:
 	row.add_child(_entry)
 	return column
 
+func _refresh_tabs() -> void:
+	if _tab_row == null:
+		return
+	for c in _tab_row.get_children():
+		_tab_row.remove_child(c)
+		c.queue_free()
+	for i in range(_tabs.size()):
+		var entry: Dictionary = _tabs[i]
+		var remote := String(entry["remote_ip"])
+		var label_text := "Shell " + str(i + 1)
+		if remote != "":
+			label_text = String(OSState.host_by_ip(remote).get("hostname", remote))
+		var b := Ui.flat_button(label_text, 10)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = "Local shell" if remote == "" else "Remote shell on " + remote
+		b.add_theme_color_override("font_color", Ui.ACCENT if i == _tab else FAINT)
+		b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.14) if i == _tab else Color(0, 0, 0, 0), 5))
+		b.pressed.connect(_switch_tab.bind(i))
+		_tab_row.add_child(b)
+	var add := Ui.flat_button("+", 11)
+	add.focus_mode = Control.FOCUS_NONE
+	add.tooltip_text = "Open another shell tab"
+	add.pressed.connect(_new_tab)
+	_tab_row.add_child(add)
+
+func _store_tab() -> void:
+	_tabs[_tab] = {"cwd": cwd, "remote_ip": _remote_ip, "remote_user": _remote_user, "remote_cwd": _remote_cwd, "history": _history.duplicate()}
+
+func _switch_tab(index: int) -> void:
+	if index == _tab or index < 0 or index >= _tabs.size():
+		return
+	_store_tab()
+	_tab = index
+	var entry: Dictionary = _tabs[_tab]
+	cwd = String(entry["cwd"])
+	_remote_ip = String(entry["remote_ip"])
+	_remote_user = String(entry["remote_user"])
+	_remote_cwd = String(entry["remote_cwd"])
+	_history = (entry["history"] as Array).duplicate()
+	_history_at = _history.size()
+	_clear_log()
+	_update_prompt()
+	_refresh_tabs()
+	_emit_text("Shell " + str(_tab + 1) + (" · local" if _remote_ip == "" else " · remote on " + _remote_ip), FAINT)
+	_emit_text("", FAINT)
+	_scroll_to_end()
+	_entry.grab_focus()
+
+func _new_tab() -> void:
+	if _tabs.size() >= 4:
+		OSState.notify("Four shell tabs are open. Close one before opening another.")
+		return
+	_store_tab()
+	_tabs.append({"cwd": "/", "remote_ip": "", "remote_user": "", "remote_cwd": "/", "history": []})
+	_switch_tab(_tabs.size() - 1)
+
 func _boot() -> void:
 	if _history.is_empty() and not OSState.terminal_history.is_empty():
 		_history = OSState.terminal_history.duplicate()
@@ -175,6 +245,9 @@ func _on_input_key(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed:
 		return
+	# Mechanical key feedback, quiet enough to sit under typing.
+	if key.keycode != KEY_ENTER and key.unicode >= 32:
+		Audio.play("click")
 	match key.keycode:
 		KEY_TAB:
 			_entry.accept_event()
@@ -231,6 +304,8 @@ func _execute(line: String) -> void:
 		var err := String(result["err"])
 		if err != "":
 			_emit_text(err, ERR)
+			# A bell is how a shell says no.
+			Audio.play("bell")
 			continue
 		var out: Array = result["out"]
 		var mode := String(redir["mode"])
@@ -694,8 +769,22 @@ func _ping(args: Array) -> Dictionary:
 		return {"out": out, "err": ""}
 	var ip := String(target["ip"])
 	var name := String(target["hostname"])
+	if OSState.is_host_isolated(name) or OSState.is_ip_blocked(ip):
+		OSState.record_traffic(OSState.local_ip, ip, "ICMP", "Echo (ping) request · no reply (contained)", 0, 0, "")
+		var lost: Array = ["", "Pinging %s [%s] with 32 bytes of data:" % [name, ip]]
+		for i in range(4):
+			lost.append("Request timed out.")
+		lost.append("")
+		lost.append("Ping statistics for %s:" % ip)
+		lost.append("    Packets: Sent = 4, Received = 0, Lost = 4 (100% loss)")
+		lost.append("")
+		return {"out": lost, "err": ""}
 	var base := int(target["latency"])
 	var ttl := int(target["ttl"])
+	# The command the player ran is the traffic Packet Analyzer sees.
+	for seq in [1, 2]:
+		OSState.record_traffic(OSState.local_ip, ip, "ICMP", "Echo (ping) request  id=0x0012, seq=%d/256, ttl=64" % seq, 0, 0, "")
+		OSState.record_traffic(ip, OSState.local_ip, "ICMP", "Echo (ping) reply    id=0x0012, seq=%d/256, ttl=%d" % [seq, ttl], 0, 0, "")
 	var out2: Array = ["", "Pinging %s [%s] with 32 bytes of data:" % [name, ip]]
 	for step in [1, 2, 1, 3]:
 		out2.append("Reply from %s: bytes=32 time=%dms TTL=%d" % [ip, base + int(step), ttl])
@@ -727,10 +816,13 @@ func _nslookup(args: Array) -> Dictionary:
 	var target := OSState.host_by_name(query)
 	if target.is_empty():
 		target = OSState.host_by_ip(query)
+	OSState.record_traffic(OSState.local_ip, dns, "DNS", "Standard query A " + query, 51000, 53, "0x0100")
 	if target.is_empty():
+		OSState.record_traffic(dns, OSState.local_ip, "DNS", "Standard query response NXDOMAIN " + query, 53, 51000, "0x8183")
 		out.append("*** " + dns + " can't find " + query + ": NXDOMAIN")
 		out.append("")
 		return {"out": out, "err": ""}
+	OSState.record_traffic(dns, OSState.local_ip, "DNS", "Standard query response A " + String(target["ip"]), 53, 51000, "0x8180")
 	out.append("Name:    " + String(target["fqdn"]))
 	out.append("Address:  " + String(target["ip"]))
 	out.append("Aliases:  " + String(target["hostname"]))
@@ -778,8 +870,12 @@ func _ssh(args: Array) -> Dictionary:
 	var host := OSState.resolve_host(target)
 	if host.is_empty():
 		return {"out": [], "err": "ssh: Could not resolve hostname %s: Name or service not known" % target}
+	if OSState.is_host_isolated(String(host["hostname"])) or OSState.is_ip_blocked(String(host["ip"])):
+		OSState.record_traffic(OSState.local_ip, String(host["ip"]), "TCP", "SYN to 22 · no answer (contained)", 0, 22, "0x0002")
+		return {"out": [], "err": "ssh: connect to host %s port 22: Connection timed out" % String(host["ip"])}
 	if OSState.open_ports(String(host["ip"])).is_empty():
 		return {"out": [], "err": "ssh: connect to host %s port 22: Connection refused" % String(host["ip"])}
+	OSState.record_traffic(OSState.local_ip, String(host["ip"]), "TCP", "SYN to 22 · ssh session requested", 0, 22, "0x0002")
 	var users: Array = host["users"]
 	if user == "":
 		user = String(users[0]) if not users.is_empty() else "user"
@@ -787,6 +883,7 @@ func _ssh(args: Array) -> Dictionary:
 		return {"out": [], "err": "%s@%s: Permission denied (publickey,password)." % [user, String(host["hostname"])]}
 	_remote_ip = String(host["ip"])
 	_remote_user = user
+	OSState.record_traffic(String(host["ip"]), OSState.local_ip, "SSH", "Server banner · " + String(host["os"]) + " · session accepted for " + user, 22, 0, "0x0018")
 	var session := OSState.remote_session(_remote_ip)
 	_remote_cwd = String(session.get("cwd", "/"))
 	session["user"] = user

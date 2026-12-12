@@ -24,6 +24,8 @@ func _evidence_icon(kind: String) -> String:
 			return "bug"
 		"packet":
 			return "activity"
+		"capture":
+			return "image"
 	return "notes"
 
 func _build() -> void:
@@ -291,6 +293,9 @@ func _step(v: VBoxContainer, number: int, title: String, task: String, index: in
 	button.pressed.connect(callback)
 	row.add_child(button)
 
+func _capture_screen() -> void:
+	OSState.notify(OSState.capture_screen(self, "Assessment Report"))
+
 func _evidence_card() -> Control:
 	var p := CyberUi.card(LINE)
 	var v := CyberUi.inner(p, 14)
@@ -300,6 +305,11 @@ func _evidence_card() -> Control:
 	var title := Ui.label("Evidence", 12, Ui.TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
+	var capture := CyberUi.action_button("  Capture screen  ", Ui.ACCENT)
+	capture.custom_minimum_size = Vector2(0, 26)
+	capture.tooltip_text = "Save what is on screen into the evidence list"
+	capture.pressed.connect(_capture_screen)
+	head.add_child(capture)
 	head.add_child(Ui.pill(str(OSState.evidence.size()) + " items", Ui.ACCENT))
 	if OSState.evidence.is_empty():
 		v.add_child(Ui.label("Nothing collected yet. Every tool on this workstation can produce evidence.", 10, DIM))

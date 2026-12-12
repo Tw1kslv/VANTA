@@ -27,6 +27,10 @@ var _downloads_box: VBoxContainer
 var _bookmarks: Array = ["acme/home", "intranet/kb", "intranet/policies"]
 var _visited: Array = []
 var _downloads: Array = []
+var _console_note := ""
+var _console_output := ""
+var _tomcat_user := ""
+var _tomcat_secret := ""
 
 func _ready() -> void:
 	OSState._build_web()
@@ -289,6 +293,9 @@ func _render() -> void:
 	if _page_key.begins_with(FILE_PREFIX):
 		_render_local(_page_key.trim_prefix(FILE_PREFIX))
 		return
+	if _page_key == "acme/manager/html" or _page_key == "acme/script" or _page_key == "invoices/secure/pay":
+		_render_console()
+		return
 	var page := OSState.web_page(_page_key)
 	if page.is_empty():
 		_page_box.add_child(Ui.label("Page not found", 16, Ui.TEXT))
@@ -363,6 +370,150 @@ func _render_local(path: String) -> void:
 		return
 	for block in blocks:
 		_page_box.add_child(_block(block))
+
+# --- Interactive pages ---------------------------------------------------
+# A lure and an exposed console are places the player does something, not
+# pages they read. Each action writes to the simulated machine.
+func _render_console() -> void:
+	var page := OSState.web_page(_page_key)
+	var site := OSState.web_site(String(page.get("site", "acme")))
+	var url := "http://" + String(site.get("url", "")) + String(page.get("path", "/"))
+	if _page_key == "acme/manager/html":
+		url = "http://acme.example:8080/manager/html"
+	if _page_key == "acme/script":
+		url = "http://acme.example:8080/script"
+	_address.text = url
+	_remember_visit()
+	_sync_nav()
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_page_box.add_child(head)
+	var title := Ui.label(String(page["title"]), 20, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(title)
+	head.add_child(Ui.pill(String(page["tag"]), Color("#ff9f6e")))
+	_page_box.add_child(CyberUi.mono_label(url, 9, DIM))
+	var divider := ColorRect.new()
+	divider.color = LINE
+	divider.custom_minimum_size = Vector2(0, 1)
+	_page_box.add_child(divider)
+	if _page_key == "acme/manager/html":
+		_tomcat_page()
+	elif _page_key == "acme/script":
+		_jenkins_page()
+	else:
+		_lure_page()
+
+func _note_block() -> void:
+	if _console_note == "":
+		return
+	var n := Ui.label(_console_note, 10, Ui.TEXT)
+	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_page_box.add_child(n)
+
+func _tomcat_page() -> void:
+	var card := CyberUi.card(LINE)
+	var v := CyberUi.inner(card, 14)
+	v.add_child(Ui.label("Manager sign-in", 13, Ui.TEXT))
+	v.add_child(Ui.label("Restricted to roles manager-gui and manager-script.", 9, DIM))
+	var form := HBoxContainer.new()
+	form.add_theme_constant_override("separation", 6)
+	v.add_child(form)
+	var user := LineEdit.new()
+	user.placeholder_text = "Username"
+	user.text = _tomcat_user
+	user.custom_minimum_size = Vector2(150, 30)
+	form.add_child(user)
+	var secret := LineEdit.new()
+	secret.placeholder_text = "Password"
+	secret.secret = true
+	secret.text = _tomcat_secret
+	secret.custom_minimum_size = Vector2(150, 30)
+	form.add_child(secret)
+	var button := CyberUi.action_button("Sign in", Ui.ACCENT)
+	button.pressed.connect(_tomcat_login.bind(user, secret))
+	form.add_child(button)
+	_page_box.add_child(card)
+	_note_block()
+	_page_box.add_child(Ui.label("Server info  Apache Tomcat/10.1.24  ·  JVM 21.0.4  ·  apps: manager, ROOT, booking", 9, DIM))
+
+func _tomcat_login(user: LineEdit, secret: LineEdit) -> void:
+	_tomcat_user = user.text
+	_tomcat_secret = secret.text
+	OSState.record_traffic(OSState.local_ip, "10.20.4.31", "HTTP", "GET /manager/html · Basic " + _tomcat_user + ":***", 0, 8080)
+	if _tomcat_user == "admin" and _tomcat_secret == "changeme":
+		_console_note = "Signed in as admin with the default password. The manager can deploy a WAR file, which runs code as the service account."
+		OSState.log_event("Application", 4001, "Warning", "acme-app-01", "Tomcat manager accepted the default credentials for admin (manager-gui).", true)
+		OSState.collect_evidence("t5", 0, "finding", "Default credentials on 10.20.4.31", "admin:changeme accepted by the Tomcat manager at /manager/html.", "Browser")
+	else:
+		_console_note = "401 Unauthorized · that login was refused."
+		OSState.log_event("Application", 4002, "Information", "acme-app-01", "Tomcat manager refused a sign-in for " + (_tomcat_user if _tomcat_user != "" else "an empty user") + ".")
+	_render()
+
+func _jenkins_page() -> void:
+	var card := CyberUi.card(LINE)
+	var v := CyberUi.inner(card, 14)
+	v.add_child(Ui.label("Jenkins 2.452 · security disabled", 13, Ui.TEXT))
+	v.add_child(Ui.label("Anyone who can reach this page can run Groovy on the controller.", 10, DIM))
+	var script := TextEdit.new()
+	script.text = "println 'whoami'"
+	script.custom_minimum_size = Vector2(0, 84)
+	script.add_theme_font_override("font", Ui.mono())
+	script.add_theme_font_size_override("font_size", 11)
+	v.add_child(script)
+	var button := CyberUi.action_button("Run script", Ui.DANGER)
+	button.pressed.connect(_jenkins_run.bind(script))
+	v.add_child(button)
+	_page_box.add_child(card)
+	_note_block()
+	if _console_output != "":
+		var out := CyberUi.card(LINE)
+		var ov := CyberUi.inner(out, 12)
+		ov.add_child(Ui.label("Console output", 9, DIM))
+		ov.add_child(CyberUi.mono_label(_console_output, 10, Color("#9fe3c0")))
+		_page_box.add_child(out)
+
+func _jenkins_run(script: TextEdit) -> void:
+	var text := script.text.strip_edges()
+	_console_output = "jenkins@acme-ci-01:~$ " + text + "\n"
+	if text.contains("whoami"):
+		_console_output += "jenkins\n"
+	elif text.contains("id"):
+		_console_output += "uid=998(jenkins) gid=998(jenkins) groups=998(jenkins),27(sudo)\n"
+	elif text.contains("cat") or text.contains("sh"):
+		_console_output += "Command accepted; the controller returns no output for this script.\n"
+	else:
+		_console_output += "Result: true\n"
+	OSState.record_traffic(OSState.local_ip, "10.20.4.35", "HTTP", "POST /scriptText · Groovy console", 0, 8080)
+	OSState.collect_evidence("t4", 1, "finding", "Unauthenticated Jenkins console", "Groovy ran on acme-ci-01 as the jenkins account without authentication.", "Browser")
+	OSState.log_event("Application", 4003, "Critical", "acme-ci-01", "Groovy was executed through the unauthenticated Jenkins script console.", true)
+	_render()
+
+func _lure_page() -> void:
+	var card := CyberUi.card(LINE)
+	var v := CyberUi.inner(card, 14)
+	v.add_child(Ui.label("Sign in to view invoice #88213", 13, Ui.TEXT))
+	v.add_child(Ui.label("This domain is not an ACME property. Credentials typed here are harvested.", 9, Color("#ff6b6b")))
+	var form := HBoxContainer.new()
+	form.add_theme_constant_override("separation", 6)
+	v.add_child(form)
+	var user := LineEdit.new()
+	user.placeholder_text = "Email"
+	user.custom_minimum_size = Vector2(180, 30)
+	form.add_child(user)
+	var button := CyberUi.action_button("Sign in", Color("#ff6b6b"))
+	button.pressed.connect(_lure_submit.bind(user))
+	form.add_child(button)
+	_page_box.add_child(card)
+	_note_block()
+
+func _lure_submit(user: LineEdit) -> void:
+	var who := user.text.strip_edges()
+	_console_note = "The page accepted the form and posted it to update-checker.example. Nothing is shown back, which is what a credential harvester does."
+	OSState.log_event("Proxy", 7001, "Warning", OSState.machine_name, "HTTP POST to acme-invoices.example from " + (who if who != "" else OSState.email) + " carried a password field.", true)
+	OSState.record_traffic(OSState.local_ip, "185.220.101.45", "TLS", "Client Hello (SNI: update-checker.example)", 0, 443)
+	_render()
 
 func _remember_visit() -> void:
 	if _visited.is_empty() or String(_visited[0]) != _page_key:
@@ -519,6 +670,8 @@ func _page_exists(key: String) -> bool:
 func _navigate(key: String) -> void:
 	if key == "" or key == _page_key:
 		return
+	_console_note = ""
+	_console_output = ""
 	if _page_exists(_page_key):
 		_history.append(_page_key)
 	_future.clear()
@@ -543,7 +696,7 @@ func _go_home() -> void:
 	_navigate("acme/home")
 
 func _on_address(text: String) -> void:
-	var raw := text.strip_edges()
+	var raw := text.strip_edges().replace(":8080", "").replace(":8090", "")
 	var local := ""
 	if raw.begins_with(FILE_PREFIX):
 		local = raw.trim_prefix(FILE_PREFIX)

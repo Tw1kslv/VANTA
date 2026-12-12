@@ -1,11 +1,36 @@
 class_name SocSentinel
 extends Control
 
+# The queue, the feed and the incidents all read OSState; triage and
+# containment write back to it, so the alert list is no longer a picture.
+
 const BG := Color("#0d1017")
 const SIDE := Color("#0a0c11")
 const CARD := Color("#161a24")
 const LINE := Color("#2b3140")
 const DIM := Color("#a6adbb")
+
+const VIEWS := [
+	{"id": "overview", "label": "Overview", "icon": "grid"},
+	{"id": "monitor", "label": "Real-time Monitor", "icon": "monitor"},
+	{"id": "search", "label": "SIEM Search", "icon": "search"},
+	{"id": "alerts", "label": "Alerts", "icon": "bell"},
+	{"id": "incidents", "label": "Incidents", "icon": "file"},
+	{"id": "playbooks", "label": "Playbooks", "icon": "code"},
+	{"id": "vulnscan", "label": "Vulnerability Mgmt", "icon": "gear"},
+	{"id": "report", "label": "Reports", "icon": "notes"},
+]
+
+var _view := "overview"
+var _nav: Dictionary = {}
+var _body: VBoxContainer
+var _heading: Label
+var _alert_filter := "All"
+var _selected := ""
+var _search_text := ""
+var _search_mode := "logs"
+var _results: VBoxContainer
+var _busy := false
 
 func _ready() -> void:
 	var bg := ColorRect.new()
@@ -19,32 +44,54 @@ func _ready() -> void:
 	root.add_theme_constant_override("separation", 0)
 	root.add_child(_sidebar())
 	root.add_child(_main())
+	OSState.event_log_changed.connect(_on_live_change)
+	show_view("overview")
 
-func _card(_parent: Node, title: String) -> VBoxContainer:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Ui.box(CARD, 10, LINE))
-	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_left", 14)
-	m.add_theme_constant_override("margin_right", 14)
-	m.add_theme_constant_override("margin_top", 12)
-	m.add_theme_constant_override("margin_bottom", 12)
-	p.add_child(m)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	m.add_child(v)
-	if title != "":
-		var head := HBoxContainer.new()
-		v.add_child(head)
-		var t := Ui.strong(title, 13, Ui.TEXT)
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		head.add_child(t)
-		head.add_child(Ui.pill("Live", Ui.OK))
-	return v
+func _on_live_change() -> void:
+	if _busy or _body == null:
+		return
+	if _view == "monitor" or _view == "overview" or _view == "incidents":
+		_rebuild()
 
-func _fill_row(parent: Container, content: VBoxContainer) -> void:
-	var panel: Control = content.get_parent().get_parent()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(panel)
+func show_view(id: String) -> void:
+	if id == "vulnscan" or id == "report":
+		_open_app(id, {})
+		OSState.notify(id.capitalize() + " opened in its own window.")
+		return
+	_view = id
+	if _heading != null:
+		_heading.text = _view_title()
+	for key in _nav.keys():
+		_style_nav(_nav[key], String(key) == id)
+	_rebuild()
+
+func _view_title() -> String:
+	for v in VIEWS:
+		if String(v["id"]) == _view:
+			return String(v["label"])
+	return "Overview"
+
+func _rebuild() -> void:
+	if _body == null:
+		return
+	_busy = true
+	for c in _body.get_children():
+		_body.remove_child(c)
+		c.queue_free()
+	match _view:
+		"monitor":
+			_build_monitor()
+		"search":
+			_build_search()
+		"alerts":
+			_build_alerts()
+		"incidents":
+			_build_incidents()
+		"playbooks":
+			_build_playbooks()
+		_:
+			_build_overview()
+	_busy = false
 
 func _sidebar() -> Control:
 	var p := PanelContainer.new()
@@ -69,46 +116,33 @@ func _sidebar() -> Control:
 	hv.add_child(Ui.label("SOC Sentinel", 14, Ui.TEXT))
 	hv.add_child(Ui.label("Real-time Security Ops", 9, DIM))
 	v.add_child(Ui.gap(8))
-	var items := [
-		["Overview", "grid", ""],
-		["Real-time Monitor", "monitor", ""],
-		["SIEM Search", "search", ""],
-		["Alerts", "bell", "12"],
-		["Incidents", "file", ""],
-		["Threat Intelligence", "shield", ""],
-		["Vulnerability Mgmt", "gear", ""],
-		["Case Management", "folder", ""],
-		["Reports", "notes", ""],
-		["Playbooks", "code", ""],
-	]
-	for i in range(items.size()):
-		v.add_child(_nav_row(String(items[i][0]), String(items[i][1]), String(items[i][2]), i == 0))
+	for def in VIEWS:
+		var b := _nav_row(String(def["id"]), String(def["label"]), String(def["icon"]))
+		_nav[String(def["id"])] = b
+		v.add_child(b)
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(fill)
 	v.add_child(Ui.label("DATA SOURCES", 9, DIM))
-	for src in ["Windows Logs", "Firewall", "DNS Logs", "EDR", "CloudTrail"]:
+	for src in [["Windows Logs", true], ["Firewall", true], ["EDR", true], ["DNS Logs", not OSState.is_host_isolated("acme-web-01")], ["CloudTrail", false]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 7)
 		v.add_child(row)
-		row.add_child(UiIcon.new("dot", 8, Ui.OK))
-		row.add_child(Ui.label(src, 10, DIM))
-	var sources_all := Ui.flat_button("View all sources  ›", 10)
+		row.add_child(UiIcon.new("dot", 8, Ui.OK if bool(src[1]) else Ui.WARN))
+		row.add_child(Ui.label(String(src[0]), 10, DIM))
+	var sources_all := Ui.flat_button("Open Log Analyzer  ›", 10)
 	sources_all.focus_mode = Control.FOCUS_NONE
-	sources_all.pressed.connect(_not_ready.bind("Data sources"))
+	sources_all.pressed.connect(_open_app.bind("logs", {}))
 	v.add_child(sources_all)
 	return p
 
-func _nav_row(text: String, kind: String, badge: String, active: bool) -> Button:
+func _nav_row(id: String, text: String, kind: String) -> Button:
 	var b := Button.new()
 	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 31)
-	var bg := Color(0, 0, 0, 0)
-	if active:
-		bg = Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.14)
-	b.add_theme_stylebox_override("normal", Ui.box(bg, 6))
+	b.add_theme_stylebox_override("normal", Ui.box(Color(0, 0, 0, 0), 6))
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.07), 6))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 6))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -119,18 +153,23 @@ func _nav_row(text: String, kind: String, badge: String, active: bool) -> Button
 	row.offset_right = -8
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(UiIcon.new(kind, 14, Ui.ACCENT if active else DIM))
-	var l := Ui.label(text, 11, Ui.TEXT if active else DIM)
+	row.add_child(UiIcon.new(kind, 14, DIM))
+	var l := Ui.label(text, 11, DIM)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(l)
-	if badge != "":
-		row.add_child(Ui.pill(badge, Ui.DANGER))
-	b.pressed.connect(_not_ready.bind(text))
+	if id == "alerts":
+		var open_count := OSState.open_incidents()
+		if open_count > 0:
+			row.add_child(Ui.pill(str(open_count), Ui.DANGER))
+	b.pressed.connect(show_view.bind(id))
 	return b
 
-func _not_ready(title: String) -> void:
-	OSState.notify(title + " isn't implemented yet.")
+func _style_nav(b: Button, active: bool) -> void:
+	b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.14) if active else Color(0, 0, 0, 0), 6))
+	var row: Node = b.get_child(0)
+	var l: Label = row.get_child(1)
+	l.add_theme_color_override("font_color", Ui.TEXT if active else DIM)
 
 func _main() -> Control:
 	var v := VBoxContainer.new()
@@ -139,6 +178,7 @@ func _main() -> Control:
 	v.add_child(_topbar())
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
 	var m := MarginContainer.new()
@@ -148,26 +188,10 @@ func _main() -> Control:
 	m.add_theme_constant_override("margin_top", 12)
 	m.add_theme_constant_override("margin_bottom", 12)
 	scroll.add_child(m)
-	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 10)
-	m.add_child(body)
-	body.add_child(_kpi_row())
-	var mid := HBoxContainer.new()
-	mid.add_theme_constant_override("separation", 10)
-	body.add_child(mid)
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.add_theme_constant_override("separation", 10)
-	mid.add_child(left)
-	left.add_child(_attack_panel())
-	left.add_child(_alerts_panel())
-	var right := VBoxContainer.new()
-	right.custom_minimum_size = Vector2(280, 0)
-	right.add_theme_constant_override("separation", 10)
-	mid.add_child(right)
-	right.add_child(_distribution_panel())
-	right.add_child(_status_panel())
-	body.add_child(_ticker())
+	_body = VBoxContainer.new()
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body.add_theme_constant_override("separation", 10)
+	m.add_child(_body)
 	return v
 
 func _topbar() -> Control:
@@ -180,130 +204,55 @@ func _topbar() -> Control:
 	m.add_theme_constant_override("margin_bottom", 9)
 	p.add_child(m)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
+	row.add_theme_constant_override("separation", 12)
 	m.add_child(row)
-	for t: String in ["Dashboard", "Alerts", "Incidents", "Threat Intel", "Reports", "Cases", "Playbooks"]:
-		var active: bool = t == "Dashboard"
-		var l := Ui.flat_button(t, 12)
-		l.focus_mode = Control.FOCUS_NONE
-		l.add_theme_color_override("font_color", Ui.ACCENT if active else DIM)
-		l.pressed.connect(_not_ready.bind(t))
-		row.add_child(l)
+	_heading = Ui.label("Overview", 12, Ui.TEXT)
+	row.add_child(_heading)
+	row.add_child(Ui.pill("Live", Ui.OK))
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(fill)
-	row.add_child(UiIcon.new("bell", 15, DIM))
-	row.add_child(Ui.pill("12", Ui.DANGER))
-	row.add_child(UiIcon.new("gear", 15, DIM))
-	row.add_child(UiIcon.new("user", 22, Ui.ACCENT))
+	row.add_child(Ui.label(OSState.sim_clock_text(), 10, DIM))
+	var user := HBoxContainer.new()
+	user.add_theme_constant_override("separation", 6)
+	row.add_child(user)
+	user.add_child(UiIcon.new("user", 20, Ui.ACCENT))
 	var who := VBoxContainer.new()
 	who.add_theme_constant_override("separation", -4)
-	row.add_child(who)
-	who.add_child(Ui.label("Analyst", 11, Ui.TEXT))
+	user.add_child(who)
+	who.add_child(Ui.label(OSState.session_user(), 11, Ui.TEXT))
 	who.add_child(Ui.label(OSState.user_role, 9, DIM))
 	return p
 
-func _series(seed_value: int, count: int) -> Array:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var out: Array = []
-	var value := 50.0
-	for i in range(count):
-		value += rng.randf_range(-9.0, 11.0)
-		value = clampf(value, 8.0, 100.0)
-		out.append(value)
-	return out
+# --- Shared pieces -------------------------------------------------------
 
-func _kpi_row() -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	var stats := OSState.alert_stats()
-	var defs := [
-		["TOTAL ALERTS", str(int(stats["total"])), "Last 24 hours", false, Color("#ff6b6b"), 11],
-		["CRITICAL ALERTS", str(int(stats["critical"])), "Needs triage", false, Color("#ffa94d"), 21],
-		["OPEN INCIDENTS", str(OSState.open_incidents()), "Assigned to you", false, Color("#b197fc"), 32],
-		["ASSETS MONITORED", str(OSState.hosts.size()), "Discovered hosts", true, Color("#8b9dff"), 43],
-		["THREATS BLOCKED", str(OSState.blocked_threats()), "Blocked by controls", true, Color("#5cd79a"), 54],
-	]
-	for d in defs:
-		var v := _card(null, "")
-		_fill_row(row, v)
-		v.add_child(Ui.label(String(d[0]), 10, DIM))
-		v.add_child(Ui.strong(String(d[1]), 23, Ui.TEXT))
-		v.add_child(Ui.label(String(d[2]), 10, Ui.OK if bool(d[3]) else Ui.DANGER))
-		var spark := Sparkline.new(_series(int(d[5]), 24), d[4])
-		spark.custom_minimum_size = Vector2(0, 28)
-		v.add_child(spark)
-	return row
+func _card(title: String) -> VBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.box(CARD, 10, LINE))
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 14)
+	m.add_theme_constant_override("margin_right", 14)
+	m.add_theme_constant_override("margin_top", 12)
+	m.add_theme_constant_override("margin_bottom", 12)
+	p.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	m.add_child(v)
+	if title != "":
+		var head := HBoxContainer.new()
+		v.add_child(head)
+		var t := Ui.strong(title, 12, Ui.TEXT)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(t)
+	return v
 
-func _attack_panel() -> Control:
-	var v := _card(null, "")
-	var head := HBoxContainer.new()
-	v.add_child(head)
-	var t := Ui.label("Real-time Attack Map", 12, Ui.TEXT)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(t)
-	head.add_child(Ui.pill("Last 24 Hours", DIM))
-	var map := AttackMap.new()
-	map.custom_minimum_size = Vector2(0, 132)
-	v.add_child(map)
-	for pair in [["United States", 256, 1.0], ["Russia", 142, 0.55], ["China", 98, 0.38], ["Netherlands", 64, 0.25], ["Germany", 42, 0.16]]:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		v.add_child(row)
-		var name_label := Ui.label(String(pair[0]), 10, DIM)
-		name_label.custom_minimum_size = Vector2(96, 0)
-		row.add_child(name_label)
-		# A plain Control, not a container: a PanelContainer would stretch every
-		# bar to its full width and all the counts would look the same.
-		var track := Panel.new()
-		track.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.06), 3))
-		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		track.custom_minimum_size = Vector2(0, 6)
-		track.clip_contents = true
-		row.add_child(track)
-		var bar := ColorRect.new()
-		bar.color = Color(Ui.DANGER.r, Ui.DANGER.g, Ui.DANGER.b, 0.8)
-		bar.anchor_right = float(pair[2])
-		bar.anchor_bottom = 1.0
-		track.add_child(bar)
-		row.add_child(Ui.label(str(pair[1]), 10, Ui.TEXT))
+func _panel(v: VBoxContainer) -> Control:
 	return v.get_parent().get_parent()
 
-func _alerts_panel() -> Control:
-	var v := _card(null, "")
-	# A SIEM table is dense: tight rows with zebra striping for scanning.
-	v.add_theme_constant_override("separation", 3)
-	var panel: Control = v.get_parent().get_parent()
-	var head := HBoxContainer.new()
-	v.add_child(head)
-	var t := Ui.label("Recent Alerts", 12, Ui.TEXT)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(t)
-	var alerts_all := Ui.flat_button("View all alerts  ›", 10)
-	alerts_all.focus_mode = Control.FOCUS_NONE
-	alerts_all.pressed.connect(_not_ready.bind("Alerts"))
-	head.add_child(alerts_all)
-	v.add_child(_alert_row(["Time", "Alert Name", "Severity", "Source", "Destination", "Status"], true))
-	var rule := ColorRect.new()
-	rule.color = LINE
-	rule.custom_minimum_size = Vector2(0, 1)
-	v.add_child(rule)
-	var rows := OSState.recent_alerts(5)
-	for i in range(rows.size()):
-		var a = rows[i]
-		var holder := PanelContainer.new()
-		holder.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.03) if i % 2 == 1 else Color(0, 0, 0, 0), 4))
-		v.add_child(holder)
-		holder.add_child(_alert_row([
-			String(a["time"]),
-			String(a["title"]),
-			String(a["severity"]),
-			String(a["source"]),
-			String(a["destination"]),
-			String(a["status"]),
-		], false))
-	return panel
+func _fill_row(parent: Container, content: VBoxContainer) -> void:
+	var panel: Control = content.get_parent().get_parent()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
 
 func _sev_color(text: String) -> Color:
 	match text:
@@ -321,42 +270,167 @@ func _status_color(text: String) -> Color:
 			return Ui.DANGER
 		"Investigating":
 			return Ui.WARN
-	return Ui.OK
+		"Blocked":
+			return Color("#b197fc")
+		"Closed":
+			return Ui.OK
+	return DIM
 
-func _alert_row(data: Array, header: bool) -> Control:
+func _col(text: String, width: int, size: int, color: Color) -> Label:
+	var l := Ui.label(text, size, color)
+	l.custom_minimum_size = Vector2(width, 0)
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+# --- Overview ------------------------------------------------------------
+
+func _build_overview() -> void:
+	_body.add_child(_kpi_row())
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 10)
+	_body.add_child(columns)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_theme_constant_override("separation", 10)
+	columns.add_child(left)
+	left.add_child(_queue_card())
+	left.add_child(_attack_panel())
+	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(280, 0)
+	right.add_theme_constant_override("separation", 10)
+	columns.add_child(right)
+	right.add_child(_containment_card())
+	right.add_child(_distribution_panel())
+
+func _kpi_row() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	var widths := [62, 0, 74, 96, 96, 76]
-	for i in range(data.size()):
-		var text := String(data[i])
-		if i == 2 and not header:
-			var holder := HBoxContainer.new()
-			holder.custom_minimum_size = Vector2(widths[2], 0)
-			holder.add_child(Ui.pill(text, _sev_color(text)))
-			row.add_child(holder)
-			continue
-		if i == 5 and not header:
-			var holder2 := HBoxContainer.new()
-			holder2.custom_minimum_size = Vector2(widths[5], 0)
-			holder2.add_child(Ui.label(text, 10, _status_color(text)))
-			row.add_child(holder2)
-			continue
-		var l: Label
-		if i == 0 or (i == 3 or i == 4) and not header:
-			# Times and addresses are technical data: give them the mono face.
-			l = CyberUi.mono_label(text, 9 if header else 10, DIM if header else Ui.TEXT)
-		else:
-			l = Ui.label(text, 9 if header else 10, DIM if header else Ui.TEXT)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.custom_minimum_size = Vector2(widths[i], 0)
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		row.add_child(l)
+	var stats := OSState.alert_stats()
+	var defs := [
+		["TOTAL ALERTS", str(int(stats["total"])), "In the queue", Color("#ff6b6b")],
+		["CRITICAL", str(int(stats["critical"])), "Needs triage", Color("#ffa94d")],
+		["OPEN", str(OSState.open_incidents()), "Not closed or blocked", Color("#b197fc")],
+		["BLOCKED IPS", str(OSState.blocked_ips.size()), "At dmz-fw-01", Color("#5cd79a")],
+		["ISOLATED", str(OSState.isolated_hosts.size()), "Hosts off the network", Color("#8b9dff")],
+	]
+	for d in defs:
+		var v := _card("")
+		_fill_row(row, v)
+		v.add_child(Ui.label(String(d[0]), 10, DIM))
+		v.add_child(Ui.strong(String(d[1]), 22, Ui.TEXT))
+		v.add_child(Ui.label(String(d[2]), 9, d[3]))
 	return row
 
+func _queue_card() -> Control:
+	var v := _card("")
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var t := Ui.label("Triage queue", 12, Ui.TEXT)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	var all := Ui.flat_button("Open the queue  ›", 10)
+	all.focus_mode = Control.FOCUS_NONE
+	all.pressed.connect(show_view.bind("alerts"))
+	head.add_child(all)
+	v.add_child(_alert_header())
+	var shown := 0
+	for a in OSState.alert_rows("All", ""):
+		if String(a["status"]) == "Closed":
+			continue
+		if shown >= 5:
+			break
+		v.add_child(_alert_row(a))
+		shown += 1
+	if shown == 0:
+		v.add_child(Ui.label("Every alert is closed. Good shift.", 10, DIM))
+	return _panel(v)
+
+func _alert_header() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.add_child(_col("TIME", 62, 9, DIM))
+	row.add_child(_col("ALERT", 0, 9, DIM))
+	row.add_child(_col("SEVERITY", 70, 9, DIM))
+	row.add_child(_col("SOURCE", 100, 9, DIM))
+	row.add_child(_col("STATUS", 84, 9, DIM))
+	return row
+
+func _alert_row(a: Dictionary) -> Button:
+	var b := CyberUi.row_button(30)
+	var row := CyberUi.row_content(b)
+	row.add_theme_constant_override("separation", 8)
+	row.add_child(_col(String(a["time"]), 62, 9, DIM))
+	row.add_child(_col(String(a["title"]), 0, 10, Ui.TEXT))
+	var sev := HBoxContainer.new()
+	sev.custom_minimum_size = Vector2(70, 0)
+	sev.add_child(Ui.pill(String(a["severity"]), _sev_color(String(a["severity"]))))
+	row.add_child(sev)
+	row.add_child(_col(String(a["source"]), 100, 9, DIM))
+	row.add_child(_col(String(a["status"]), 84, 9, _status_color(String(a["status"]))))
+	b.pressed.connect(_on_alert_picked.bind(String(a["id"])))
+	return b
+
+func _on_alert_picked(id: String) -> void:
+	_selected = id
+	show_view("alerts")
+
+func _attack_panel() -> Control:
+	var v := _card("")
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var t := Ui.label("Real-time Attack Map", 12, Ui.TEXT)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	head.add_child(Ui.pill("Last 24 Hours", DIM))
+	var map := AttackMap.new()
+	map.custom_minimum_size = Vector2(0, 120)
+	v.add_child(map)
+	for pair in [["United States", 256, 1.0], ["Russia", 142, 0.55], ["China", 98, 0.38], ["Netherlands", 64, 0.25], ["Germany", 42, 0.16]]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		var name_label := Ui.label(String(pair[0]), 10, DIM)
+		name_label.custom_minimum_size = Vector2(96, 0)
+		row.add_child(name_label)
+		var track := Panel.new()
+		track.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.06), 3))
+		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		track.custom_minimum_size = Vector2(0, 6)
+		track.clip_contents = true
+		row.add_child(track)
+		var bar := ColorRect.new()
+		bar.color = Color(Ui.DANGER.r, Ui.DANGER.g, Ui.DANGER.b, 0.8)
+		bar.anchor_right = float(pair[2])
+		bar.anchor_bottom = 1.0
+		track.add_child(bar)
+		row.add_child(Ui.label(str(pair[1]), 10, Ui.TEXT))
+	return _panel(v)
+
+func _containment_card() -> Control:
+	var v := _card("")
+	var t := Ui.label("Containment", 12, Ui.TEXT)
+	v.add_child(t)
+	if OSState.blocked_ips.is_empty() and OSState.isolated_hosts.is_empty():
+		v.add_child(Ui.label("Nothing is blocked or isolated yet.", 10, DIM))
+	for ip in OSState.blocked_ips:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		v.add_child(row)
+		row.add_child(UiIcon.new("dot", 7, Ui.OK))
+		row.add_child(Ui.label("Blocked " + String(ip), 10, Ui.TEXT))
+	for host in OSState.isolated_hosts:
+		var row2 := HBoxContainer.new()
+		row2.add_theme_constant_override("separation", 6)
+		v.add_child(row2)
+		row2.add_child(UiIcon.new("dot", 7, Color("#b197fc")))
+		row2.add_child(Ui.label("Isolated " + String(host), 10, Ui.TEXT))
+	var count := OSState.containment_log.size()
+	v.add_child(Ui.label(str(count) + " containment action" + ("" if count == 1 else "s") + " recorded", 9, DIM))
+	return _panel(v)
+
 func _distribution_panel() -> Control:
-	# The card's own header is the only one: a second title row (and its stray
-	# "Live" pill) used to float above this panel's real header.
-	var v := _card(null, "")
+	var v := _card("")
 	var head := HBoxContainer.new()
 	v.add_child(head)
 	var t := Ui.label("Alert Distribution", 12, Ui.TEXT)
@@ -371,15 +445,9 @@ func _distribution_panel() -> Control:
 		{"value": int(stats["medium"]), "color": Color("#f7ce63")},
 		{"value": int(stats["low"]), "color": Ui.ACCENT},
 	], str(int(stats["total"])), "Total")
-	donut.custom_minimum_size = Vector2(0, 128)
+	donut.custom_minimum_size = Vector2(0, 122)
 	v.add_child(donut)
-	for g in [
-		["Critical", "critical", Ui.DANGER],
-		["High", "high", Color("#ffa94d")],
-		["Medium", "medium", Color("#f7ce63")],
-		["Low", "low", Ui.ACCENT],
-		["Informational", "info", DIM],
-	]:
+	for g in [["Critical", "critical", Ui.DANGER], ["High", "high", Color("#ffa94d")], ["Medium", "medium", Color("#f7ce63")], ["Low", "low", Ui.ACCENT]]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		v.add_child(row)
@@ -388,55 +456,427 @@ func _distribution_panel() -> Control:
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
 		var count := int(stats.get(String(g[1]), 0))
-		var pct := roundi(100.0 * float(count) / float(total))
-		row.add_child(Ui.label("%d (%d%%)" % [count, pct], 10, Ui.TEXT))
-	var panel: Control = v.get_parent().get_parent()
-	return panel
+		row.add_child(Ui.label("%d (%d%%)" % [count, roundi(100.0 * float(count) / float(total))], 10, Ui.TEXT))
+	return _panel(v)
 
-func _status_panel() -> Control:
-	var v := _card(null, "")
+# --- Real-time monitor ---------------------------------------------------
 
+func _build_monitor() -> void:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 8)
+	_body.add_child(bar)
+	bar.add_child(Ui.pill(str(OSState.event_log.size()) + " events", Ui.ACCENT))
+	bar.add_child(Ui.pill(str(OSState.correlation_incidents().size()) + " correlated incidents", Ui.WARN))
+	bar.add_child(Ui.pill("Blocks: " + (", ".join(PackedStringArray(OSState.blocked_ips)) if not OSState.blocked_ips.is_empty() else "none"), DIM))
+	var fill := Control.new()
+	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(fill)
+	var refresh := CyberUi.action_button("Refresh feed", Ui.ACCENT)
+	refresh.pressed.connect(_rebuild)
+	bar.add_child(refresh)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 10)
+	_body.add_child(columns)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(left)
+	left.add_child(_feed_card())
+	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(300, 0)
+	columns.add_child(right)
+	right.add_child(_incidents_card())
+
+func _feed_card() -> Control:
+	var v := _card("")
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	var t := Ui.label("System Status", 12, Ui.TEXT)
+	var t := Ui.label("Event feed", 12, Ui.TEXT)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	var status_all := Ui.flat_button("View all  ›", 10)
-	status_all.focus_mode = Control.FOCUS_NONE
-	status_all.pressed.connect(_not_ready.bind("System status"))
-	head.add_child(status_all)
-	for name in ["SIEM", "EDR", "Network Sensors", "Threat Intel Feeds", "SOAR"]:
+	head.add_child(Ui.pill("Live", Ui.OK))
+	var shown := 0
+	for e in OSState.event_log:
+		if shown >= 16:
+			break
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		v.add_child(row)
-		var l := Ui.label(name, 10, DIM)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-		var dot := UiIcon.new("dot", 8, Ui.OK)
-		row.add_child(dot)
-		row.add_child(Ui.label("Operational", 10, Ui.OK))
-	var panel: Control = v.get_parent().get_parent()
-	return panel
+		row.add_child(_col(String(e["time"]), 64, 9, DIM))
+		row.add_child(_col(String(e["source"]), 76, 9, DIM))
+		var level := HBoxContainer.new()
+		level.custom_minimum_size = Vector2(64, 0)
+		level.add_child(Ui.pill(String(e["level"]), _level_color(String(e["level"]))))
+		row.add_child(level)
+		var message := Ui.label(String(e["message"]), 10, Ui.TEXT)
+		message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(message)
+		shown += 1
+	return _panel(v)
 
-func _ticker() -> Control:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Ui.box(Color("#12151e"), 8, LINE))
-	var m := MarginContainer.new()
-	m.add_theme_constant_override("margin_left", 12)
-	m.add_theme_constant_override("margin_right", 12)
-	m.add_theme_constant_override("margin_top", 7)
-	m.add_theme_constant_override("margin_bottom", 7)
-	p.add_child(m)
+func _level_color(text: String) -> Color:
+	match text:
+		"Critical":
+			return Ui.DANGER
+		"Error":
+			return Ui.DANGER
+		"Warning":
+			return Ui.WARN
+	return Ui.OK
+
+func _incidents_card() -> Control:
+	var v := _card("")
+	var t := Ui.label("Correlated incidents", 12, Ui.TEXT)
+	v.add_child(t)
+	var incidents := OSState.correlation_incidents()
+	if incidents.is_empty():
+		v.add_child(Ui.label("No rule fires on the current log.", 10, DIM))
+	for raw in incidents:
+		var inc: Dictionary = raw
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.03), 8, LINE))
+		v.add_child(p)
+		var m := MarginContainer.new()
+		m.add_theme_constant_override("margin_left", 10)
+		m.add_theme_constant_override("margin_right", 10)
+		m.add_theme_constant_override("margin_top", 8)
+		m.add_theme_constant_override("margin_bottom", 8)
+		p.add_child(m)
+		var iv := VBoxContainer.new()
+		iv.add_theme_constant_override("separation", 3)
+		m.add_child(iv)
+		var head := HBoxContainer.new()
+		iv.add_child(head)
+		var title := Ui.label(String(inc["title"]), 11, Ui.TEXT)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(title)
+		head.add_child(Ui.pill(String(inc["severity"]), _sev_color(String(inc["severity"]))))
+		var detail := Ui.label(String(inc["detail"]), 9, DIM)
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		iv.add_child(detail)
+	return _panel(v)
+
+# --- SIEM search ---------------------------------------------------------
+
+func _build_search() -> void:
+	var v := _card("")
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	m.add_child(row)
-	row.add_child(Ui.pill("Threat Intelligence Feed", Ui.DANGER))
-	row.add_child(Ui.label("New IOC: malicious IP 185.220.101.45 in active attacks · Malware campaign \"Luminous Mantle\" targets financial sector", 10, DIM))
-	var fill := Control.new()
-	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(fill)
-	var feed_all := Ui.flat_button("View all  ›", 10)
-	feed_all.focus_mode = Control.FOCUS_NONE
-	feed_all.pressed.connect(_not_ready.bind("Threat intelligence"))
-	row.add_child(feed_all)
-	return p
+	row.add_theme_constant_override("separation", 8)
+	v.add_child(row)
+	var field := LineEdit.new()
+	field.text = _search_text
+	field.placeholder_text = "Search logs and packets, e.g. 185.220.101.45 or luminous"
+	field.custom_minimum_size = Vector2(0, 30)
+	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	field.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.06), 7, Color(1, 1, 1, 0.08)))
+	field.add_theme_stylebox_override("focus", Ui.box(Color(1, 1, 1, 0.09), 7, Ui.ACCENT))
+	field.text_submitted.connect(_run_search)
+	row.add_child(field)
+	var logs := CyberUi.action_button("Search logs", Ui.ACCENT)
+	logs.pressed.connect(_run_search.bind("", "logs"))
+	row.add_child(logs)
+	var packets := CyberUi.action_button("Search packets", Ui.OK)
+	packets.pressed.connect(_run_search.bind("", "packets"))
+	row.add_child(packets)
+	_body.add_child(_panel(v))
+	var out := _card("")
+	_results = out
+	_body.add_child(_panel(out))
+	_render_results()
+
+func _run_search(_text: String, mode: String = "") -> void:
+	if mode != "":
+		_search_mode = mode
+	if _search_field() != null:
+		_search_text = _search_field().text
+	_render_results()
+
+func _search_field() -> LineEdit:
+	for child in _body.get_children():
+		var panel: Control = child
+		var found := _find_edit(panel)
+		if found != null:
+			return found
+	return null
+
+func _find_edit(node: Node) -> LineEdit:
+	if node is LineEdit:
+		return node
+	for c in node.get_children():
+		var hit := _find_edit(c)
+		if hit != null:
+			return hit
+	return null
+
+func _render_results() -> void:
+	if _results == null:
+		return
+	for c in _results.get_children():
+		_results.remove_child(c)
+		c.queue_free()
+	var needle := _search_text.strip_edges()
+	var title := "Results · " + ("packets" if _search_mode == "packets" else "event log")
+	_results.add_child(Ui.strong(title, 12, Ui.TEXT))
+	if needle == "":
+		_results.add_child(Ui.label("Type an indicator, host, account or port.", 10, DIM))
+		return
+	if _search_mode == "packets":
+		var packets := OSState.packets_matching(needle)
+		_results.add_child(Ui.label(str(packets.size()) + " packets match " + needle, 10, DIM))
+		var shown := 0
+		for p in packets:
+			if shown >= 14:
+				break
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			_results.add_child(row)
+			row.add_child(_col(str(int(p["no"])), 38, 9, DIM))
+			row.add_child(_col(String(p["src"]), 110, 9, Ui.TEXT))
+			row.add_child(_col(String(p["dst"]), 110, 9, Ui.TEXT))
+			row.add_child(_col(String(p["protocol"]), 62, 9, DIM))
+			row.add_child(_col(String(p["info"]), 0, 9, Ui.TEXT))
+			shown += 1
+		return
+	var events := OSState.filtered_events("All", needle)
+	_results.add_child(Ui.label(str(events.size()) + " events match " + needle, 10, DIM))
+	var count := 0
+	for e in events:
+		if count >= 14:
+			break
+		var row2 := HBoxContainer.new()
+		row2.add_theme_constant_override("separation", 8)
+		_results.add_child(row2)
+		row2.add_child(_col(String(e["time"]), 64, 9, DIM))
+		row2.add_child(_col(String(e["source"]), 76, 9, DIM))
+		row2.add_child(_col(String(e["event_id"]), 48, 9, DIM))
+		row2.add_child(_col(String(e["message"]), 0, 9, Ui.TEXT))
+		count += 1
+	if events.is_empty():
+		_results.add_child(Ui.label("Nothing in the log carries that indicator.", 10, DIM))
+
+# --- Alerts --------------------------------------------------------------
+
+func _build_alerts() -> void:
+	var filters := HBoxContainer.new()
+	filters.add_theme_constant_override("separation", 6)
+	_body.add_child(filters)
+	for name in ["All", "New", "Investigating", "Blocked", "Closed"]:
+		var b := Ui.flat_button(name, 11)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_color_override("font_color", Ui.ACCENT if name == _alert_filter else DIM)
+		b.pressed.connect(_set_filter.bind(name))
+		filters.add_child(b)
+	var rows := OSState.alert_rows(_alert_filter, "")
+	filters.add_child(Ui.pill(str(rows.size()) + " alerts", DIM))
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 10)
+	_body.add_child(columns)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(left)
+	var table := _card("")
+	table.add_theme_constant_override("separation", 3)
+	table.add_child(_alert_header())
+	var rule := ColorRect.new()
+	rule.color = LINE
+	rule.custom_minimum_size = Vector2(0, 1)
+	table.add_child(rule)
+	for a in rows:
+		table.add_child(_alert_row(a))
+	if rows.is_empty():
+		table.add_child(Ui.label("No alerts in this state.", 10, DIM))
+	left.add_child(_panel(table))
+	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(330, 0)
+	columns.add_child(right)
+	right.add_child(_detail_card())
+
+func _set_filter(name: String) -> void:
+	_alert_filter = name
+	_rebuild()
+
+func _detail_card() -> Control:
+	var v := _card("")
+	if _selected == "":
+		var open_rows := OSState.alert_rows("All", "")
+		for a in open_rows:
+			if String(a["status"]) != "Closed":
+				_selected = String(a["id"])
+				break
+	var alert := OSState.alert_by_id(_selected)
+	if alert.is_empty():
+		v.add_child(Ui.label("Select an alert to triage it.", 10, DIM))
+		return _panel(v)
+	var id := String(alert["id"])
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var title := Ui.label(String(alert["title"]), 12, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(title)
+	head.add_child(Ui.pill(String(alert["severity"]), _sev_color(String(alert["severity"]))))
+	v.add_child(Ui.label(id + " · " + String(alert["time"]) + " · " + String(alert["status"]), 9, DIM))
+	v.add_child(Ui.label("Source  " + String(alert["source"]), 10, Ui.TEXT))
+	v.add_child(Ui.label("Destination  " + String(alert["destination"]), 10, Ui.TEXT))
+	var owner := String(alert.get("owner", ""))
+	v.add_child(Ui.label("Owner  " + (owner if owner != "" else "unassigned"), 10, DIM))
+	v.add_child(Ui.gap(2))
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
+	v.add_child(actions)
+	if owner == "":
+		var assign := CyberUi.action_button("Assign to me", Ui.ACCENT)
+		assign.pressed.connect(_assign.bind(id))
+		actions.add_child(assign)
+	if String(alert["status"]) != "Investigating":
+		var investigate := CyberUi.action_button("Investigating", Ui.WARN)
+		investigate.pressed.connect(_triage.bind(id, "Investigating"))
+		actions.add_child(investigate)
+	if String(alert["status"]) != "Closed":
+		var close := CyberUi.action_button("Close", Ui.OK)
+		close.pressed.connect(_triage.bind(id, "Closed"))
+		actions.add_child(close)
+	v.add_child(Ui.gap(4))
+	v.add_child(Ui.label("CONTAINMENT", 9, DIM))
+	var contain_row := HBoxContainer.new()
+	contain_row.add_theme_constant_override("separation", 6)
+	v.add_child(contain_row)
+	var source := String(alert["source"])
+	var block := CyberUi.action_button("Block " + source, Ui.DANGER)
+	block.pressed.connect(_contain.bind("ip", source))
+	contain_row.add_child(block)
+	var dest_host := OSState.host_by_ip(String(alert["destination"]))
+	if not dest_host.is_empty():
+		var isolate := CyberUi.action_button("Isolate " + String(dest_host["hostname"]), Color("#b197fc"))
+		isolate.pressed.connect(_contain.bind("host", String(dest_host["hostname"])))
+		contain_row.add_child(isolate)
+	v.add_child(Ui.gap(4))
+	v.add_child(Ui.label("PIVOT", 9, DIM))
+	var pivots := HBoxContainer.new()
+	pivots.add_theme_constant_override("separation", 6)
+	v.add_child(pivots)
+	var logs := CyberUi.action_button("Log Analyzer", Ui.ACCENT)
+	logs.pressed.connect(_open_app.bind("logs", {"query": source}))
+	pivots.add_child(logs)
+	var packets := CyberUi.action_button("Packet Analyzer", Ui.OK)
+	packets.pressed.connect(_open_app.bind("packets", {"query": source}))
+	pivots.add_child(packets)
+	return _panel(v)
+
+func _assign(id: String) -> void:
+	if OSState.triage_alert(id, "Investigating", OSState.session_user()):
+		OSState.notify("Alert " + id + " assigned to " + OSState.session_user() + ".")
+	_rebuild()
+
+func _triage(id: String, status: String) -> void:
+	if OSState.triage_alert(id, status):
+		OSState.notify("Alert " + id + " moved to " + status + ".")
+	_rebuild()
+
+func _contain(kind: String, target: String) -> void:
+	var message := OSState.contain(kind, target)
+	OSState.notify(message)
+	_rebuild()
+
+func _open_app(app_id: String, args: Dictionary = {}) -> void:
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer != null:
+		layer.open(app_id, args)
+
+# --- Incidents -----------------------------------------------------------
+
+func _build_incidents() -> void:
+	var incidents := OSState.correlation_incidents()
+	if incidents.is_empty():
+		var empty := _card("")
+		empty.add_child(Ui.label("No incident rule fires on the current log.", 11, Ui.TEXT))
+		empty.add_child(Ui.label("Correlation groups repeated failures, permission denials and stopped protection.", 9, DIM))
+		_body.add_child(_panel(empty))
+		return
+	for raw in incidents:
+		var inc: Dictionary = raw
+		var v := _card("")
+		var head := HBoxContainer.new()
+		v.add_child(head)
+		var t := Ui.label(String(inc["title"]), 12, Ui.TEXT)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(t)
+		head.add_child(Ui.pill(String(inc["severity"]), _sev_color(String(inc["severity"]))))
+		head.add_child(Ui.pill(str(int(inc["count"])) + " events", DIM))
+		var detail := Ui.label(String(inc["detail"]), 10, DIM)
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(detail)
+		var actions := HBoxContainer.new()
+		actions.add_theme_constant_override("separation", 6)
+		v.add_child(actions)
+		var logs := CyberUi.action_button("Open the matching log", Ui.ACCENT)
+		logs.pressed.connect(_open_app.bind("logs", {"query": String((inc["sources"] as Array)[0])}))
+		actions.add_child(logs)
+		var host := Ui.label("Source of truth · " + ", ".join(PackedStringArray(inc["sources"])), 9, DIM)
+		actions.add_child(host)
+		_body.add_child(_panel(v))
+
+# --- Playbooks -----------------------------------------------------------
+
+func _build_playbooks() -> void:
+	var intro := _card("")
+	intro.add_child(Ui.label("A playbook is a short sequence of state changes. Each button acts on the selected alert, so the action is real and appears in the log.", 10, DIM))
+	_body.add_child(_panel(intro))
+	var selected := OSState.alert_by_id(_selected)
+	if selected.is_empty():
+		var pick := _card("")
+		pick.add_child(Ui.label("No alert is selected yet.", 11, Ui.TEXT))
+		var b := CyberUi.action_button("Choose an alert", Ui.ACCENT)
+		b.pressed.connect(show_view.bind("alerts"))
+		pick.add_child(b)
+		_body.add_child(_panel(pick))
+		return
+	var v := _card("")
+	v.add_child(Ui.label("Selected  " + String(selected["id"]) + " · " + String(selected["title"]), 11, Ui.TEXT))
+	var playbooks := [
+		{"title": "Contain a malicious source", "why": "Stop traffic from the address that caused the alert.", "action": "block", "steps": ["Confirm the source address in Packet Analyzer", "Install a block rule at dmz-fw-01", "Close the alert as blocked"]},
+		{"title": "Isolate a compromised host", "why": "Keep an infected server on the management channel only.", "action": "isolate", "steps": ["Read the destination host in the asset list", "Apply network isolation", "Record what the host still serves"]},
+		{"title": "Triage by hand", "why": "Assign, investigate and close without containment.", "action": "triage", "steps": ["Assign the alert to yourself", "Pivot to the log and packet evidence", "Close with a note"]},
+	]
+	for pb in playbooks:
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.03), 8, LINE))
+		v.add_child(p)
+		var m := MarginContainer.new()
+		m.add_theme_constant_override("margin_left", 12)
+		m.add_theme_constant_override("margin_right", 12)
+		m.add_theme_constant_override("margin_top", 9)
+		m.add_theme_constant_override("margin_bottom", 9)
+		p.add_child(m)
+		var iv := VBoxContainer.new()
+		iv.add_theme_constant_override("separation", 4)
+		m.add_child(iv)
+		var head := HBoxContainer.new()
+		iv.add_child(head)
+		var t := Ui.label(String(pb["title"]), 11, Ui.TEXT)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(t)
+		var run := CyberUi.action_button("Run", Ui.ACCENT)
+		run.pressed.connect(_run_playbook.bind(String(pb["action"])))
+		head.add_child(run)
+		iv.add_child(Ui.label(String(pb["why"]), 9, DIM))
+		for step in pb["steps"]:
+			iv.add_child(Ui.label("· " + String(step), 9, DIM))
+	_body.add_child(_panel(v))
+
+func _run_playbook(action: String) -> void:
+	var alert := OSState.alert_by_id(_selected)
+	if alert.is_empty():
+		OSState.notify("Select an alert first.")
+		return
+	match action:
+		"block":
+			_contain("ip", String(alert["source"]))
+		"isolate":
+			var host := OSState.host_by_ip(String(alert["destination"]))
+			if host.is_empty():
+				OSState.notify("The destination is not one of our hosts; block the source instead.")
+			else:
+				_contain("host", String(host["hostname"]))
+		_:
+			_assign(String(alert["id"]))

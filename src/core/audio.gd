@@ -23,7 +23,12 @@ func _apply_volume() -> void:
 		level = clampf(float(OSState.volume) / 100.0, 0.0, 1.0)
 	_player.volume_db = linear_to_db(level) if level > 0.0 else -80.0
 
-func _on_toast(_text: String) -> void:
+func _on_toast(text: String) -> void:
+	# A critical notification gets its own chime, so an alert is audible even
+	# when the toast is missed.
+	if text.begins_with("Critical"):
+		play("critical")
+		return
 	play("notify")
 
 func play(kind: String) -> void:
@@ -54,6 +59,15 @@ func _stream(kind: String) -> AudioStream:
 		"end":
 			freqs = [523.3, 392.0]
 			ms = 190
+		"critical":
+			freqs = [1046.5, 783.99, 1046.5]
+			ms = 110
+		"bell":
+			freqs = [440.0]
+			ms = 140
+		"click":
+			freqs = [2200.0]
+			ms = 18
 	var wav := _tone(freqs, ms)
 	_streams[kind] = wav
 	return wav

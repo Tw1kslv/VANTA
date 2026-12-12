@@ -100,6 +100,33 @@ func _ready() -> void:
 	_check(OSState.career_score() == saved_score, "career score survives a reload")
 	_check(OSState.resumed, "a loaded session is marked as resumed")
 
+	# Format 7: triage, containment and validation are part of the session.
+	var queued: Dictionary = OSState.alert_rows("New", "")[0]
+	var queued_id := String(queued["id"])
+	OSState.triage_alert(queued_id, "Investigating", "analyst")
+	OSState.contain("ip", "198.51.100.77")
+	_check(OSState.is_ip_blocked("198.51.100.77"), "a block is session state")
+	_check(OSState.save_game(), "the SOC surface saves")
+	OSState.session_ready = false
+	_check(OSState.load_game(), "a format 7 save loads")
+	_check(int(OSState._payload()["version"]) == 7, "the save format is 7")
+	_check(OSState.is_ip_blocked("198.51.100.77"), "a blocked address survives a reload")
+	_check(String(OSState.alert_by_id(queued_id)["status"]) == "Investigating", "triage survives a reload")
+
+	# The campaign runs on the clock, not on a script.
+	var campaign_minutes := OSState.shift_minutes
+	OSState.shift_minutes = 125.0
+	OSState.advance_campaign()
+	_check(bool(OSState.campaign.get("sent", false)), "the lure arrives at 11:00")
+	OSState.shift_minutes = 215.0
+	OSState.advance_campaign()
+	_check(bool(OSState.campaign.get("clicked", false)), "an unhandled lure is opened at 12:30")
+	_check(int(OSState.event_log[0]["event_id"]) == 4688, "the click spawns a process event")
+	OSState.campaign = {}
+	OSState.shift_minutes = campaign_minutes
+	OSState.collect_evidence("t4", -1, "finding", "Harness finding", "No digest yet", "Harness")
+	_check(OSState.has_hash_evidence() or bool(OSState.campaign.get("hash_nudge", false)), "the team asks for a digest when a finding has none")
+
 	# Assessment mode: the same lesson, scored without hints.
 	OSState.game_mode = "learning"
 	var lesson_id := "process_investigation"

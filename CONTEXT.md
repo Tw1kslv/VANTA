@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-09 · Branch `main` · HEAD `5b8bb0d` at the start of this batch
+Last updated: 2026-12-12 · Branch `main` · HEAD `e515660` at the start of this batch
 
 ---
 
@@ -64,22 +64,25 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
-- All ten follow-ups from the last review round are implemented (save
-  migration, competencies, assessment mode, audio, first-ten-minutes card,
-  golden-path test, second engagement pack, accessibility, session continuity,
-  localization readiness).
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **384 passes,
-  `FAILS=0`**; `tests/golden_path_check.tscn` **79 passes, `GOLDEN_FAILS=0`**;
+- The 14-item improvement file is mostly implemented: live SOC triage and
+  containment, a validation gate on findings, traffic from real commands,
+  interactive admin consoles, shell tabs, Explorer clipboard and editor,
+  scheduled tasks, firewall rules, a timed campaign, a colleague who asks for
+  the digest, a screen capture, and alert/key/bell audio. **Data-driven
+  engagement packs are the one item not built** (see §10 and §12).
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **403 passes,
+  `FAILS=0`**; `tests/golden_path_check.tscn` **`GOLDEN_FAILS=0`**;
   `tools/validate_content.tscn` **`CONTENT_FAILS=0`**, `ENGAGEMENTS=2`,
-  `STRINGS=25`, `WARNINGS=0`; `tests/locale_stress_check.tscn`
-  **`LOCALE_FAILS=0`**; `tools/perf_check.tscn` **`PERF_FAILS=0`**;
-  `tools/compare_shots.tscn` **`SHOT_DIFF_FAILS=0`** over 39 captures.
+  `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn` **`PERF_FAILS=0`**.
+  The locale and screenshot-diff checks were **not re-run** in this batch.
 - The seven defects from the local playthrough are fixed in code (§13). The
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
   shift summary. They have not been seen on a real GPU at another window size.
-- Save format is **6**. The report is scored, the day advances only on request,
-  and the case chain, terminal history and report review are saved.
+- Save format is **7**. Triage, containment, finding validation, firewall
+  rules, scheduled tasks and the campaign are saved. The report is scored, the
+  day advances only on request, and the case chain, terminal history and report
+  review are saved.
 - Local playthrough 2026-12-08 (Windows host, 1920×1080, driven through
   computer use): launcher → Continue → one shift played to its 17:00 end, using
   Start/search, Network Scanner, Task Board, Terminal, the idle lock and the
@@ -171,6 +174,9 @@ screenshots/           captured stills (live/ is gitignored)
 
 ### Applications
 
+Computer Management now also carries the Firewall and Task Scheduler pages,
+and the Terminal and Text Viewer are multi-session (tabs) and writable.
+
 Registered by id in `window_layer.gd::_make_content` (26 ids) and described to
 players in `content/apps.json` (15 entries; the rest are document viewers and
 system surfaces). Current ids: `explorer`, `soc`, `settings`, `notes`,
@@ -231,6 +237,25 @@ engagement packs, 25 interface strings**.
   agree: the alert queue, a log filter, a packet filter and a hash of the
   artefact. `case_steps` records each step, and the fourth writes objective
   `t5:3`. The report app shows `Case n of 4 tools`.
+- **SOC queue.** `alert_status` / `alert_owner` applied to the seeded alerts by
+  id (`AL-01`…). `triage_alert()` moves an alert and writes a log event;
+  `contain("ip"|"host", …)` blocks an address at dmz-fw-01 or isolates a host,
+  closes the matching alerts and records a containment row. `is_ip_blocked()`
+  and `is_host_isolated()` are read by `ping`, `ssh`, DNS and the validator.
+- **Finding validation.** `validate_vuln(id)` probes the real host: it fails on
+  a powered-off or isolated host, a blocked address or a closed port, and on
+  success records a `vuln_checks` row and a packet. `confirm_vuln(id)` refuses
+  an unvalidated finding and only then calls `review_vuln()` and logs evidence.
+- **Live traffic.** `record_traffic()` appends numbered packets from real
+  commands: ping (ICMP), nslookup (DNS), ssh (SYN, banner), Network Scanner,
+  Vulnerability Scanner probes, the Tomcat login and the scheduled beacon.
+- **Administration.** `firewall_rules` (six rules) with `toggle_firewall_rule()`,
+  and `scheduled_tasks` (three rows, one malicious) with
+  `toggle_scheduled_task()` / `delete_scheduled_task()`; the malicious task is
+  recreated from the Run key when deleted.
+- **Campaign.** `advance_campaign()` runs from `tick_shift`: a lure mail at
+  11:00, and at 12:30 a process and a beacon on acme-app-01 unless the player
+  blocked `185.220.101.45` or warned the team in chat.
 - **Report review.** `report_review()` scores the delivered work out of 100
   across seven checks (evidence count, tool variety, source variety, findings
   reviewed, tasks closed, case correlated, document written) and returns a
@@ -245,11 +270,11 @@ engagement packs, 25 interface strings**.
 - One save per mode: `user://session.save` (normal), `session.learning.save`,
   `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
   A sandbox experiment can never overwrite the live engagement.
-- `SAVE_VERSION = 6`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
+- `SAVE_VERSION = 7`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
   version at a time, adding the keys each build expects (objectives, reviewed,
-  settings, learning assessments, onboarding, engagement, then report review,
-  case steps and terminal history) and keeping unknown keys. A file newer than
-  the build is refused.
+  settings, learning assessments, onboarding, engagement, report review, case
+  steps, terminal history, then `soc`, `firewall`, `schedule` and `campaign`)
+  and keeping unknown keys. A file newer than the build is refused.
 - `tests/fixtures/save_v3.txt` and `save_v4.txt` are checked-in old-format
   saves, generated by `tools/make_save_fixtures.tscn` and loaded by the golden
   path, so the upgrade path is proven against a file rather than a dictionary
@@ -327,6 +352,23 @@ engagement packs, 25 interface strings**.
 - **The pseudo-locale is a layout test.** `strings.xx.json` pads every value so
   `tests/locale_stress_check.tscn` can fail on a label that cannot wrap or
   trim. It is not a translation and never ships as one.
+- **A scanner lead is not a finding.** Clicking a row used to mark it reviewed,
+  which let the report claim work nobody did. The probe now has to succeed
+  against the simulated host, so containment and power state change what the
+  player can confirm.
+- **Containment is a state change, not a toast.** Blocking and isolating write
+  events, close matching alerts and are read by the shell and the probers; a
+  button that only printed a message would be the same lie as a static queue.
+- **The campaign runs on the clock.** The lure is tied to `shift_minutes`, so a
+  player who never reads mail still meets the consequence at 12:30. Warning the
+  team in chat is accepted as remediation, because it is what a real analyst
+  does while the block is being approved.
+- **Deleting a persistent task is not remediation.** The malicious task comes
+  back from the Run key, and the app says so; that teaches the difference
+  between a task and its launch mechanism.
+- **A capture is a file plus an evidence row.** The PNG goes to
+  `user://captures` and the row cites the absolute path, so the report can be
+  checked against something that exists.
 
 ---
 
@@ -403,6 +445,16 @@ manual screenshot job.
   at a smaller window size.
 - **CI/export coverage is not proof of gameplay feel.** Harness and golden path
   prove state transitions, not readability or fun.
+- **The new screens have not been viewed.** SOC Sentinel's six views, the
+  Vulnerability Scanner validation block, the Firewall and Task Scheduler
+  pages, the Browser consoles, the shell tab strip, the Explorer new-file
+  button and the live campaign card have only been built headless. They parse
+  and their state changes are tested; no capture was taken in this batch.
+- **Audio was not heard.** Three new tones (critical chime, terminal bell,
+  key click) follow the existing synthesis path, but headless has no device.
+- **The screen capture path was not observed.** `capture_screen()` saves a PNG
+  and logs evidence; on a headless dummy renderer the image may be blank, and
+  no one has opened the file.
 
 ### Still open for whoever gets there first
 
@@ -413,6 +465,16 @@ manual screenshot job.
 - **The app-coverage hole is closed.** The harness opens every registered app
   id (all but `learning`, which is opened in Learning Mode), so a window that
   fails to build fails a check instead of hiding behind a green count.
+- **Engagement packs are still framing-only.** The improvement file asks for
+  per-engagement topology, mail, tasks and vulnerabilities in JSON. This batch
+  did **not** move them: the network and findings are still built in
+  `os_state.gd`. That is the largest remaining item (§12).
+- **Explorer has single-item selection.** Ctrl+C / Ctrl+X / Ctrl+V and the
+  context menu act on the last clicked item; rubber-band multi-select is not
+  implemented, so "multi-file" means repeated copy/paste, not a multi-selection.
+- **SOC and console copy is English-only.** New strings are literals in the
+  apps, like the apps that shipped before them; they are not in
+  `strings.en.json` yet.
 - **The harness clicks at control centres and row edges.** It proves hit
   testing for the cases it covers; it is not a substitute for a person using
   the apps.
@@ -470,20 +532,24 @@ manual screenshot job.
 
 ## 12. Where the next work would go (not started)
 
-Candidates only; nothing here is promised or in progress. The ten improvements
-from 2026-12-09 are **done** (§13). What is left, in order:
+Candidates only; nothing here is promised or in progress. The improvement list
+from 2026-12-12 is done except the first item below.
 
-1. **Watch the GitHub workflow run once.** The new steps (perf, pseudo-locale,
-   screenshot diff) are written but have never executed.
-2. **A real GPU pass** at 1920×1080 and at a smaller window, over the new cards
-   and the Settings Accessibility and Sound pages.
-3. **Play a delivered engagement into day 2 by hand.** The handover to the
-   other pack is proven by the golden path, not by a person.
-4. **A third engagement pack**, now that a delivered engagement hands over.
-5. **A case-file window** for the Luminous Mantle chain, instead of a pill.
-6. **Localise the lesson prose** (the interface table is ready; the prose is
-   not).
-7. **A playable export** on a host with templates, and an audio check by ear.
+1. **Move the topology into engagement packs.** The one unbuilt request: hosts,
+   vulnerabilities, mail, tasks and chat belong in
+   `content/engagements/<id>.json` so a new scenario needs no GDScript. Start
+   with a check that dumps the current `hosts` and `vulnerabilities` to JSON,
+   load them in `_build_network()` / `_build_cyber()`, and keep the seeded
+   build as the fallback for old saves.
+2. **Look at the new screens** in a capture round: SOC views, validation block,
+   Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
+3. **Watch the GitHub workflow run once.** The perf, pseudo-locale and
+   screenshot-diff steps have never executed.
+4. **Play a delivered engagement into day 2 by hand.**
+5. **A real GPU pass** at 1920×1080 and at a smaller window.
+6. **A case-file window** for the Luminous Mantle chain, instead of a pill.
+7. **Localise the lesson prose and the new app copy.**
+8. **A playable export** on a host with templates, and an audio check by ear.
 
 Original ranking, kept for the reasoning behind each fix:
 
@@ -537,6 +603,46 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-12 — Live tools, deeper shell, a timed campaign and a capture**
+Worked the 14-item `VANTA-Improvements.md` list. Thirteen items are built; the
+data-driven engagement packs are not (§10, §12).
+
+1. **SOC Sentinel is live.** Six views (overview, monitor, SIEM search, alerts,
+   incidents, playbooks) read `event_log`, `correlation_incidents()` and the
+   alert queue. An alert can be assigned, moved, blocked, isolated or pivoted
+   into Log or Packet Analyzer with the indicator pre-filled.
+2. **Findings need a probe.** `validate_vuln()` checks the host, port and
+   containment state; `confirm_vuln()` refuses an unvalidated row and only then
+   reviews it and logs evidence.
+3. **Commands make traffic.** ping, nslookup, ssh, both scanners, the Tomcat
+   login and the scheduled beacon append real packets and events.
+4. **Admin consoles are pages.** `acme/manager/html` takes a login
+   (admin/changeme succeeds), `acme/script` runs a Groovy console, and the lure
+   accepts a form and records the POST.
+5. **Shell tabs.** Four tabs, each with its own directory, remote session and
+   history; the `+` opens one.
+6. **Explorer and editor.** Ctrl+C/X/V, Copy/Cut/Paste in the context menu, a
+   new-text-file button, and a Text Viewer that saves back to the virtual disk.
+7. **Scheduled tasks.** A Task Scheduler page runs, enables and deletes three
+   tasks; the malicious one is recreated from the Run key when deleted.
+8. **Firewall.** Six rules with live enable/disable, writing 5157/5158 events;
+   the C2 block rule also maintains `blocked_ips`.
+9. **Campaign.** A lure arrives at 11:00; at 12:30 a process and a beacon appear
+   on acme-app-01 unless the indicator was blocked or the team was warned.
+10. **Pushback.** Priya asks for the SHA-256 in team chat the first time a
+    finding is logged without a hash.
+11. **Capture.** The report's evidence card saves a PNG to `user://captures`
+    and adds a `capture` evidence row.
+12. **Audio.** A critical chime for `Critical` toasts, a bell on terminal
+    errors, and a key click while typing; all follow the volume setting.
+
+Checks: harness **403 passes, `FAILS=0`**; golden **`GOLDEN_FAILS=0`**;
+validator **`CONTENT_FAILS=0`, `WARNINGS=0`**; perf **`PERF_FAILS=0`**. The
+locale stress and screenshot-diff checks were not re-run. Save format is 7 and
+the golden path covers the v7 keys, the campaign clock and the digest nudge.
+Unverified: every new screen, the three tones, the PNG contents, and the whole
+engagement-pack item.
 
 **2026-12-09 — Ten improvements: scoring, day two, and eyes for the cloud**
 Worked the ranked follow-up list from the previous turn, in order.

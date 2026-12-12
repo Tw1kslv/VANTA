@@ -252,6 +252,73 @@ func _ready() -> void:
 			ratios[snappedf(bar.anchor_right, 0.01)] = true
 	_check(ratios.size() >= 4, "country bars are proportional")
 	soc_app.queue_free()
+	# The queue is live: triage and containment change the simulation.
+	var first_alert: Dictionary = OSState.alert_rows("New", "")[0]
+	var alert_id := String(first_alert["id"])
+	_check(OSState.triage_alert(alert_id, "Investigating", "analyst"), "an alert can be triaged")
+	_check(String(OSState.alert_by_id(alert_id)["status"]) == "Investigating", "triage changes the queue")
+	var blocked_ip := String(first_alert["source"])
+	OSState.contain("ip", blocked_ip)
+	_check(OSState.is_ip_blocked(blocked_ip), "containment blocks the source")
+	_check(String(OSState.alert_by_id(alert_id)["status"]) == "Blocked", "containing an alert blocks it in the queue")
+	OSState.contain("host", "acme-app-01")
+	_check(OSState.is_host_isolated("acme-app-01"), "a host can be isolated")
+	_check(OSState.containment_log.size() == 2, "containment actions are recorded")
+	# A scanner lead is not a finding until the probe proves it.
+	_check(not OSState.vuln_validated("VANTA-001"), "a finding starts unvalidated")
+	var lead_probe := OSState.validate_vuln("VANTA-001")
+	_check(not bool(lead_probe["ok"]), "an isolated host cannot be validated")
+	var refused := OSState.confirm_vuln("VANTA-001")
+	_check(not bool(refused["ok"]), "an unvalidated finding cannot be confirmed")
+	OSState.isolated_hosts = []
+	var good_probe := OSState.validate_vuln("VANTA-001")
+	_check(bool(good_probe["ok"]), "an online host answers the probe")
+	var confirmed := OSState.confirm_vuln("VANTA-001")
+	_check(bool(confirmed["ok"]) and OSState.reviewed_vulns.has("VANTA-001"), "a validated finding is confirmed for the report")
+	# Firewall and scheduled tasks are state, not pictures.
+	OSState.toggle_firewall_rule("rdp-in", true)
+	var rdp_on := false
+	for raw in OSState.firewall_rows():
+		if String((raw as Dictionary)["id"]) == "rdp-in":
+			rdp_on = bool((raw as Dictionary)["enabled"])
+	_check(rdp_on, "a firewall rule can be enabled")
+	OSState.toggle_scheduled_task("telemetry", false)
+	var telemetry_on := true
+	for raw in OSState.scheduled_task_rows():
+		if String((raw as Dictionary)["id"]) == "telemetry":
+			telemetry_on = bool((raw as Dictionary)["enabled"])
+	_check(not telemetry_on, "a scheduled task can be disabled")
+	_check(OSState.delete_scheduled_task("telemetry").contains("recreated"), "deleting the persistence exposes the Run key")
+	# Explorer clipboard, the editor and the shell tabs.
+	var made := OSState.create_text_file("/Documents", "harness_note.txt", "hello")
+	_check(OSState.read_file(made) == "hello", "a new text file is a real file")
+	OSState.clip_files([made], false)
+	OSState.paste_files("/Downloads")
+	_check(OSState.read_file("/Downloads/harness_note.txt") == "hello", "copy and paste duplicates a file")
+	OSState.clip_files([made], true)
+	OSState.paste_files("/Downloads/harness_note_cut.txt")
+	_check(OSState.resolve(made).is_empty() == false, "a failed paste leaves the source in place")
+	var term_tabs = load("res://src/apps/terminal.gd").new()
+	add_child(term_tabs)
+	await get_tree().process_frame
+	term_tabs._new_tab()
+	_check(term_tabs._tabs.size() == 2 and term_tabs._tab == 1, "the shell opens a second tab")
+	term_tabs.queue_free()
+	# The exposed console answers a login the same way the server would.
+	var browser_app = load("res://src/apps/browser.gd").new()
+	add_child(browser_app)
+	await get_tree().process_frame
+	browser_app._page_key = "acme/manager/html"
+	browser_app._render()
+	var login_user := LineEdit.new()
+	login_user.text = "admin"
+	var login_secret := LineEdit.new()
+	login_secret.text = "changeme"
+	browser_app.add_child(login_user)
+	browser_app.add_child(login_secret)
+	browser_app._tomcat_login(login_user, login_secret)
+	_check(int(OSState.event_log[0]["event_id"]) == 4001, "the Tomcat console accepts the default login")
+	browser_app.queue_free()
 	var tw = main.windows.open("terminal")
 	if tw != null:
 		tw.content.run("ls")

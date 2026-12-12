@@ -10,9 +10,13 @@ var _search := ""
 var _selected := 0
 # A .log file opened from File Explorer arrives here with its path.
 var log_path := ""
+# A pivot from SOC Sentinel or a search result arrives as a starting query.
+var initial_filter := ""
 
 func _ready() -> void:
 	OSState._build_cyber()
+	if initial_filter != "":
+		_search = initial_filter
 	_build()
 
 func _build() -> void:

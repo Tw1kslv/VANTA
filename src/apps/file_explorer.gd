@@ -22,6 +22,7 @@ var _count: Label
 var _search: LineEdit
 
 var _empty_bin: Button
+var _selected_path := ""
 
 var _menu: PopupMenu
 var _menu_actions: Array = []
@@ -64,6 +65,9 @@ func _build() -> void:
 	var new_folder := _nav("folder", "New folder")
 	new_folder.pressed.connect(_new_folder)
 	brow.add_child(new_folder)
+	var new_file := _nav("file", "New text file")
+	new_file.pressed.connect(_new_text_file)
+	brow.add_child(new_file)
 	_empty_bin = _nav("bin", "Empty the Recycle Bin")
 	_empty_bin.visible = false
 	_empty_bin.pressed.connect(_empty_bin_ask)
@@ -273,7 +277,8 @@ func _item_button(node: Dictionary) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(104, 94)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	var chosen := String(node["path"]) == _selected_path
+	b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.16), 8) if chosen else StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("hover", Ui.box(HOVER, 8, Color(1, 1, 1, 0.18)))
 	b.add_theme_stylebox_override("pressed", Ui.box(PRESSED, 8))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -339,8 +344,70 @@ func _drop_into(path: String, folder: String, folder_name: String) -> void:
 		OSState.notify("Couldn't move " + name + " there. That folder already has one.")
 
 func _on_item_input(event: InputEvent, node: Dictionary) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+	if not (event is InputEventMouseButton) or not event.pressed:
+		return
+	var mouse := event as InputEventMouseButton
+	if mouse.button_index == MOUSE_BUTTON_RIGHT:
+		_selected_path = String(node["path"])
+		call_deferred("_refresh")
 		_open_context(node)
+	elif mouse.button_index == MOUSE_BUTTON_LEFT:
+		_selected_path = String(node["path"])
+		# A deferred repaint does not free the button whose event is still being
+		# delivered, which is what broke the Task Board once.
+		call_deferred("_refresh")
+
+# Ctrl+C, Ctrl+X and Ctrl+V work on the item last clicked, the same selection
+# the context menu acts on.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not event.pressed or not event.ctrl_pressed:
+		return
+	var key := event as InputEventKey
+	match key.keycode:
+		KEY_C:
+			if _selected_path != "":
+				OSState.notify(OSState.clip_files([_selected_path], false))
+				accept_event()
+		KEY_X:
+			if _selected_path != "":
+				OSState.notify(OSState.clip_files([_selected_path], true))
+				accept_event()
+		KEY_V:
+			if not OSState.file_clipboard.is_empty():
+				var message := OSState.paste_files(_path)
+				OSState.notify(message)
+				OSState.save_if_changed()
+				_refresh()
+				accept_event()
+
+func _clip(node: Dictionary, cut: bool) -> void:
+	OSState.notify(OSState.clip_files([String(node["path"])], cut))
+	_selected_path = String(node["path"])
+	_refresh()
+
+func _paste_here(node: Dictionary) -> void:
+	var message := OSState.paste_files(String(node["path"]))
+	OSState.notify(message)
+	if message.begins_with("Moved") or message.begins_with("Copied"):
+		OSState.save_if_changed()
+	_refresh()
+
+func _new_text_file() -> void:
+	var dialog := TextPromptDialog.ask(self, "New text file", "Name the file. It opens in the editor once it exists.", "notes.txt", "Create")
+	if dialog != null:
+		dialog.answered.connect(_new_text_confirmed)
+
+func _new_text_confirmed(text: String) -> void:
+	var result := OSState.create_text_file(_path, text, "")
+	if OSState.resolve(result).is_empty():
+		OSState.notify(result)
+		return
+	OSState.notify("Created " + result.get_file() + ".")
+	OSState.save_if_changed()
+	_refresh()
+	var layer = get_tree().get_first_node_in_group("window_layer")
+	if layer != null:
+		layer.open("viewer", {"path": result, "edit": true})
 
 func _open_context(node: Dictionary) -> void:
 	if _menu == null:
@@ -378,6 +445,11 @@ func _open_context(node: Dictionary) -> void:
 		return
 	_menu.add_item("Copy path", _menu_action(_copy_path.bind(node)))
 	_menu.add_item("Copy contents" if node["type"] == "file" else "Copy name", _menu_action(_copy_contents.bind(node)))
+	_menu.add_separator()
+	_menu.add_item("Copy", _menu_action(_clip.bind(node, false)))
+	_menu.add_item("Cut", _menu_action(_clip.bind(node, true)))
+	if node["type"] == "folder" and not OSState.file_clipboard.is_empty():
+		_menu.add_item("Paste into this folder", _menu_action(_paste_here.bind(node)))
 	_menu.add_separator()
 	_menu.add_item("Add to archive", _menu_action(_add_to_archive.bind(node)))
 	_menu.add_separator()
