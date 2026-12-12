@@ -118,7 +118,7 @@ func _file_card() -> Control:
 	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
 	_file_path = LineEdit.new()
-	_file_path.text = "/Documents/Clients/ACME/credentials_backup.csv"
+	_file_path.text = OSState.client_folder() + "/credentials_backup.csv"
 	_file_path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_file_path.add_theme_font_override("font", Ui.mono())
 	_file_path.add_theme_font_size_override("font_size", 11)

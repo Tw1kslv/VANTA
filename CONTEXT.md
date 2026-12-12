@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-12 · Branch `main` · HEAD `6b13c71` at the start of this batch
+Last updated: 2026-12-12 · Branch `main` · HEAD `3b2ebfd` at the start of this batch
 
 ---
 
@@ -64,17 +64,22 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
-- The 14-item improvement file is implemented, including the last item:
-  **engagement packs are data-driven**. Each pack has a scenario file in
-  `content/engagements/<id>.json` that carries its networks, hosts, alerts,
-  findings, packets, people, mail, tasks and chat; `os_state.gd` keeps the old
-  seeded build only as the fallback for a missing or unreadable file.
+- The 14-item improvement file is implemented, and the second improvement
+  file is partly implemented (§12): **engagement packs are data-driven**, and
+  probes, case indicators, the client folder, the campaign timeline and hidden
+  scan ports now come from the pack file too. SSH accepts write verbs, scan
+  profiles change what a scan finds and who notices, the terminal decodes
+  base64/hex and audits password dumps, remote desktops show their operating
+  system, and team chat answers what the player said.
 - Verification at HEAD: `tests/ui_overhaul_check.tscn` **403 passes,
-  `FAILS=0`**; `tests/golden_path_check.tscn` **105 passes,
+  `FAILS=0`**; `tests/golden_path_check.tscn` **126 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
   `ENGAGEMENTS=2`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
-  **`PERF_FAILS=0`**. The locale and screenshot-diff checks were **not re-run**
-  in this batch.
+  **`PERF_FAILS=0`** (save 5 ms). The locale and screenshot-diff checks were
+  **not re-run** in this batch.
+- **Not done from the second improvement file:** career-track mission packs
+  and a blue-team victory condition (§12). The career tracks are still all
+  pentest-style report work.
 - The seven defects from the local playthrough are fixed in code (§13). The
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
@@ -197,7 +202,10 @@ engagement packs, 25 interface strings**.
   scope, brief). `EngagementCatalog` resolves/validates the id.
 - `content/engagements/<id>.json` — the pack's **scenario**: `networks`,
   `hosts`, `alerts`, `vulnerabilities`, `packets`, `employees`,
-  `announcements`, `tasks`, `mail`, `chat`, `performance`. Every section is
+  `announcements`, `tasks`, `mail`, `chat`, `performance`, plus the values
+  that used to be ACME literals: `client_folder`, `case` (title and
+  indicators), `vuln_probes`, `vuln_evidence`, `campaign` (lure mail and
+  timeline) and `scan_extras` (high ports a full scan finds). Every section is
   optional; a missing section falls back to the seeded build in `os_state.gd`,
   so a partial file still lands in a playable machine. Player values are
   tokens — `{local_ip}`, `{machine_name}`, `{machine_host}`, `{user_name}`,
@@ -472,6 +480,13 @@ manual screenshot job.
   hand-over into it has not been played by hand. The two files also repeat the
   same 15-host estate, which is intended (one estate, two engagements) but
   doubles the content volume; a third pack is the real test of the loader.
+- **The new tools and panels have not been viewed.** The scan profile rows,
+  the aggressive-scan alert, the remote desktop system panel, the terminal
+  `base64`/`hex`/`crack` output and the state-aware chat replies are covered by
+  headless checks only. No capture round was run in this batch.
+- **The career tracks still share one mission shape.** Every track plays the
+  same pentest-style report engagement; no blue-team pack or containment
+  victory condition exists yet (§12).
 
 ### Still open for whoever gets there first
 
@@ -482,10 +497,13 @@ manual screenshot job.
 - **The app-coverage hole is closed.** The harness opens every registered app
   id (all but `learning`, which is opened in Learning Mode), so a window that
   fails to build fails a check instead of hiding behind a green count.
-- **Engagement packs are still framing-only.** The improvement file asks for
-  per-engagement topology, mail, tasks and vulnerabilities in JSON. This batch
-  did **not** move them: the network and findings are still built in
-  `os_state.gd`. That is the largest remaining item (§12).
+- **The seeded build is still the fallback.** The topology, mail, tasks and
+  findings live in the pack files, but `os_state.gd` still carries a full ACME
+  build for a missing or partial file. That keeps a session playable and also
+  means the seeded literals must be kept in step when the schema changes.
+- **One estate, two engagements.** Both packs share the same hosts and
+  findings; only the framing, mail and chat differ. The loader supports
+  different worlds, but a pack with different hosts has not been authored yet.
 - **Explorer has single-item selection.** Ctrl+C / Ctrl+X / Ctrl+V and the
   context menu act on the last clicked item; rubber-band multi-select is not
   implemented, so "multi-file" means repeated copy/paste, not a multi-selection.
@@ -549,8 +567,9 @@ manual screenshot job.
 
 ## 12. Where the next work would go (not started)
 
-Candidates only; nothing here is promised or in progress. The improvement list
-from 2026-12-12 is done, including the scenario move into engagement packs.
+Candidates only; nothing here is promised or in progress. The first
+improvement list (2026-12-12) is done. The second list is done except for its
+third section: career-track mission packs and a blue-team victory condition.
 
 1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
@@ -562,7 +581,16 @@ from 2026-12-12 is done, including the scenario move into engagement packs.
 6. **Localise the lesson prose and the new app copy.**
 7. **A playable export** on a host with templates, and an audio check by ear.
 8. **Author a third scenario as content only**, to prove the loader on a pack
-   that was never a GDScript build.
+   that was never a GDScript build. It should also carry a different host
+   estate, not a copy of the ACME one.
+9. **Tag packs by career track and add a blue-team victory.** Put `tracks` in
+   `content/engagements.json`, pick the pack from the chosen track, and let a
+   pack win on containment (`victory: incident`: open alerts closed, the
+   beacon host isolated, the persistence task removed) instead of a pentest
+   report. This is the unfinished part of the second improvement list.
+10. **Give the password audit a real shadow file.** `crack` reads MD5/SHA-1/
+    SHA-256 `user:hash` dumps; the remote hosts still write `x` in
+    `/etc/shadow`, so the Linux path is a database-dump puzzle only.
 
 Original ranking, kept for the reasoning behind each fix:
 
@@ -616,6 +644,40 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-12 — The rest of the second improvement list (partly)**
+Worked the new improvement file in order. Two of its three sections are in;
+the career-track mission packs are not (recorded in §12).
+
+1. **ACME is out of `os_state.gd`'s behaviour.** `client_folder`, `case`
+   (title and indicators), `vuln_probes`, `vuln_evidence` and `campaign` are
+   read from the pack; `client_folder()` and `case_indicators()` replace the
+   literals in the report path, the ACL check, the notes, the portal text and
+   the containment rule. Both packs now carry those keys. The seeded build is
+   still the fallback.
+2. **SSH write parity.** The remote shell gained `mkdir`, `touch`, `rm`, `mv`
+   and `cp`, backed by `remote_make_folder`, `remote_delete`, `remote_move`
+   and `remote_copy` in the state layer. A moved subtree is re-pathed, so `ls`
+   never prints the old location.
+3. **Scan profiles.** The sidebar rows are buttons. Full TCP finishes faster,
+   reveals the pack's hidden high ports and raises a SOC alert on dmz-fw-01;
+   stealth takes longer and stays below the threshold; a ping sweep records no
+   services. `scan_extras` in the pack supplies the hidden ports.
+4. **Decoder and password audit.** `base64`, `hex` and `crack` in the terminal
+   turn the encoded strings into readable text and the new
+   `password_dump.txt` into a solved puzzle; a recovered account logs a warning
+   and records `t5:0` evidence.
+5. **Remote desktops by OS.** `remote_system_summary()` gives a Windows host a
+   Server Manager view and a Linux host a unit/syslog view, shown in the
+   right-hand column of the desktop.
+6. **Team chat answers the message.** `chat_reply()` looks for an IP, a host
+   name, a CVE, a scope question, an alert count or a password question and
+   answers from the colleague who would know, using live machine state.
+
+Checks: golden **126 passes, `GOLDEN_FAILS=0`**; harness **403 passes,
+`FAILS=0`**; validator **`CONTENT_FAILS=0`, `WARNINGS=0`**; perf
+**`PERF_FAILS=0`**. Unverified: every new pixel (no capture round), the audio,
+and a real playthrough of the new scan profiles and chat replies.
 
 **2026-12-12 — Engagement packs become real scenarios**
 Moved the last item on the improvement list: the machine now comes from

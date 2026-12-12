@@ -6,8 +6,19 @@ const SIDE := Color("#0a0c11")
 const LINE := Color("#2b3140")
 const DIM := Color("#a6adbb")
 
+# The profile is the trade-off the improvement asked for: a full scan is fast
+# and finds high ports, but the firewall sees it; a stealth scan is slow and
+# stays below the threshold; a ping sweep only proves the host is up.
+const PROFILES := [
+	{"id": "service", "name": "Service discovery", "detail": "22 · 80 · 443", "wait": 1.2, "aggressive": false},
+	{"id": "full", "name": "Full TCP (aggressive)", "detail": "all ports", "wait": 0.5, "aggressive": true},
+	{"id": "stealth", "name": "Stealth (slow)", "detail": "below IDS", "wait": 2.6, "aggressive": false},
+	{"id": "ping", "name": "Ping sweep", "detail": "hosts only", "wait": 0.8, "aggressive": false},
+]
+
 var _subnet := "10.20.4.0/24"
 var _selected_ip := ""
+var _profile := "service"
 var _last_scan := "not run yet"
 var _scanning := false
 var _scan_timer: Timer = null
@@ -84,15 +95,8 @@ func _sidebar() -> Control:
 		v.add_child(_subnet_row(subnet))
 	v.add_child(Ui.gap(8))
 	v.add_child(Ui.label("PROFILE", 9, DIM))
-	for profile in [["Service discovery", "22 · 80 · 443"], ["Full TCP", "all ports"], ["Ping sweep", "hosts only"]]:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 7)
-		v.add_child(row)
-		row.add_child(UiIcon.new("dot", 7, DIM))
-		var label := Ui.label(String(profile[0]), 10, DIM)
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(label)
-		row.add_child(Ui.label(String(profile[1]), 8, DIM))
+	for raw in PROFILES:
+		v.add_child(_profile_row(raw))
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -101,6 +105,40 @@ func _sidebar() -> Control:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(note)
 	return p
+
+func _profile_row(profile: Dictionary) -> Button:
+	var id := String(profile["id"])
+	var active := id == _profile
+	var b := Button.new()
+	b.flat = false
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "Full TCP is faster and finds high ports, but dmz-fw-01 raises an alert. Stealth stays below the IDS threshold and takes longer."
+	b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.14) if active else Color(0, 0, 0, 0), 5))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.07), 5))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 5))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var row := CyberUi.row_content(b)
+	row.add_child(UiIcon.new("dot", 7, Ui.ACCENT if active else DIM))
+	var label := Ui.label(String(profile["name"]), 10, Ui.TEXT if active else DIM)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(label)
+	row.add_child(Ui.label(String(profile["detail"]), 8, DIM))
+	b.pressed.connect(_pick_profile.bind(id))
+	return b
+
+func _pick_profile(id: String) -> void:
+	if _scanning:
+		return
+	_profile = id
+	_build()
+
+func _profile_data() -> Dictionary:
+	for raw in PROFILES:
+		var profile: Dictionary = raw
+		if String(profile["id"]) == _profile:
+			return profile
+	return PROFILES[0]
 
 func _subnet_row(subnet: Dictionary) -> Button:
 	var cidr := String(subnet["cidr"])
@@ -176,7 +214,7 @@ func _scan() -> void:
 	if _scan_timer == null:
 		_scan_timer = Timer.new()
 		_scan_timer.one_shot = true
-		_scan_timer.wait_time = 1.2
+		_scan_timer.wait_time = float(_profile_data()["wait"])
 		_scan_timer.timeout.connect(_finish_scan)
 		add_child(_scan_timer)
 	_scan_timer.start()
@@ -185,9 +223,18 @@ func _finish_scan() -> void:
 	_scanning = false
 	OSState.note_activity(2.0, 6.0, 26.0, "netscan")
 	var hosts := _subnet_hosts()
+	var profile := _profile_data()
+	var aggressive := bool(profile["aggressive"])
+	var ping_only := String(_profile) == "ping"
+	var revealed := 0
+	if aggressive:
+		for host in hosts:
+			if String(host["state"]) == "online":
+				revealed += OSState.reveal_services(String(host["ip"]))
 	var services := 0
-	for host in hosts:
-		services += OSState.open_ports(String(host["ip"])).size()
+	if not ping_only:
+		for host in hosts:
+			services += OSState.open_ports(String(host["ip"])).size()
 	_last_scan = "just now"
 	if _subnet != "10.20.4.0/24" and _subnet != "10.20.8.0/24":
 		OSState.record_scope_breach(_subnet)
@@ -204,9 +251,19 @@ func _finish_scan() -> void:
 		if not ports.is_empty():
 			port = int((ports[0] as Dictionary)["port"])
 		OSState.record_traffic(OSState.local_ip, String(host["ip"]), "TCP", "SYN to %d · host discovery from Network Scanner" % port, 0, port, "0x0002")
-	OSState.log_event("Firewall", 5156, "Information", "dmz-fw-01", "Scope scan of " + _subnet + " reached " + str(hosts.size()) + " hosts and " + str(services) + " open services.")
-	OSState.notify("Scan complete · %d hosts and %d open services on %s" % [hosts.size(), services, _subnet])
-	OSState.collect_evidence("t3", 2, "log", "Scope scan of " + _subnet, "%d hosts and %d open services recorded" % [hosts.size(), services], "Network Scanner")
+	OSState.log_event("Firewall", 5156, "Information", "dmz-fw-01", "Scan of " + _subnet + " reached " + str(hosts.size()) + " hosts and " + str(services) + " open services.")
+	if aggressive:
+		# The fast scan is loud: the firewall alerts and the SOC queue grows.
+		OSState.raise_aggressive_scan(_subnet)
+		OSState.notify("Full TCP scan found %d extra high port(s), and dmz-fw-01 raised an alert." % revealed)
+	elif String(_profile) == "stealth":
+		OSState.notify("Stealth scan complete · %d hosts stayed below the IDS threshold." % hosts.size())
+	elif ping_only:
+		OSState.notify("Ping sweep complete · %d hosts answered on %s" % [hosts.size(), _subnet])
+	else:
+		OSState.notify("Scan complete · %d hosts and %d open services on %s" % [hosts.size(), services, _subnet])
+	if not ping_only:
+		OSState.collect_evidence("t3", 2, "log", "Scope scan of " + _subnet, "%d hosts and %d open services recorded" % [hosts.size(), services], "Network Scanner")
 	_build()
 
 func _host_card() -> Control:

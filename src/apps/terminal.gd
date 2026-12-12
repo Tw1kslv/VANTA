@@ -44,7 +44,10 @@ const HELP := [
 	["cp <src> <dst>", "Copy an item into a directory"],
 	["tree [path]", "Show a directory tree"],
 	["find <name>", "Search the tree below the current directory"],
-	["findstr <text> [file]", "Filter piped text or search a file"],
+			["findstr <text> [file]", "Filter piped text or search a file"],
+		["base64 [-d|-e] <text>", "Decode or encode base64 (pipe friendly)"],
+		["hex [-d|-e] <text>", "Decode or encode hex bytes"],
+		["crack <file>", "Audit a user:hash dump against a short wordlist"],
 	["open <path>", "Open a file or folder on the desktop"],
 	["whoami", "Show the current user and group membership"],
 	["reg query|set|delete", "Read and write registry values"],
@@ -393,6 +396,12 @@ func _run(stage: String, piped: Array) -> Dictionary:
 			return _findstr(args, piped)
 		"open", "start", "invoke-item":
 			return _open(args)
+		"base64":
+			return _base64(args, piped)
+		"hex":
+			return _hex(args, piped)
+		"crack", "audit":
+			return _crack(args)
 		"whoami":
 			var groups: Array = OSState.groups_for_account(OSState.session_user())
 			return {"out": [OSState.domain + "\\" + OSState.session_user(), ("Administrator · " if OSState.is_admin_account(OSState.session_user()) else "Standard user · ") + ", ".join(PackedStringArray(groups))], "err": ""}
@@ -507,6 +516,92 @@ func _cat(args: Array) -> Dictionary:
 	if denial != "":
 		return {"out": [], "err": denial}
 	return {"out": _lines_of(text), "err": ""}
+
+# A decoder turns the base64 in the packet capture and the encoded PowerShell
+# in the event log from flavour text into something a player can read.
+func _base64(args: Array, piped: Array) -> Dictionary:
+	var mode := "decode"
+	var parts: Array = []
+	for a in args:
+		var arg := String(a)
+		if arg == "-d" or arg == "--decode":
+			mode = "decode"
+			continue
+		if arg == "-e" or arg == "--encode":
+			mode = "encode"
+			continue
+		parts.append(arg)
+	var text := " ".join(PackedStringArray(parts))
+	if text == "":
+		text = "\n".join(PackedStringArray(piped))
+	if text == "":
+		return {"out": ["Usage: base64 [-d|-e] <text>", "  -d decodes, -e encodes. Piped text works: cat file | base64 -d"], "err": ""}
+	if mode == "encode":
+		return {"out": [Marshalls.utf8_to_base64(text)], "err": ""}
+	var decoded := Marshalls.base64_to_utf8(text)
+	if decoded == "":
+		return {"out": [], "err": "base64: the input is not valid base64."}
+	return {"out": _lines_of(decoded), "err": ""}
+
+func _hex(args: Array, piped: Array) -> Dictionary:
+	var mode := "decode"
+	var parts: Array = []
+	for a in args:
+		var arg := String(a)
+		if arg == "-d" or arg == "--decode":
+			mode = "decode"
+			continue
+		if arg == "-e" or arg == "--encode":
+			mode = "encode"
+			continue
+		parts.append(arg)
+	var text := " ".join(PackedStringArray(parts))
+	if text == "":
+		text = "\n".join(PackedStringArray(piped))
+	if text == "":
+		return {"out": ["Usage: hex [-d|-e] <text>"], "err": ""}
+	if mode == "encode":
+		return {"out": [text.to_utf8_buffer().hex_encode()], "err": ""}
+	var clean := text.replace(" ", "").replace("\n", "").replace("0x", "")
+	if clean.length() % 2 != 0:
+		return {"out": [], "err": "hex: the input has an odd number of digits."}
+	var bytes := PackedByteArray()
+	for i in range(0, clean.length(), 2):
+		var pair := clean.substr(i, 2)
+		if not pair.is_valid_hex_number():
+			return {"out": [], "err": "hex: '%s' is not a hex pair." % pair}
+		bytes.append(pair.hex_to_int())
+	return {"out": _lines_of(bytes.get_string_from_utf8()), "err": ""}
+
+func _crack(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": ["Usage: crack <file>", "Tries a short wordlist against MD5, SHA-1 and SHA-256 hashes in user:hash lines."], "err": ""}
+	var path := _to_vfs(String(args[0]))
+	var node := OSState.resolve(path)
+	if node.is_empty() or node["type"] != "file":
+		return {"out": [], "err": "crack: cannot read '%s'." % _display(path)}
+	var found: Array = []
+	var recovered: Array = []
+	var tried := 0
+	for line in String(node["content"]).split("\n"):
+		var text := String(line).strip_edges()
+		if text == "" or text.begins_with("#"):
+			continue
+		var parts := text.split(":", true)
+		var label := String(parts[0]) if parts.size() > 1 else "hash"
+		var digest := String(parts[1]) if parts.size() > 1 else text
+		tried += 1
+		var word := OSState.crack_digest(digest)
+		if word != "":
+			found.append("%-12s %s  recovered: %s" % [label, digest.substr(0, 12) + "…", word])
+			recovered.append(label)
+	if found.is_empty():
+		return {"out": ["Tried %d hash(es) against %d words. No match." % [tried, OSState.CRACK_WORDS.size()]], "err": ""}
+	OSState.log_event("Security", 1102, "Warning", OSState.machine_name, "Password audit recovered " + str(recovered.size()) + " weak secret(s) from " + path + ".")
+	OSState.collect_evidence("t5", 0, "finding", "Weak passwords in the application dump", "Recovered " + ", ".join(PackedStringArray(recovered)) + " from " + path + ".", "Terminal")
+	var out: Array = ["Password audit · " + str(tried) + " hash(es), " + str(found.size()) + " recovered", ""]
+	out.append_array(found)
+	return {"out": out, "err": ""}
 
 func _reg(args: Array) -> Dictionary:
 	if args.is_empty():
@@ -917,6 +1012,16 @@ func _run_remote(name: String, args: Array, piped: Array) -> Dictionary:
 			return _remote_ls(args)
 		"cat", "type", "gc", "get-content":
 			return _remote_cat(args)
+		"mkdir", "md":
+			return _remote_mkdir(args)
+		"touch", "ni":
+			return _remote_touch(args)
+		"rm", "del", "erase", "remove-item":
+			return _remote_rm(args)
+		"mv", "move", "ren", "rename":
+			return _remote_mv(args)
+		"cp", "copy":
+			return _remote_cp(args)
 		"tree":
 			return _remote_tree(args)
 		"find":
@@ -1003,6 +1108,54 @@ func _remote_cat(args: Array) -> Dictionary:
 	if node["type"] != "file":
 		return {"out": [], "err": "cat: %s: Is a directory" % path}
 	return {"out": _lines_of(String(node["content"])), "err": ""}
+
+func _remote_mkdir(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "mkdir: a directory name is required."}
+	for a in args:
+		var path := _remote_path(String(a))
+		if not OSState.remote_make_folder(_remote_ip, path):
+			return {"out": [], "err": "mkdir: cannot create directory '%s': File exists or the parent is missing." % path}
+	return {"out": [], "err": ""}
+
+func _remote_touch(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "touch: a file name is required."}
+	for a in args:
+		var path := _remote_path(String(a))
+		if OSState.remote_resolve(_remote_ip, path).is_empty():
+			if not OSState.remote_write_file(_remote_ip, path, ""):
+				return {"out": [], "err": "touch: cannot touch '%s': No such file or directory" % path}
+	return {"out": [], "err": ""}
+
+func _remote_rm(args: Array) -> Dictionary:
+	var paths: Array = []
+	for a in args:
+		if not String(a).begins_with("-"):
+			paths.append(_remote_path(String(a)))
+	if paths.is_empty():
+		return {"out": [], "err": "rm: a file or folder path is required."}
+	for p in paths:
+		var error := OSState.remote_delete(_remote_ip, String(p))
+		if error != "":
+			return {"out": [], "err": error}
+	return {"out": [], "err": ""}
+
+func _remote_mv(args: Array) -> Dictionary:
+	if args.size() < 2:
+		return {"out": [], "err": "mv: usage: mv <source> <target>"}
+	var error := OSState.remote_move(_remote_ip, _remote_path(String(args[0])), _remote_path(String(args[1])))
+	if error != "":
+		return {"out": [], "err": error}
+	return {"out": [], "err": ""}
+
+func _remote_cp(args: Array) -> Dictionary:
+	if args.size() < 2:
+		return {"out": [], "err": "cp: usage: cp <source> <target>"}
+	var error := OSState.remote_copy(_remote_ip, _remote_path(String(args[0])), _remote_path(String(args[1])))
+	if error != "":
+		return {"out": [], "err": error}
+	return {"out": [], "err": ""}
 
 func _remote_tree(args: Array) -> Dictionary:
 	var target := _remote_cwd
@@ -1128,6 +1281,11 @@ func _remote_help_lines() -> Array:
 		"  ps                        List service processes",
 		"  uname                     Show the remote operating system",
 		"  echo <text>               Print text (supports > and >>)",
+		"  mkdir <dir>               Create a directory on the remote machine",
+		"  touch <file>              Create an empty remote file",
+		"  rm [-r] <path>            Delete a remote file or folder",
+		"  mv <source> <target>      Move or rename a remote item",
+		"  cp <source> <target>      Copy a remote file",
 		"  exit                      Return to the local workstation",
 	]
 

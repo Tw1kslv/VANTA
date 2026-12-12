@@ -156,7 +156,7 @@ func _refresh_folders() -> void:
 	if _target.item_count > 0:
 		_target.select(0)
 		for i in range(_target.item_count):
-			if _target.get_item_text(i) == "/Documents/Clients/ACME/evidence":
+			if _target.get_item_text(i) == OSState.client_folder() + "/evidence":
 				_target.select(i)
 				break
 

@@ -33,6 +33,11 @@ func _export(id: String) -> void:
 		"mail": OSState.mail,
 		"chat": OSState.chat_channels,
 		"performance": OSState.performance,
+		"client_folder": OSState.client_folder(),
+		"case": OSState.case_data(),
+		"vuln_probes": OSState.pack_value("vuln_probes", OSState.VULN_PROBES),
+		"vuln_evidence": OSState.pack_value("vuln_evidence", OSState.VULN_EVIDENCE),
+		"campaign": OSState.campaign_plan(),
 	}
 	var text := _tokenise(JSON.stringify(data, "\t"))
 	var path := OUT_DIR + "/" + id + ".json"

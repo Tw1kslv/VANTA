@@ -244,5 +244,43 @@ func _ready() -> void:
 	_check(String(OSState.mail[0]["subject"]).contains("Internal review"), "the pack's own mail reaches the session")
 	_check(String(OSState.host_by_ip("10.20.4.31")["hostname"]) == "acme-app-01", "the pack's hosts are the ones in play")
 	_check(OSState.vulnerabilities.size() == 8, "the pack's findings are the ones in play")
+	# Probes, the case, the client folder and the campaign timeline are pack
+	# data, not literals in os_state.gd.
+	var pack_scenario := EngagementCatalog.scenario("VANTA-2026-0433")
+	_check(not (pack_scenario.get("vuln_probes", {}) as Dictionary).is_empty(), "the pack carries its validation probes")
+	_check(not OSState.vuln_probe("VANTA-001").is_empty(), "a finding probe is read from the pack")
+	_check(OSState.client_folder() == String(pack_scenario.get("client_folder", "")), "the client folder comes from the pack")
+	_check(OSState.report_path().begins_with(OSState.client_folder() + "/"), "the report is written in the pack's client folder")
+	_check(OSState.case_indicators().size() >= 4, "the pack carries its case indicators")
+	_check(OSState.campaign_plan().has("lure"), "the pack carries the campaign lure")
+
+	# Scan profiles: a full scan finds a high port and is loud, a decoder and a
+	# password audit turn the encoded strings into answers, and a remote desktop
+	# summarises the operating system it is actually running.
+	_check(not OSState.hidden_services("10.20.4.31").is_empty(), "the pack hides high ports for the full scan")
+	var ports_before := OSState.open_ports("10.20.4.31").size()
+	OSState.reveal_services("10.20.4.31")
+	_check(OSState.open_ports("10.20.4.31").size() == ports_before + 1, "a full scan reveals a hidden high port")
+	var alerts_before := OSState.alerts.size()
+	OSState.raise_aggressive_scan("10.20.4.0/24")
+	_check(OSState.alerts.size() == alerts_before + 1, "an aggressive scan raises a SOC alert")
+	_check(OSState.crack_digest("057ba03d6c44104863dc7361fe4578965d1887360f90a0895882e58a6248fc86") == "changeme", "the password audit recovers a weak secret")
+	_check(not OSState.remote_system_summary("10.20.4.31").is_empty(), "a remote desktop has an OS summary")
+	# Chat replies read the machine, so a named host or address gets a real
+	# answer instead of the same line on every channel.
+	_check(String(OSState.chat_reply("acme-assessment", "Is 10.20.4.31 still exposed?").get("text", "")).contains("acme-app-01"), "chat answers a host address from state")
+	_check(String(OSState.chat_reply("acme-assessment", "CVE-2024-1234 on the wiki").get("name", "")) == "Yuki Tanaka", "chat answers a CVE with intel")
+	_check(not String(OSState.chat_reply("random", "morning").get("text", "")).is_empty(), "chat still answers a plain message")
+
+	# SSH remediation parity: the remote tree takes the same write verbs as the
+	# local one, so a finding can be fixed over the wire.
+	var remote := "10.20.4.31"
+	_check(OSState.remote_make_folder(remote, "/tmp/vanta-check"), "a remote folder can be created")
+	_check(OSState.remote_write_file(remote, "/tmp/vanta-check/notes.txt", "patched"), "a remote file can be written")
+	_check(OSState.remote_read_file(remote, "/tmp/vanta-check/notes.txt") == "patched", "the written remote file reads back")
+	_check(OSState.remote_copy(remote, "/tmp/vanta-check/notes.txt", "/tmp/vanta-check/copy.txt") == "", "a remote file can be copied")
+	_check(OSState.remote_move(remote, "/tmp/vanta-check/copy.txt", "/tmp/vanta-check/moved.txt") == "", "a remote file can be moved")
+	_check(OSState.remote_delete(remote, "/tmp/vanta-check") == "", "a remote folder can be removed")
+	_check(OSState.remote_resolve(remote, "/tmp/vanta-check").is_empty(), "the removed remote folder is gone")
 	print("GOLDEN_FAILS=%d" % fails)
 	get_tree().quit(0 if fails == 0 else 1)

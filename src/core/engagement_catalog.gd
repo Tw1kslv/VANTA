@@ -86,6 +86,21 @@ static func has_scenario(id: String) -> bool:
 	return id != "" and FileAccess.file_exists(scenario_path(id))
 
 static func scenario(id: String) -> Dictionary:
+	var raw := _raw(id)
+	if raw.is_empty():
+		return {}
+	# Callers own the copy: sending mail or moving a task must not edit the
+	# cached pack, or the next session would start with this session's edits.
+	return _expand(raw.duplicate(true))
+
+# A field with no player token in it, read before the profile exists. The
+# client folder is needed while the file tree is built, so it must not depend
+# on token expansion.
+static func raw_value(id: String, key: String, fallback: Variant) -> Variant:
+	var raw := _raw(id)
+	return raw[key] if raw.has(key) else fallback
+
+static func _raw(id: String) -> Dictionary:
 	if not has_scenario(id):
 		return {}
 	if not _scenarios.has(id):
@@ -94,9 +109,7 @@ static func scenario(id: String) -> Dictionary:
 			push_error("Engagement scenario is not a JSON object: " + scenario_path(id))
 			return {}
 		_scenarios[id] = parsed
-	# Callers own the copy: sending mail or moving a task must not edit the
-	# cached pack, or the next session would start with this session's edits.
-	return _expand((_scenarios[id] as Dictionary).duplicate(true))
+	return _scenarios[id]
 
 static func scenario_ids() -> Array:
 	var out: Array = []

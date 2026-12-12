@@ -149,7 +149,7 @@ func _document_card() -> Control:
 	buttons.add_child(open_doc)
 	var open_folder := Ui.flat_button("Show in File Explorer", 11)
 	open_folder.custom_minimum_size = Vector2(0, 30)
-	open_folder.pressed.connect(_open_path.bind("/Documents/Clients/ACME"))
+	open_folder.pressed.connect(_open_path.bind(OSState.client_folder()))
 	buttons.add_child(open_folder)
 	return p
 

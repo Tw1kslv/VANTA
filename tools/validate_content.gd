@@ -118,11 +118,17 @@ func _ready() -> void:
 			_check(not (h.get("ports", []) as Array).is_empty(), pack_id + " host " + ip + " has ports")
 		var findings: Array = data.get("vulnerabilities", [])
 		_check(not findings.is_empty(), pack_id + " scenario carries findings")
+		# The probe table is pack data now, so the validator reads the file
+		# rather than the seeded constant in os_state.gd.
+		var probes: Dictionary = data.get("vuln_probes", {})
+		var evidence_slots: Dictionary = data.get("vuln_evidence", {})
+		_check(not probes.is_empty(), pack_id + " scenario carries validation probes")
 		for raw_finding in findings:
 			var finding: Dictionary = raw_finding
 			var fid := String(finding.get("id", ""))
 			_check(known_ips.has(String(finding.get("host", ""))), "%s finding %s sits on a host in the pack" % [pack_id, fid])
-			_check(OSState.VULN_PROBES.has(fid), "%s finding %s has a validation probe" % [pack_id, fid])
+			_check(probes.has(fid), "%s finding %s has a validation probe" % [pack_id, fid])
+			_check(evidence_slots.has(fid), "%s finding %s has an evidence slot" % [pack_id, fid])
 			_check(String(finding.get("remediation", "")).strip_edges() != "", "%s finding %s carries remediation" % [pack_id, fid])
 		var task_list: Array = data.get("tasks", [])
 		_check(task_list.size() >= 5, pack_id + " scenario carries tasks")
@@ -139,6 +145,17 @@ func _ready() -> void:
 				_check(String(message.get(field, "")).strip_edges() != "", "%s mail %s has %s" % [pack_id, String(message.get("id", "")), field])
 		var chat: Dictionary = data.get("chat", {})
 		_check(chat.has("acme-assessment"), pack_id + " scenario keeps the engagement chat channel")
+		var case_data: Dictionary = data.get("case", {})
+		_check(not (case_data.get("indicators", []) as Array).is_empty(), pack_id + " scenario carries case indicators")
+		var campaign: Dictionary = data.get("campaign", {})
+		_check(campaign.has("lure"), pack_id + " scenario carries the campaign lure")
+		var folder := String(data.get("client_folder", ""))
+		_check(folder.begins_with("/Documents/Clients/"), pack_id + " scenario names its client folder")
+		# A hidden port on a host the pack does not own would never be found.
+		var scan_extras: Dictionary = data.get("scan_extras", {})
+		_check(not scan_extras.is_empty(), pack_id + " scenario hides high ports for the full scan")
+		for extra_ip in scan_extras.keys():
+			_check(known_ips.has(String(extra_ip)), "%s hidden ports sit on a host in the pack: %s" % [pack_id, String(extra_ip)])
 	# The interface string table is translation readiness: the key set the
 	# interface relies on must be present before anyone translates it.
 	var missing_keys := Loc.missing(Loc.REQUIRED)

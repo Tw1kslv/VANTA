@@ -269,6 +269,10 @@ func _build_desktop(state: Dictionary) -> void:
 	sessions.add_child(right)
 	var column: VBoxContainer = right.get_child(0)
 	column.add_theme_constant_override("separation", 8)
+	var summary := OSState.remote_system_summary(_ip)
+	if not summary.is_empty():
+		column.add_child(Ui.label(String(summary["title"]), 9, Ui.TEXT_FAINT))
+		column.add_child(_system_block(summary, accent))
 	column.add_child(Ui.label("LOCAL ACCOUNTS", 9, Ui.TEXT_FAINT))
 	column.add_child(_accounts_block(accent))
 	column.add_child(Ui.label("SESSION LOG", 9, Ui.TEXT_FAINT))
@@ -369,6 +373,21 @@ func _file_preview() -> Control:
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(text)
 	return panel
+
+# The right-hand column describes the operating system that is actually on
+# this host, so pivoting from the file server to the build box feels different.
+func _system_block(summary: Dictionary, accent: Color) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	var rows: Array = summary.get("rows", [])
+	for raw in rows:
+		var line := Ui.label(String(raw), 8, DIM)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.add_theme_font_override("font", Ui.mono())
+		box.add_child(line)
+	var health := OSState.machine_state(_ip)
+	box.add_child(Ui.pill("uptime " + String(health.get("uptime", "unknown")), accent))
+	return box
 
 func _accounts_block(accent: Color) -> Control:
 	var box := VBoxContainer.new()

@@ -653,33 +653,52 @@ var campaign: Dictionary = {}
 func _campaign_handled() -> bool:
 	return bool(campaign.get("handled", false))
 
+# The campaign timeline and its lure are pack data: a different engagement
+# can send a different mail at a different time, or none at all.
+func campaign_plan() -> Dictionary:
+	var plan: Dictionary = pack_value("campaign", {})
+	return plan
+
 func advance_campaign() -> void:
 	if not session_ready:
 		return
 	_build_company()
-	if not bool(campaign.get("sent", false)) and shift_minutes >= 120.0:
+	var plan := campaign_plan()
+	var lure_at := float(plan.get("lure_minutes", 120))
+	var click_at := float(plan.get("click_minutes", 210))
+	if not bool(campaign.get("sent", false)) and shift_minutes >= lure_at:
 		campaign["sent"] = true
+		var lure: Dictionary = plan.get("lure", {})
+		var sender := String(lure.get("from", "ACME Billing"))
+		var address := String(lure.get("address", "billing@acme-invoices.example"))
+		var subject := String(lure.get("subject", "Invoice #88213 is overdue — action required"))
+		var body := String(lure.get("body", "A second reminder about invoice #88213 (£2,480.00). Confirm the payment details within 24 hours or the account is suspended.\n\nhttp://acme-invoices.example/secure/pay\n\nACME Billing"))
+		var relay := String(lure.get("relay", "acme-mail-01"))
 		mail.push_front({
 			"id": "m-lure-live",
-			"from": "ACME Billing",
-			"address": "billing@acme-invoices.example",
-			"subject": "Invoice #88213 is overdue — action required",
+			"from": sender,
+			"address": address,
+			"subject": subject,
 			"when": sim_clock_text(),
 			"unread": true,
-			"body": "A second reminder about invoice #88213 (£2,480.00). Confirm the payment details within 24 hours or the account is suspended.\n\nhttp://acme-invoices.example/secure/pay\n\nACME Billing",
+			"body": body,
 			"attachments": [],
 		})
-		log_event("Mail", 1010, "Warning", "acme-mail-01", "Inbound message from acme-invoices.example delivered to the analyst mailbox.")
-		push_notification("New mail", "Invoice #88213 is overdue — confirm your payment details.", "Mail")
+		log_event("Mail", 1010, "Warning", relay, "Inbound message from " + address + " delivered to the analyst mailbox.")
+		push_notification("New mail", subject, "Mail")
 	if bool(campaign.get("clicked", false)) or _campaign_handled():
 		return
-	if bool(campaign.get("sent", false)) and shift_minutes >= 210.0:
+	if bool(campaign.get("sent", false)) and shift_minutes >= click_at:
 		campaign["clicked"] = true
-		log_event("Security", 4688, "Critical", "acme-app-01", "A staff member opened the invoice lure; powershell.exe -nop -enc started on acme-app-01.", true)
-		record_traffic("10.20.4.31", "185.220.101.45", "TLS", "Client Hello (SNI: update-checker.example) · beacon every 60 s", 0, 443)
-		alerts.push_front(_alert(sim_clock_text(), "Invoice Lure Opened on acme-app-01", "Critical", "10.20.4.31", "185.220.101.45", "New"))
+		var target := String(plan.get("clicked_host", "acme-app-01"))
+		var callback := String(plan.get("callback_ip", "185.220.101.45"))
+		var domain := String(plan.get("callback_domain", "update-checker.example"))
+		var target_ip := String(host_by_name(target).get("ip", "10.20.4.31"))
+		log_event("Security", 4688, "Critical", target, "A staff member opened the invoice lure; powershell.exe -nop -enc started on " + target + ".", true)
+		record_traffic(target_ip, callback, "TLS", "Client Hello (SNI: " + domain + ") · beacon every 60 s", 0, 443)
+		alerts.push_front(_alert(sim_clock_text(), "Invoice Lure Opened on " + target, "Critical", target_ip, callback, "New"))
 		_index_alerts()
-		push_notification("Critical · lure opened", "acme-app-01 is beaconing to 185.220.101.45. Contain it from SOC Sentinel.", "SOC Sentinel")
+		push_notification("Critical · lure opened", target + " is beaconing to " + callback + ". Contain it from SOC Sentinel.", "SOC Sentinel")
 
 func _index_alerts() -> void:
 	for i in range(alerts.size()):
@@ -800,8 +819,10 @@ func vuln_by_id(id: String) -> Dictionary:
 	return {}
 
 func vuln_probe(id: String) -> Dictionary:
-	if VULN_PROBES.has(id):
-		return VULN_PROBES[id]
+	var probes: Dictionary = pack_value("vuln_probes", VULN_PROBES)
+	if probes.has(id):
+		var probe: Dictionary = probes[id]
+		return probe
 	return {}
 
 func vuln_validated(id: String) -> bool:
@@ -846,7 +867,10 @@ func confirm_vuln(id: String) -> Dictionary:
 	if finding.is_empty():
 		return {"ok": false, "message": "No finding with that id."}
 	review_vuln(id)
-	var target: Array = VULN_EVIDENCE.get(id, ["t4", 0])
+	var table: Dictionary = pack_value("vuln_evidence", VULN_EVIDENCE)
+	if not table.has(id):
+		return {"ok": false, "message": "This finding has no evidence slot."}
+	var target: Array = table[id]
 	var trace := String((vuln_checks[id] as Dictionary).get("trace", ""))
 	collect_evidence(String(target[0]), int(target[1]), "finding", "Confirmed: " + String(finding["title"]) + " (" + String(finding["hostname"]) + ")", "Validated in the Vulnerability Scanner · " + trace, "Vulnerability Scanner")
 	return {"ok": true, "message": "Confirmed for the report."}
@@ -863,6 +887,39 @@ func record_traffic(src: String, dst: String, protocol: String, info: String, sr
 	while packet_capture.size() > 400:
 		packet_capture.pop_front()
 	return entry
+
+# --- Scan profiles -------------------------------------------------------
+# A full TCP scan finds services that a polite scan never touches, and the
+# firewall notices it. The hidden ports belong to the pack, so a different
+# world can hide different services.
+func hidden_services(ip: String) -> Array:
+	var extras: Dictionary = pack_value("scan_extras", {})
+	var list: Array = extras.get(ip, [])
+	return list
+
+func reveal_services(ip: String) -> int:
+	var host := host_by_ip(ip)
+	if host.is_empty():
+		return 0
+	var added := 0
+	for raw in hidden_services(ip):
+		var extra: Dictionary = raw
+		var known := false
+		for p in host["ports"]:
+			if int(p["port"]) == int(extra["port"]):
+				known = true
+		if known:
+			continue
+		(host["ports"] as Array).append(extra)
+		record_traffic(local_ip, ip, String(extra["protocol"]), "SYN to %d · high port answered" % int(extra["port"]), 0, int(extra["port"]), "0x0002")
+		added += 1
+	return added
+
+func raise_aggressive_scan(subnet: String) -> void:
+	log_event("Firewall", 5156, "Warning", "dmz-fw-01", "Full TCP scan from " + local_ip + " exceeded the IDS threshold on " + subnet + ".", true)
+	alerts.push_front(_alert(sim_clock_text(), "Aggressive Scan Detected", "Medium", local_ip, subnet, "New"))
+	_index_alerts()
+	push_notification("SOC · scan detected", "dmz-fw-01 flagged the full TCP scan from " + local_ip + ". The queue has a new alert.", "SOC Sentinel")
 
 # --- Local firewall rules ------------------------------------------------
 var firewall_rules: Array = []
@@ -1199,11 +1256,7 @@ func _build_apps() -> void:
 func _build_notes() -> void:
 	notes = []
 	note_seq = 1
-	notes.append(_note("n1", "Shift handover", """- SOC queue is quiet; two low alerts still open
-- ACME evidence lives in /Documents/Clients/ACME/evidence
-- Hash everything before attaching it to the report
-- Handover note for the next analyst goes here
-""", "09:02"))
+	notes.append(_note("n1", "Shift handover", "- SOC queue is quiet; two low alerts still open\n- Evidence lives in " + client_folder() + "/evidence\n- Hash everything before attaching it to the report\n- Handover note for the next analyst goes here\n", "09:02"))
 	trim_notes()
 
 func _note(id: String, title: String, body: String, updated: String = "") -> Dictionary:
@@ -1451,7 +1504,7 @@ func _build_filesystem() -> void:
 	_add_folder(_root, "Recycle Bin")
 	var docs := resolve("/Documents")
 	var clients := _add_folder(docs, "Clients")
-	var acme := _add_folder(clients, "ACME")
+	var acme := _add_folder(clients, client_folder_name())
 	_add_file(acme, "scope_of_work.txt", """CLIENT: ACME Corporation
 ENGAGEMENT: External Network Security Assessment
 REFERENCE: VANTA-2026-0417
@@ -1494,6 +1547,14 @@ notes
 svc_backup,ssh,Winter-Sunrise-42,service account
 j.hale,vpn,Hale2026!,last rotation 41 days ago
 admin,tomcat,changeme,default credentials left in place
+""")
+	# A short dump from a database backup. Two accounts reused weak secrets, so
+	# the Password Audit in the terminal has a real puzzle to solve.
+	_add_file(acme, "password_dump.txt", """# app_users export · sha256
+svc_backup:378baecdec4a1b018896d920e1466e6317ba7772a5581d37fbd2cb80651ce75b
+j.hale:3d59bca33f2c7653195bef145f7fd011022c8c43a619f7f5e65fa6026addf0c4
+admin:057ba03d6c44104863dc7361fe4578965d1887360f90a0895882e58a6248fc86
+service_api:5a98d08f78c284e976ee0e30548d13b8037fd4727f7d14b1cebbf08530529e00
 """)
 	_add_file(acme, "observations.md", """# ACME assessment - working notes
 
@@ -4203,8 +4264,20 @@ func collect_evidence(task_id: String, index: int, kind: String, title: String, 
 const CASE_STEPS := ["alert", "log", "packet", "hash"]
 const CASE_INDICATORS := ["luminous", "185.220.101.45", "update-checker", "invoice"]
 
+func case_data() -> Dictionary:
+	var data: Dictionary = pack_value("case", {})
+	return data
+
+func case_indicators() -> Array:
+	var data := case_data()
+	var list: Array = data.get("indicators", CASE_INDICATORS)
+	return list
+
+func case_title() -> String:
+	return String(case_data().get("title", "Luminous Mantle"))
+
 func _case_indicator(text: String) -> bool:
-	for marker in CASE_INDICATORS:
+	for marker in case_indicators():
 		if text.contains(String(marker)):
 			return true
 	return false
@@ -4228,8 +4301,8 @@ func note_case_step(step: String) -> void:
 		return
 	case_steps[step] = true
 	if case_complete():
-		_record("t5", 3, "finding", "Luminous Mantle case correlated", "The alert, the log line, the packet and the artefact hash all point at 185.220.101.45.", "SOC Sentinel", "just now")
-		notify("Case closed: the Luminous Mantle indicators agree across four tools.")
+		_record("t5", 3, "finding", case_title() + " case correlated", "The alert, the log line, the packet and the artefact hash all point at one indicator.", "SOC Sentinel", "just now")
+		notify("Case closed: the " + case_title() + " indicators agree across four tools.")
 		evidence_changed.emit()
 		career_changed.emit()
 
@@ -4332,7 +4405,10 @@ func _rebuild_engagement() -> void:
 	_evidence_seq = 0
 	tasks = []
 	mission = {}
-	# The next pack brings its own topology, so the old one must not survive.
+	# The next pack brings its own topology and rules, so the old ones must not
+	# survive the hand-over.
+	_pack_data = {}
+	_pack_data_id = ""
 	net_subnets = []
 	hosts = []
 	alerts = []
@@ -4353,7 +4429,7 @@ func report_requirements() -> Dictionary:
 	}
 
 func report_path() -> String:
-	return "/Documents/Clients/ACME/report.md"
+	return client_folder() + "/report.md"
 
 func report_bundle() -> String:
 	return _report_bundle
@@ -4454,11 +4530,11 @@ func _report_severity_text() -> String:
 
 func report_write_document() -> bool:
 	_build_mission()
-	var folder := "/Documents/Clients/ACME"
+	var folder := client_folder()
 	if resolve(folder).is_empty():
 		if resolve("/Documents/Clients").is_empty():
 			make_folder("/Documents", "Clients")
-		make_folder("/Documents/Clients", "ACME")
+		make_folder("/Documents/Clients", client_folder_name())
 	if resolve(folder).is_empty():
 		return false
 	return write_file(report_path(), report_document_text())
@@ -4525,7 +4601,7 @@ func report_export() -> bool:
 	for key in counts.keys():
 		if key != "total" and int(counts[key]) > 0:
 			kinds += 1
-	var folder := "/Documents/Clients/ACME"
+	var folder := client_folder()
 	if resolve(folder).is_empty():
 		report_write_document()
 	if not resolve(folder).is_empty():
@@ -4674,6 +4750,54 @@ func send_mail(to_address: String, subject: String, body: String) -> bool:
 	})
 	save_if_changed()
 	return true
+
+# Colleagues answer what the player actually said. An address, a host name, a
+# CVE or a scope question gets a reply built from the machine state, so the
+# chat reads as a team instead of a canned acknowledgement.
+func chat_reply(channel: String, text: String) -> Dictionary:
+	var lower := text.to_lower()
+	var ip := _first_match(text, "\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b")
+	if ip != "":
+		var host := host_by_ip(ip)
+		if host.is_empty():
+			return {"name": "Yuki Tanaka", "text": ip + " is not in our asset list. Send me the source you found it in and I will check the feed."}
+		return {"name": "Marcus Bell", "text": "That is " + String(host["hostname"]) + " (" + String(host["role"]) + ", " + String(host["os"]) + "). " + str(open_ports(ip).size()) + " open services and " + str(_alerts_for(ip)) + " alert(s) on the record. Start with " + port_summary(ip) + "."}
+	var cve := _first_match(text, "CVE-\\d{4}-\\d{4,7}")
+	if cve != "":
+		return {"name": "Yuki Tanaka", "text": cve.to_upper() + " is in the feed. Match it against the exposed versions before you write it up. I want the banner, not the score."}
+	for raw in hosts:
+		var h: Dictionary = raw
+		var name := String(h["hostname"])
+		if name.length() > 3 and lower.contains(name.to_lower()):
+			return {"name": "Dana Okafor", "text": name + " has " + str(open_ports(String(h["ip"])).size()) + " open services and " + str(_alerts_for(String(h["ip"]))) + " alert(s). If you touch it, write down the time."}
+	if lower.contains("scope"):
+		return {"name": "Priya Nair", "text": "Scope is the signed list in the client folder. If it is not on that list, stop and ask me before you scan it."}
+	if lower.contains("alert") or lower.contains("triage"):
+		return {"name": "Dana Okafor", "text": str(open_incidents()) + " alert(s) are still open. Close with evidence, not with a status click."}
+	if lower.contains("password") or lower.contains("hash"):
+		return {"name": "Marcus Bell", "text": "Hash every artefact before you attach it, and keep recovered passwords out of the report body."}
+	match channel:
+		"acme-assessment":
+			return {"name": "Priya Nair", "text": "Good. Keep it inside the agreed ranges and log anything unusual."}
+		"soc-general":
+			return {"name": "Dana Okafor", "text": "Thanks. I will pick that up when I am back on shift."}
+		"engagement-review":
+			return {"name": "Marcus Bell", "text": "Noted. Bring the evidence to the review and we will sign it off."}
+		"random":
+			return {"name": "Owen Grant", "text": "Bold words for someone who scheduled the 6am lab."}
+	return {}
+
+func _alerts_for(ip: String) -> int:
+	var count := 0
+	for a in alerts:
+		if String(a["source"]) == ip or String(a["destination"]) == ip:
+			count += 1
+	return count
+
+func _first_match(text: String, pattern: String) -> String:
+	var regex := RegEx.create_from_string(pattern)
+	var hit := regex.search(text)
+	return "" if hit == null else hit.get_string(0)
 
 func send_chat(channel: String, text: String, sender: String = "You") -> void:
 	_build_company()
@@ -5267,7 +5391,7 @@ func _build_web() -> void:
 	_add_page("devhub/vanta-tools", "devhub", "/vanta-tools", "vanta-tools — README", "Repository", [
 		_blk_h("vanta-tools"),
 		_blk_p("Internal helper scripts for evidence collection and report assembly. The public mirror contains no client data."),
-		_blk_code("./collect_evidence.sh --client ACME --output /Documents/Clients/ACME/evidence"),
+		_blk_code("./collect_evidence.sh --client " + client_folder_name() + " --output " + client_folder() + "/evidence"),
 	], [_lnk("Back to DevHub", "devhub/home")])
 	_add_page("intranet/home", "intranet", "/", "VANTA Intranet", "Internal", [
 		_blk_h("Welcome back, " + user_name),
@@ -6006,7 +6130,7 @@ func learning_check(check_id: String) -> bool:
 		"signin_analyst":
 			return session_user() == username
 		"grant_helpdesk_acme":
-			for raw in folder_acl("/Documents/Clients/ACME"):
+			for raw in folder_acl(client_folder()):
 				var entry: Dictionary = raw
 				if String(entry.get("principal", "")) == "helpdesk" and String(entry.get("level", "")) == "Modify" and not bool(entry.get("inherited", true)):
 					return true
@@ -6514,6 +6638,30 @@ var onboarding: Dictionary = {}
 var engagement_id := ""
 var engagement_seed := 0
 
+# The pack's scenario file, read once per engagement. The machine, its lessons
+# and the evidence rules are shared; probes, case indicators, the client
+# folder and the campaign timeline belong to the pack.
+var _pack_data: Dictionary = {}
+var _pack_data_id := ""
+
+func pack_data() -> Dictionary:
+	if _pack_data_id != engagement_id:
+		_pack_data = EngagementCatalog.scenario(engagement_id)
+		_pack_data_id = engagement_id
+	return _pack_data
+
+func pack_value(key: String, fallback: Variant) -> Variant:
+	var data := pack_data()
+	return data[key] if data.has(key) else fallback
+
+# Where the client's shared folder lives. A pack may move it, so the report,
+# the archive and the file tree all read this instead of a literal path.
+func client_folder() -> String:
+	return String(EngagementCatalog.raw_value(engagement_id, "client_folder", "/Documents/Clients/ACME"))
+
+func client_folder_name() -> String:
+	return client_folder().get_file()
+
 func remote_session(ip: String) -> Dictionary:
 	var host := host_by_ip(ip)
 	if host.is_empty():
@@ -6582,6 +6730,86 @@ func remote_write_file(ip: String, path: String, content: String) -> bool:
 		return true
 	_add_file(parent, name, content)
 	return true
+
+# Remote remediation needs the same verbs as the local shell: a player who can
+# only read over SSH cannot patch a config or remove a persistence task.
+func remote_make_folder(ip: String, path: String) -> bool:
+	var clean := path.trim_suffix("/")
+	var name := clean.get_file()
+	var parent := remote_resolve(ip, parent_path(clean))
+	if name == "" or parent.is_empty() or parent["type"] != "folder":
+		return false
+	if not _remote_child(parent, name).is_empty():
+		return false
+	_add_folder(parent, name)
+	remote_log(ip, "Created directory " + clean + ".")
+	return true
+
+func remote_delete(ip: String, path: String) -> String:
+	var clean := path.trim_suffix("/")
+	if clean == "" or clean == "/":
+		return "rm: refusing to remove the remote root."
+	var node := remote_resolve(ip, clean)
+	if node.is_empty():
+		return "rm: cannot remove '%s': No such file or directory" % clean
+	var parent := remote_resolve(ip, parent_path(clean))
+	if parent.is_empty() or parent["type"] != "folder":
+		return "rm: cannot remove '%s': Permission denied" % clean
+	(parent["children"] as Dictionary).erase(String(node["name"]).to_lower())
+	remote_log(ip, "Deleted " + clean + ".")
+	return ""
+
+func remote_move(ip: String, from: String, to: String) -> String:
+	var node := remote_resolve(ip, from)
+	if node.is_empty():
+		return "mv: cannot stat '%s': No such file or directory" % from
+	var target := to.trim_suffix("/")
+	var dest := remote_resolve(ip, target)
+	if not dest.is_empty() and dest["type"] == "folder":
+		target += "/" + String(node["name"])
+		dest = remote_resolve(ip, target)
+	if not dest.is_empty():
+		return "mv: cannot move to '%s': File exists" % target
+	var parent := remote_resolve(ip, parent_path(target))
+	if parent.is_empty() or parent["type"] != "folder":
+		return "mv: cannot move to '%s': Not a directory" % target
+	var old_parent := remote_resolve(ip, parent_path(from))
+	if not old_parent.is_empty():
+		(old_parent["children"] as Dictionary).erase(String(node["name"]).to_lower())
+	_remote_attach(parent, node, target.get_file())
+	remote_log(ip, "Moved " + from + " to " + target + ".")
+	return ""
+
+func remote_copy(ip: String, from: String, to: String) -> String:
+	var node := remote_resolve(ip, from)
+	if node.is_empty() or node["type"] != "file":
+		return "cp: cannot stat '%s': No such file or directory" % from
+	var target := to.trim_suffix("/")
+	var dest := remote_resolve(ip, target)
+	if not dest.is_empty() and dest["type"] == "folder":
+		target += "/" + String(node["name"])
+	var parent := remote_resolve(ip, parent_path(target))
+	if parent.is_empty() or parent["type"] != "folder":
+		return "cp: cannot create '%s': Not a directory" % target
+	if not _remote_child(parent, target.get_file()).is_empty():
+		return "cp: cannot create '%s': File exists" % target
+	_remote_attach(parent, node, target.get_file())
+	remote_log(ip, "Copied " + from + " to " + target + ".")
+	return ""
+
+# A moved node keeps its subtree, but every path below it has to be rebuilt
+# from the new parent or `ls` would print the old location.
+func _remote_attach(parent: Dictionary, node: Dictionary, name: String) -> Dictionary:
+	var copy := node.duplicate(true)
+	copy["name"] = name
+	copy["path"] = _child_path(parent, name)
+	var kids: Dictionary = {}
+	for key in (copy["children"] as Dictionary).keys():
+		var child: Dictionary = (copy["children"] as Dictionary)[key]
+		kids[key] = _remote_attach(copy, child, String(child["name"]))
+	copy["children"] = kids
+	(parent["children"] as Dictionary)[name.to_lower()] = copy
+	return copy
 
 # --- Remote accounts and desktops ----------------------------------------
 # A remote machine has its own accounts and its own log. Changing a password
@@ -6689,6 +6917,76 @@ func remote_desktop_state(ip: String) -> Dictionary:
 		"cwd": String(session.get("cwd", "/")),
 		"log": remote_log_lines(ip),
 	}
+
+# A remote desktop differs by operating system: a Windows server shows its
+# role and services, a Linux host shows units and the sensor log. The panel is
+# built from the host definition, so it cannot drift from the machine.
+func remote_system_summary(ip: String) -> Dictionary:
+	var host := host_by_ip(ip)
+	if host.is_empty():
+		return {}
+	var os_text := String(host["os"])
+	var lower := os_text.to_lower()
+	var linux := lower.contains("ubuntu") or lower.contains("linux") or lower.contains("debian")
+	var rows: Array = []
+	if linux:
+		rows.append("kernel  6.8.0-45-generic")
+		rows.append("init    systemd · target multi-user")
+		for p in host["ports"]:
+			if String(p["state"]) != "open":
+				continue
+			rows.append("unit    %s.service · %s" % [_remote_daemon(String(p["service"])), String(p["version"])])
+		rows.append("syslog  /var/log/soc-sensor.log")
+	else:
+		rows.append("Server Manager · Local Server")
+		rows.append("product  " + os_text)
+		rows.append("domain   " + domain)
+		for p in host["ports"]:
+			if String(p["state"]) != "open":
+				continue
+			rows.append("service  %s · %s" % [_remote_daemon(String(p["service"])), String(p["version"])])
+		rows.append("event log  Windows Logs · System")
+	return {"title": "SYSTEM · " + ("LINUX" if linux else "WINDOWS SERVER"), "rows": rows}
+
+func _remote_daemon(service_name: String) -> String:
+	match service_name:
+		"ssh":
+			return "sshd"
+		"http", "https", "http-alt", "https-alt":
+			return "nginx"
+		"mysql":
+			return "mysqld"
+		"ftp":
+			return "ftpd"
+		"smb":
+			return "smbd"
+		"rdp":
+			return "TermService"
+	return service_name
+
+# --- Password audit ------------------------------------------------------
+# A dump of hashes is a puzzle, not decoration: the auditor tries a short
+# wordlist against MD5, SHA-1 and SHA-256 digests and names the account that
+# reused a weak secret.
+const CRACK_WORDS := [
+	"changeme", "admin", "password", "welcome", "letmein", "qwerty",
+	"Summer2026", "Company123", "P@ssw0rd", "backup", "service", "root",
+	"Winter-Sunrise-42", "Hale2026!", "Vanta#2026", "Svc!Backup2026",
+]
+
+func crack_digest(digest: String) -> String:
+	var needle := digest.strip_edges().to_lower()
+	if needle == "":
+		return ""
+	for raw in CRACK_WORDS:
+		var word := String(raw)
+		if needle.length() == 32 and word.md5_text() == needle:
+			return word
+		if needle.length() == 40 and word.sha1_text() == needle:
+			return word
+		if needle.length() == 64 and word.sha256_text() == needle:
+			return word
+	return ""
 
 func _build_remote_host(host: Dictionary) -> Dictionary:
 	var root := {"name": "/", "type": "folder", "path": "/", "children": {}, "content": ""}

@@ -6,12 +6,6 @@ const CARD := Color("#161a24")
 const LINE := Color("#2b3140")
 const DIM := Color("#a6adbb")
 
-const REPLIES := {
-	"acme-assessment": ["Priya Nair", "Good. Keep it inside the agreed ranges and log anything unusual."],
-	"soc-general": ["Dana Okafor", "Thanks — I'll pick that up when I'm back on shift."],
-	"random": ["Owen Grant", "Bold words for someone who scheduled the 6am lab."],
-}
-
 var _channel := "acme-assessment"
 var _channel_box: VBoxContainer
 var _messages: VBoxContainer
@@ -185,10 +179,12 @@ func Send(text: String) -> void:
 	var reply_channel := _channel
 	OSState.send_chat(reply_channel, clean)
 	_refresh_messages()
-	if REPLIES.has(reply_channel):
-		var reply: Array = REPLIES[reply_channel]
+	# The reply depends on what was said: an address, a host, a CVE or a scope
+	# question gets a specific answer from the colleague who would know.
+	var reply := OSState.chat_reply(reply_channel, clean)
+	if not reply.is_empty():
 		var timer := get_tree().create_timer(1.4)
-		timer.timeout.connect(_reply_from.bind(reply_channel, String(reply[0]), String(reply[1])))
+		timer.timeout.connect(_reply_from.bind(reply_channel, String(reply["name"]), String(reply["text"])))
 
 func _reply_from(channel: String, name: String, text: String) -> void:
 	if not is_instance_valid(self):

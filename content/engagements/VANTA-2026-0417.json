@@ -1689,5 +1689,134 @@
 			"status": "Open",
 			"title": "Outdated Confluence with public exploits"
 		}
-	]
+	],
+	"client_folder": "/Documents/Clients/ACME",
+	"case": {
+		"title": "Luminous Mantle",
+		"indicators": [
+			"luminous",
+			"185.220.101.45",
+			"update-checker",
+			"invoice"
+		]
+	},
+	"vuln_probes": {
+		"VANTA-001": {
+			"label": "Sign in to the Tomcat manager as admin:changeme",
+			"port": 8080,
+			"trace": "POST /manager/html · 200 OK · Basic YWRtaW46Y2hhbmdlbWU= accepted"
+		},
+		"VANTA-002": {
+			"label": "Reuse svc_backup's password over SSH and MySQL",
+			"port": 22,
+			"trace": "SSH auth accepted for svc_backup · same secret accepted by MySQL"
+		},
+		"VANTA-003": {
+			"label": "Connect to MySQL from the analyst subnet",
+			"port": 3306,
+			"trace": "Handshake accepted from 10.20.4.17 · server ACL allows 10.20.4.0/24"
+		},
+		"VANTA-004": {
+			"label": "Read the certificate served on 443",
+			"port": 443,
+			"trace": "CN=acme-cert-01 · issuer snakeoil · 12 days to expiry"
+		},
+		"VANTA-005": {
+			"label": "Negotiate an SMB session without signing",
+			"port": 445,
+			"trace": "SMB2 negotiate ok · signing required = false"
+		},
+		"VANTA-006": {
+			"label": "Open /scriptText on the Jenkins controller",
+			"port": 8080,
+			"trace": "GET /scriptText · 200 OK · Groovy console reached anonymously"
+		},
+		"VANTA-007": {
+			"label": "Log in to FTP as anonymous and upload",
+			"port": 21,
+			"trace": "230 Login successful · STOR accepted on the root share"
+		},
+		"VANTA-008": {
+			"label": "Read the Confluence version banner",
+			"port": 8090,
+			"trace": "GET /login.action · 200 OK · Confluence 7.19.6"
+		}
+	},
+	"vuln_evidence": {
+		"VANTA-001": [
+			"t5",
+			0
+		],
+		"VANTA-002": [
+			"t4",
+			1
+		],
+		"VANTA-003": [
+			"t4",
+			1
+		],
+		"VANTA-004": [
+			"t4",
+			1
+		],
+		"VANTA-005": [
+			"t5",
+			1
+		],
+		"VANTA-006": [
+			"t4",
+			1
+		],
+		"VANTA-007": [
+			"t4",
+			1
+		],
+		"VANTA-008": [
+			"t5",
+			1
+		]
+	},
+	"campaign": {
+		"lure_minutes": 120,
+		"click_minutes": 210,
+		"callback_ip": "185.220.101.45",
+		"callback_domain": "update-checker.example",
+		"clicked_host": "acme-app-01",
+		"lure": {
+			"from": "ACME Billing",
+			"address": "billing@acme-invoices.example",
+			"subject": "Invoice #88213 is overdue — action required",
+			"relay": "acme-mail-01",
+			"body": "A second reminder about invoice #88213 (£2,480.00). Confirm the payment details within 24 hours or the account is suspended.\n\nhttp://acme-invoices.example/secure/pay\n\nACME Billing"
+		}
+	},
+	"scan_extras": {
+		"10.20.4.31": [
+			{
+				"port": 8009,
+				"protocol": "tcp",
+				"state": "open",
+				"service": "ajp13",
+				"version": "Apache Tomcat AJP 10.1 · hidden from polite scans"
+			}
+		],
+		"10.20.4.33": [
+			{
+				"port": 6379,
+				"protocol": "tcp",
+				"state": "open",
+				"service": "redis",
+				"version": "Redis 7.2 · no auth"
+			}
+		],
+		"10.20.4.12": [
+			{
+				"port": 2049,
+				"protocol": "tcp",
+				"state": "open",
+				"service": "nfs",
+				"version": "NFSv4 · world export"
+			}
+		]
+	}
 }
