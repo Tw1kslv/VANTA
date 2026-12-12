@@ -92,6 +92,53 @@ func _ready() -> void:
 		pack_ids.append(pid)
 		for field in ["name", "client", "title", "lead", "deadline", "scope", "brief"]:
 			_check(String(pack.get(field, "")).strip_edges() != "", "%s pack has %s" % [pid, field])
+	# A pack's scenario drives the machine. A finding on a host that the pack
+	# does not carry can never be validated, and a task with no objectives
+	# would block the report, so both are hard failures.
+	for raw_id in pack_ids:
+		var pack_id := String(raw_id)
+		_check(EngagementCatalog.has_scenario(pack_id), pack_id + " has a scenario file")
+		var unknown := EngagementCatalog.unknown_tokens(pack_id)
+		_check(unknown.is_empty(), "%s uses only known tokens: %s" % [pack_id, str(unknown)])
+		var data := EngagementCatalog.scenario(pack_id)
+		if data.is_empty():
+			continue
+		var nets: Array = data.get("networks", [])
+		_check(not nets.is_empty(), pack_id + " scenario describes its networks")
+		var host_list: Array = data.get("hosts", [])
+		_check(host_list.size() >= 5, pack_id + " scenario carries hosts")
+		var known_ips: Dictionary = {}
+		for raw_host in host_list:
+			var h: Dictionary = raw_host
+			var ip := String(h.get("ip", ""))
+			_check(ip != "", pack_id + " host has an address")
+			_check(not known_ips.has(ip), "%s host address is unique: %s" % [pack_id, ip])
+			known_ips[ip] = true
+			_check(String(h.get("hostname", "")) != "", pack_id + " host " + ip + " has a hostname")
+			_check(not (h.get("ports", []) as Array).is_empty(), pack_id + " host " + ip + " has ports")
+		var findings: Array = data.get("vulnerabilities", [])
+		_check(not findings.is_empty(), pack_id + " scenario carries findings")
+		for raw_finding in findings:
+			var finding: Dictionary = raw_finding
+			var fid := String(finding.get("id", ""))
+			_check(known_ips.has(String(finding.get("host", ""))), "%s finding %s sits on a host in the pack" % [pack_id, fid])
+			_check(OSState.VULN_PROBES.has(fid), "%s finding %s has a validation probe" % [pack_id, fid])
+			_check(String(finding.get("remediation", "")).strip_edges() != "", "%s finding %s carries remediation" % [pack_id, fid])
+		var task_list: Array = data.get("tasks", [])
+		_check(task_list.size() >= 5, pack_id + " scenario carries tasks")
+		for raw_task in task_list:
+			var t: Dictionary = raw_task
+			_check(String(t.get("id", "")) != "", pack_id + " task has an id")
+			_check(not (t.get("objectives", []) as Array).is_empty(), "%s task %s has objectives" % [pack_id, String(t.get("id", ""))])
+			_check((t.get("objectives", []) as Array).size() <= 4, "%s task %s keeps at most four objectives" % [pack_id, String(t.get("id", ""))])
+		var mail_list: Array = data.get("mail", [])
+		_check(mail_list.size() >= 5, pack_id + " scenario carries mail")
+		for raw_mail in mail_list:
+			var message: Dictionary = raw_mail
+			for field in ["id", "from", "subject", "body"]:
+				_check(String(message.get(field, "")).strip_edges() != "", "%s mail %s has %s" % [pack_id, String(message.get("id", "")), field])
+		var chat: Dictionary = data.get("chat", {})
+		_check(chat.has("acme-assessment"), pack_id + " scenario keeps the engagement chat channel")
 	# The interface string table is translation readiness: the key set the
 	# interface relies on must be present before anyone translates it.
 	var missing_keys := Loc.missing(Loc.REQUIRED)

@@ -438,6 +438,17 @@ func _build_network() -> void:
 		_alert("Yesterday 14:12:37", "Malware Quarantined", "High", local_ip, local_ip, "Blocked"),
 		_alert("Yesterday 11:27:09", "Reconnaissance Scan", "Low", "192.0.2.88", "10.20.8.5", "Blocked"),
 	]
+	# A pack may carry the whole topology in content/engagements/<id>.json. The
+	# seeded build above stays as the fallback, so a pack with no scenario file
+	# (or a partial one) still lands in a playable machine.
+	var scenario := EngagementCatalog.scenario(engagement_id)
+	if scenario.has("networks"):
+		net_subnets = scenario["networks"]
+	if scenario.has("hosts"):
+		hosts = scenario["hosts"]
+		_merge_custom_hosts()
+	if scenario.has("alerts"):
+		alerts = scenario["alerts"]
 	_index_alerts()
 
 func _merge_custom_hosts() -> void:
@@ -937,74 +948,82 @@ func _build_cyber() -> void:
 	_build_company()
 	if not vulnerabilities.is_empty():
 		return
-	vulnerabilities = [
-		_vuln("VANTA-001", "10.20.4.31", "Critical", "9.8", 8080, "Default Tomcat manager credentials",
-			"The Tomcat manager listens on 8080 and accepts the default admin:changeme login. Anyone on the corporate LAN can deploy a WAR file and run code as the service account.",
-			"admin:changeme in /opt/tomcat/conf/tomcat-users.xml (manager-gui role)",
-			"Replace the default credentials, remove manager-gui from service accounts, and restrict /manager to the administrative network.",
-			"Open"),
-		_vuln("VANTA-002", "10.20.4.31", "High", "8.1", 22, "Service account password reused across SSH and MySQL",
-			"The svc_backup account uses the same password for SSH on acme-app-01 and MySQL on acme-db-01, so one exposure unlocks both tiers.",
-			"svc_backup / Winter-Sunrise-42 appears in the SSH and database configuration",
-			"Rotate the service password, scope the account to a single service, and store the secret in a managed vault.",
-			"Open"),
-		_vuln("VANTA-003", "10.20.4.33", "Medium", "6.5", 3306, "MySQL exposed to the entire corporate LAN",
-			"The database accepts connections from 10.20.4.0/24 rather than only the application tier, widening the reachable surface of the ACME data.",
-			"10.20.4.33:3306 answers a connection from the analyst workstation",
-			"Restrict the listener to the application host and require TLS for database connections.",
-			"Open"),
-		_vuln("VANTA-004", "10.20.4.44", "Medium", "5.3", 443, "Default certificate on the ACME certificate host",
-			"acme-cert-01 serves the snakeoil default certificate, and the deployment note says the real certificate expires in 12 days.",
-			"nginx default_server uses /etc/ssl/certs/ssl-cert-snakeoil.pem",
-			"Install the ACME certificate, remove the default vhost, and add expiry monitoring.",
-			"Open"),
-		_vuln("VANTA-005", "10.20.4.12", "Low", "3.1", 445, "SMB signing is not required on the file server",
-			"The file server accepts SMB sessions without requiring signing, which leaves relay attacks possible on the internal network.",
-			"fs-01 SMB configuration reports signing as optional",
-			"Require SMB signing through policy and monitor for unsigned sessions.",
-			"Open"),
-		_vuln("VANTA-006", "10.20.4.35", "High", "8.8", 8080, "Unauthenticated Jenkins script console",
-			"The build server runs with security disabled, so anyone who can reach 8080 can open the script console and run commands as the jenkins service account. That account deploys to the application tier.",
-			"config.xml on acme-ci-01 sets useSecurity=false and an Unsecured authorization strategy",
-			"Enable authentication and matrix authorisation, remove anonymous script access, and scope the deploy account to the application host.",
-			"Open"),
-		_vuln("VANTA-007", "10.20.8.15", "High", "7.5", 21, "Anonymous FTP with write access",
-			"The legacy FTP share accepts anonymous logins and allows uploads, giving the internet a drop box directly beside the ACME application tier.",
-			"ftp 10.20.8.15 answers USER anonymous and permits STOR on the root share",
-			"Retire the share or require authenticated FTPS, and restrict the DMZ listener to the migration host only.",
-			"Open"),
-		_vuln("VANTA-008", "10.20.4.36", "Medium", "5.9", 8090, "Outdated Confluence with public exploits",
-			"The engineering wiki runs Confluence 7.19.6, which is outside vendor support and has published remote code execution advisories for older 7.x releases.",
-			"Server response header and confluence.cfg.xml both report 7.19.6",
-			"Upgrade to a supported Confluence release, restrict 8090 to the engineering VLAN, and review the plugin inventory.",
-			"Open"),
-	]
-	packet_capture = [
-		_packet(1, "0.000000", "10.20.4.17", "10.20.0.10", "DNS", 74, "Standard query 0x1a2b A acme.example", 51234, 53, "0x0100"),
-		_packet(2, "0.014521", "10.20.0.10", "10.20.4.17", "DNS", 90, "Standard query response 0x1a2b A acme.example A 10.20.8.10", 53, 51234, "0x8180"),
-		_packet(3, "0.118402", "10.20.4.17", "10.20.4.31", "TCP", 74, "50234 > 8080 [SYN] Seq=0 Win=64240 Len=0", 50234, 8080, "0x0002"),
-		_packet(4, "0.132008", "10.20.4.31", "10.20.4.17", "TCP", 74, "8080 > 50234 [SYN, ACK] Seq=0 Ack=1 Win=65160 Len=0", 8080, 50234, "0x0012"),
-		_packet(5, "0.134017", "10.20.4.17", "10.20.4.31", "HTTP", 412, "GET /manager/html HTTP/1.1  Host: acme-app-01:8080", 50234, 8080, "0x0018"),
-		_packet(6, "0.148920", "10.20.4.31", "10.20.4.17", "HTTP", 528, "HTTP/1.1 401 Unauthorized  (WWW-Authenticate: Basic realm=Tomcat Manager)", 8080, 50234, "0x0018"),
-		_packet(7, "0.213445", "10.20.4.17", "10.20.4.31", "HTTP", 486, "GET /manager/html HTTP/1.1  Authorization: Basic YWRtaW46Y2hhbmdlbWU=", 50234, 8080, "0x0018"),
-		_packet(8, "0.402115", "10.20.4.17", "10.20.4.44", "TLS", 517, "Client Hello (SNI: acme-cert-01.vanta.local)", 50988, 443, "0x0018"),
-		_packet(9, "0.431882", "10.20.4.44", "10.20.4.17", "TLS", 1042, "Server Hello, Certificate (CN=acme-cert-01, default snakeoil)", 443, 50988, "0x0018"),
-		_packet(10, "0.615209", "10.20.4.17", "10.20.4.12", "SMB2", 318, "Negotiate Protocol Request", 50322, 445, "0x0018"),
-		_packet(11, "0.702844", "10.20.4.17", "10.20.4.10", "Kerberos", 289, "AS-REQ (a.johnson@VANTA.LOCAL)", 50110, 88, "0x0018"),
-		_packet(12, "0.804512", "10.20.4.17", "10.20.4.33", "TCP", 74, "50344 > 3306 [SYN]", 50344, 3306, "0x0002"),
-		_packet(13, "1.023665", "10.20.4.17", "10.20.8.20", "SMTP", 221, "EHLO WKS-ANALYST-07", 50222, 25, "0x0018"),
-		_packet(14, "1.215004", "10.20.4.17", "10.20.4.21", "ICMP", 98, "Echo (ping) request  id=0x0012, seq=1/256, ttl=64", 0, 0, ""),
-		_packet(15, "1.480332", "10.20.4.17", "185.220.101.45", "TLS", 583, "Client Hello (SNI: update-checker.example)", 50777, 443, "0x0018"),
-		_packet(16, "1.602771", "10.20.4.17", "broadcast", "ARP", 42, "Who has 10.20.4.1? Tell 10.20.4.17", 0, 0, ""),
-		_packet(17, "1.884002", "10.20.4.17", "10.20.4.35", "TCP", 74, "51880 > 8080 [SYN] Seq=0 Win=64240 Len=0", 51880, 8080, "0x0002"),
-		_packet(18, "1.902114", "10.20.4.35", "10.20.4.17", "HTTP", 386, "HTTP/1.1 200 OK  X-Jenkins: 2.452  (no authentication)", 8080, 51880, "0x0018"),
-		_packet(19, "2.104388", "10.20.4.17", "10.20.4.35", "HTTP", 442, "POST /scriptText HTTP/1.1  (Groovy script console)", 51880, 8080, "0x0018"),
-		_packet(20, "2.330109", "10.20.4.17", "10.20.4.36", "HTTP", 378, "GET /login.action HTTP/1.1  Host: acme-wiki-01", 51990, 8090, "0x0018"),
-		_packet(21, "2.550844", "10.20.4.36", "10.20.4.17", "HTTP", 612, "HTTP/1.1 200 OK  (Confluence 7.19.6)", 8090, 51990, "0x0018"),
-		_packet(22, "2.914007", "10.20.4.17", "10.20.8.15", "FTP", 96, "Request: USER anonymous", 50411, 21, "0x0018"),
-		_packet(23, "2.938112", "10.20.8.15", "10.20.4.17", "FTP", 108, "Response: 230 Login successful (anonymous)", 21, 50411, "0x0018"),
-		_packet(24, "3.104557", "10.20.4.17", "10.20.4.12", "SMB2", 382, "Tree Connect Request \\\\fs-01\\Clients", 50512, 445, "0x0018"),
-	]
+	# Findings and the captured traffic come from the pack when it has them.
+	var scenario := EngagementCatalog.scenario(engagement_id)
+	if scenario.has("vulnerabilities"):
+		vulnerabilities = scenario["vulnerabilities"]
+	if scenario.has("packets"):
+		packet_capture = scenario["packets"]
+	if vulnerabilities.is_empty():
+		vulnerabilities = [
+			_vuln("VANTA-001", "10.20.4.31", "Critical", "9.8", 8080, "Default Tomcat manager credentials",
+				"The Tomcat manager listens on 8080 and accepts the default admin:changeme login. Anyone on the corporate LAN can deploy a WAR file and run code as the service account.",
+				"admin:changeme in /opt/tomcat/conf/tomcat-users.xml (manager-gui role)",
+				"Replace the default credentials, remove manager-gui from service accounts, and restrict /manager to the administrative network.",
+				"Open"),
+			_vuln("VANTA-002", "10.20.4.31", "High", "8.1", 22, "Service account password reused across SSH and MySQL",
+				"The svc_backup account uses the same password for SSH on acme-app-01 and MySQL on acme-db-01, so one exposure unlocks both tiers.",
+				"svc_backup / Winter-Sunrise-42 appears in the SSH and database configuration",
+				"Rotate the service password, scope the account to a single service, and store the secret in a managed vault.",
+				"Open"),
+			_vuln("VANTA-003", "10.20.4.33", "Medium", "6.5", 3306, "MySQL exposed to the entire corporate LAN",
+				"The database accepts connections from 10.20.4.0/24 rather than only the application tier, widening the reachable surface of the ACME data.",
+				"10.20.4.33:3306 answers a connection from the analyst workstation",
+				"Restrict the listener to the application host and require TLS for database connections.",
+				"Open"),
+			_vuln("VANTA-004", "10.20.4.44", "Medium", "5.3", 443, "Default certificate on the ACME certificate host",
+				"acme-cert-01 serves the snakeoil default certificate, and the deployment note says the real certificate expires in 12 days.",
+				"nginx default_server uses /etc/ssl/certs/ssl-cert-snakeoil.pem",
+				"Install the ACME certificate, remove the default vhost, and add expiry monitoring.",
+				"Open"),
+			_vuln("VANTA-005", "10.20.4.12", "Low", "3.1", 445, "SMB signing is not required on the file server",
+				"The file server accepts SMB sessions without requiring signing, which leaves relay attacks possible on the internal network.",
+				"fs-01 SMB configuration reports signing as optional",
+				"Require SMB signing through policy and monitor for unsigned sessions.",
+				"Open"),
+			_vuln("VANTA-006", "10.20.4.35", "High", "8.8", 8080, "Unauthenticated Jenkins script console",
+				"The build server runs with security disabled, so anyone who can reach 8080 can open the script console and run commands as the jenkins service account. That account deploys to the application tier.",
+				"config.xml on acme-ci-01 sets useSecurity=false and an Unsecured authorization strategy",
+				"Enable authentication and matrix authorisation, remove anonymous script access, and scope the deploy account to the application host.",
+				"Open"),
+			_vuln("VANTA-007", "10.20.8.15", "High", "7.5", 21, "Anonymous FTP with write access",
+				"The legacy FTP share accepts anonymous logins and allows uploads, giving the internet a drop box directly beside the ACME application tier.",
+				"ftp 10.20.8.15 answers USER anonymous and permits STOR on the root share",
+				"Retire the share or require authenticated FTPS, and restrict the DMZ listener to the migration host only.",
+				"Open"),
+			_vuln("VANTA-008", "10.20.4.36", "Medium", "5.9", 8090, "Outdated Confluence with public exploits",
+				"The engineering wiki runs Confluence 7.19.6, which is outside vendor support and has published remote code execution advisories for older 7.x releases.",
+				"Server response header and confluence.cfg.xml both report 7.19.6",
+				"Upgrade to a supported Confluence release, restrict 8090 to the engineering VLAN, and review the plugin inventory.",
+				"Open"),
+		]
+	if packet_capture.is_empty():
+		packet_capture = [
+			_packet(1, "0.000000", "10.20.4.17", "10.20.0.10", "DNS", 74, "Standard query 0x1a2b A acme.example", 51234, 53, "0x0100"),
+			_packet(2, "0.014521", "10.20.0.10", "10.20.4.17", "DNS", 90, "Standard query response 0x1a2b A acme.example A 10.20.8.10", 53, 51234, "0x8180"),
+			_packet(3, "0.118402", "10.20.4.17", "10.20.4.31", "TCP", 74, "50234 > 8080 [SYN] Seq=0 Win=64240 Len=0", 50234, 8080, "0x0002"),
+			_packet(4, "0.132008", "10.20.4.31", "10.20.4.17", "TCP", 74, "8080 > 50234 [SYN, ACK] Seq=0 Ack=1 Win=65160 Len=0", 8080, 50234, "0x0012"),
+			_packet(5, "0.134017", "10.20.4.17", "10.20.4.31", "HTTP", 412, "GET /manager/html HTTP/1.1  Host: acme-app-01:8080", 50234, 8080, "0x0018"),
+			_packet(6, "0.148920", "10.20.4.31", "10.20.4.17", "HTTP", 528, "HTTP/1.1 401 Unauthorized  (WWW-Authenticate: Basic realm=Tomcat Manager)", 8080, 50234, "0x0018"),
+			_packet(7, "0.213445", "10.20.4.17", "10.20.4.31", "HTTP", 486, "GET /manager/html HTTP/1.1  Authorization: Basic YWRtaW46Y2hhbmdlbWU=", 50234, 8080, "0x0018"),
+			_packet(8, "0.402115", "10.20.4.17", "10.20.4.44", "TLS", 517, "Client Hello (SNI: acme-cert-01.vanta.local)", 50988, 443, "0x0018"),
+			_packet(9, "0.431882", "10.20.4.44", "10.20.4.17", "TLS", 1042, "Server Hello, Certificate (CN=acme-cert-01, default snakeoil)", 443, 50988, "0x0018"),
+			_packet(10, "0.615209", "10.20.4.17", "10.20.4.12", "SMB2", 318, "Negotiate Protocol Request", 50322, 445, "0x0018"),
+			_packet(11, "0.702844", "10.20.4.17", "10.20.4.10", "Kerberos", 289, "AS-REQ (a.johnson@VANTA.LOCAL)", 50110, 88, "0x0018"),
+			_packet(12, "0.804512", "10.20.4.17", "10.20.4.33", "TCP", 74, "50344 > 3306 [SYN]", 50344, 3306, "0x0002"),
+			_packet(13, "1.023665", "10.20.4.17", "10.20.8.20", "SMTP", 221, "EHLO WKS-ANALYST-07", 50222, 25, "0x0018"),
+			_packet(14, "1.215004", "10.20.4.17", "10.20.4.21", "ICMP", 98, "Echo (ping) request  id=0x0012, seq=1/256, ttl=64", 0, 0, ""),
+			_packet(15, "1.480332", "10.20.4.17", "185.220.101.45", "TLS", 583, "Client Hello (SNI: update-checker.example)", 50777, 443, "0x0018"),
+			_packet(16, "1.602771", "10.20.4.17", "broadcast", "ARP", 42, "Who has 10.20.4.1? Tell 10.20.4.17", 0, 0, ""),
+			_packet(17, "1.884002", "10.20.4.17", "10.20.4.35", "TCP", 74, "51880 > 8080 [SYN] Seq=0 Win=64240 Len=0", 51880, 8080, "0x0002"),
+			_packet(18, "1.902114", "10.20.4.35", "10.20.4.17", "HTTP", 386, "HTTP/1.1 200 OK  X-Jenkins: 2.452  (no authentication)", 8080, 51880, "0x0018"),
+			_packet(19, "2.104388", "10.20.4.17", "10.20.4.35", "HTTP", 442, "POST /scriptText HTTP/1.1  (Groovy script console)", 51880, 8080, "0x0018"),
+			_packet(20, "2.330109", "10.20.4.17", "10.20.4.36", "HTTP", 378, "GET /login.action HTTP/1.1  Host: acme-wiki-01", 51990, 8090, "0x0018"),
+			_packet(21, "2.550844", "10.20.4.36", "10.20.4.17", "HTTP", 612, "HTTP/1.1 200 OK  (Confluence 7.19.6)", 8090, 51990, "0x0018"),
+			_packet(22, "2.914007", "10.20.4.17", "10.20.8.15", "FTP", 96, "Request: USER anonymous", 50411, 21, "0x0018"),
+			_packet(23, "2.938112", "10.20.8.15", "10.20.4.17", "FTP", 108, "Response: 230 Login successful (anonymous)", 21, 50411, "0x0018"),
+			_packet(24, "3.104557", "10.20.4.17", "10.20.4.12", "SMB2", 382, "Tree Connect Request \\\\fs-01\\Clients", 50512, 445, "0x0018"),
+		]
 	event_log = [
 		_event("10:32:45", "Security", 4625, "Warning", "dc-01", "An account failed to log on. Subject: a.johnson, Source: 10.20.4.31, Logon type: 3."),
 		_event("10:31:12", "EDR", 1116, "Warning", machine_name, "VANTA Endpoint Sensor detected a malicious file and moved it to quarantine."),
@@ -3877,13 +3896,7 @@ func _build_company() -> void:
 		{"id": "t6", "title": "Collect evidence", "status": "Pending", "priority": "Medium", "due": "Dec 10", "detail": "Every finding needs reproducible evidence stored with the engagement.", "objectives": ["Hash a collected artifact", "Filter the captured logs", "Export the evidence summary"]},
 		{"id": "t7", "title": "Submit final report", "status": "Pending", "priority": "High", "due": "Dec 11", "detail": "Write the assessment report with an executive summary, findings and remediation guidance, then submit it to the lead.", "objectives": ["Write executive summary", "Document each finding", "Submit to Priya Nair"]},
 	]
-	# Seeded variation moves the schedule, not the work: the same engagement run
-	# on a different seed spreads its due dates differently.
-	if engagement_seed != 0:
-		var offset := absi(engagement_seed) % 3
-		for i in range(tasks.size()):
-			var task: Dictionary = tasks[i]
-			task["due"] = "Dec %d" % (7 + offset + (i >> 1))
+	# Due dates are spread at the end, after any pack override.
 	mail = [
 		{"id": "m1", "from": "Priya Nair", "address": "priya.nair@vanta.security", "subject": "ACME kickoff — scope and contacts", "when": "09:24", "unread": true, "body": "Hi Alex,\n\nThe ACME assessment is now assigned to you. The signed scope is attached and the client lead is copied.\n\nPlease confirm the testing window before you start any active scanning, and remember that 10.20.4.31 was flagged in the previous engagement — check it first, but only if it falls inside the agreed ranges.\n\nPriya", "attachments": [{"name": "scope_of_work.txt", "path": "/Documents/Clients/ACME/scope_of_work.txt"}]},
 		{"id": "m2", "from": "Marcus Bell", "address": "marcus.bell@vanta.security", "subject": "Re: 10.20.4.31 admin panel", "when": "08:51", "unread": true, "body": "Saw your note about the Tomcat manager page. Last time we looked it still accepted the default password, which is exactly the kind of thing the client wants confirmed.\n\nDo not change anything, just document what you see and pull the request/response pair.\n\nMarcus", "attachments": []},
@@ -3924,6 +3937,33 @@ func _build_company() -> void:
 		"reviews": "Q3 review: exceeds expectations",
 		"streak": "5 assessments delivered without a scope violation",
 	}
+	# A pack's scenario file wins over the seeded defaults above. Sending mail
+	# and moving tasks edit these arrays at runtime, so scenario() hands out a
+	# deep copy rather than the cached file.
+	var scenario := EngagementCatalog.scenario(engagement_id)
+	if scenario.has("employees"):
+		employees = scenario["employees"]
+	if scenario.has("announcements"):
+		announcements = scenario["announcements"]
+	if scenario.has("tasks"):
+		tasks = scenario["tasks"]
+	if scenario.has("mail"):
+		mail = scenario["mail"]
+	if scenario.has("chat"):
+		chat_channels = scenario["chat"]
+	if scenario.has("performance"):
+		performance = scenario["performance"]
+	_spread_task_dates()
+
+func _spread_task_dates() -> void:
+	# Seeded variation moves the schedule, not the work: the same engagement run
+	# on a different seed spreads its due dates differently.
+	if engagement_seed == 0:
+		return
+	var offset := absi(engagement_seed) % 3
+	for i in range(tasks.size()):
+		var task: Dictionary = tasks[i]
+		task["due"] = "Dec %d" % (7 + offset + (i >> 1))
 
 func _ready_company() -> void:
 	_build_company()
@@ -4292,6 +4332,12 @@ func _rebuild_engagement() -> void:
 	_evidence_seq = 0
 	tasks = []
 	mission = {}
+	# The next pack brings its own topology, so the old one must not survive.
+	net_subnets = []
+	hosts = []
+	alerts = []
+	vulnerabilities = []
+	packet_capture = []
 	_build_mission()
 
 func report_requirements() -> Dictionary:

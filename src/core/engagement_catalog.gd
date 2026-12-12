@@ -1,13 +1,21 @@
 class_name EngagementCatalog
 extends RefCounted
 
-# An engagement pack is framing only: client, title, lead, deadline, scope and
-# the brief. The machine, its lessons and the evidence rules are shared, so a
-# second pack costs a JSON file rather than a second simulation.
+# An engagement pack is the framing (client, title, lead, deadline, scope and
+# the brief) plus an optional scenario file. The machine, its lessons and the
+# evidence rules are shared, so a new scenario costs JSON rather than a second
+# simulation.
 
 const DATA_DIR := "res://content"
+const SCENARIO_DIR := "res://content/engagements"
+
+# A scenario is written once and read on every machine, so the values that
+# belong to the player are tokens: the workstation, its address, the analyst
+# and the domain are filled in when the pack loads.
+const TOKENS := ["local_ip", "machine_name", "machine_host", "user_name", "username", "domain"]
 
 static var _packs: Array = []
+static var _scenarios: Dictionary = {}
 
 static func packs() -> Array:
 	if not _packs.is_empty():
@@ -64,3 +72,82 @@ static func next_id(id: String) -> String:
 static func label(id: String) -> String:
 	var entry := pack(id)
 	return String(entry.get("name", entry.get("title", id)))
+
+# --- Scenario data -------------------------------------------------------
+# `content/engagements/<id>.json` holds the hosts, alerts, findings, packets,
+# people, mail, tasks and chat for one pack. The file is optional: a pack
+# without one (or an old save that names an unknown pack) keeps the seeded
+# build in os_state.gd, so a session always lands in a playable machine.
+
+static func scenario_path(id: String) -> String:
+	return SCENARIO_DIR + "/" + id + ".json"
+
+static func has_scenario(id: String) -> bool:
+	return id != "" and FileAccess.file_exists(scenario_path(id))
+
+static func scenario(id: String) -> Dictionary:
+	if not has_scenario(id):
+		return {}
+	if not _scenarios.has(id):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(scenario_path(id)))
+		if typeof(parsed) != TYPE_DICTIONARY:
+			push_error("Engagement scenario is not a JSON object: " + scenario_path(id))
+			return {}
+		_scenarios[id] = parsed
+	# Callers own the copy: sending mail or moving a task must not edit the
+	# cached pack, or the next session would start with this session's edits.
+	return _expand((_scenarios[id] as Dictionary).duplicate(true))
+
+static func scenario_ids() -> Array:
+	var out: Array = []
+	for raw in packs():
+		out.append(String((raw as Dictionary).get("id", "")))
+	return out
+
+static func _token_value(name: String) -> String:
+	match name:
+		"local_ip":
+			return OSState.local_ip
+		"machine_name":
+			return OSState.machine_name
+		"machine_host":
+			return OSState.machine_name.to_lower()
+		"user_name":
+			return OSState.user_name
+		"username":
+			return OSState.username
+		"domain":
+			return OSState.domain
+	return ""
+
+static func _expand(value: Variant) -> Variant:
+	if typeof(value) == TYPE_STRING:
+		var text := String(value)
+		for name in TOKENS:
+			text = text.replace("{%s}" % name, _token_value(String(name)))
+		return text
+	if typeof(value) == TYPE_ARRAY:
+		var list: Array = []
+		for item in (value as Array):
+			list.append(_expand(item))
+		return list
+	if typeof(value) == TYPE_DICTIONARY:
+		var out: Dictionary = {}
+		for key in (value as Dictionary).keys():
+			out[key] = _expand((value as Dictionary)[key])
+		return out
+	return value
+
+# A token that is not in TOKENS would reach the player as "{foo}", so the
+# validator asks the raw file instead of the expanded copy.
+static func unknown_tokens(id: String) -> Array:
+	var found: Dictionary = {}
+	if not has_scenario(id):
+		return []
+	var text := FileAccess.get_file_as_string(scenario_path(id))
+	var pattern := RegEx.create_from_string("\\{([a-z_]+)\\}")
+	for hit in pattern.search_all(text):
+		var name := hit.get_string(1)
+		if not TOKENS.has(name):
+			found[name] = true
+	return found.keys()

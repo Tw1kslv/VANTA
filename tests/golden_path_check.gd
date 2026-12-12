@@ -212,6 +212,37 @@ func _ready() -> void:
 	_check(OSState.engagement_id != pack_before, "a delivered engagement hands over to the next pack")
 	_check(not OSState.mission_complete(), "the new engagement has open work")
 
+	# Engagement packs carry their own scenario now. The loader must find a file
+	# per pack, fill in the player tokens, and keep the two briefs apart, or the
+	# hand-over would read as a copy of the same day.
+	var pack_ids := EngagementCatalog.scenario_ids()
+	_check(pack_ids.size() >= 2, "every pack is listed for the scenario loader")
+	var first_mail := ""
+	var second_mail := ""
+	for i in range(pack_ids.size()):
+		var pid := String(pack_ids[i])
+		_check(EngagementCatalog.has_scenario(pid), "pack has a scenario file: " + pid)
+		var data := EngagementCatalog.scenario(pid)
+		_check(not data.is_empty(), "scenario loads: " + pid)
+		var mail_rows: Array = data.get("mail", [])
+		_check(not mail_rows.is_empty(), "scenario carries mail: " + pid)
+		if not mail_rows.is_empty():
+			var body := String((mail_rows[0] as Dictionary).get("body", ""))
+			_check(not body.contains("{"), "scenario tokens are filled in: " + pid)
+			if i == 0:
+				first_mail = body
+			elif i == 1:
+				second_mail = body
+	_check(first_mail != second_mail, "the two packs mail different briefs")
+	_check(EngagementCatalog.scenario("NO-SUCH-PACK").is_empty(), "an unknown pack has no scenario")
+
 	OSState.discard_save()
+	# The loader only matters if a session actually opens on the pack's data.
+	OSState.start_session({"engagement": "VANTA-2026-0433", "seed": 0})
+	_check(OSState.engagement_id == "VANTA-2026-0433", "a session opens on the named pack")
+	_check(OSState.project["title"] == "Internal Exposure Review", "the pack framing reaches the mission")
+	_check(String(OSState.mail[0]["subject"]).contains("Internal review"), "the pack's own mail reaches the session")
+	_check(String(OSState.host_by_ip("10.20.4.31")["hostname"]) == "acme-app-01", "the pack's hosts are the ones in play")
+	_check(OSState.vulnerabilities.size() == 8, "the pack's findings are the ones in play")
 	print("GOLDEN_FAILS=%d" % fails)
 	get_tree().quit(0 if fails == 0 else 1)

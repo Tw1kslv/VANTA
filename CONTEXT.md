@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-12 · Branch `main` · HEAD `e515660` at the start of this batch
+Last updated: 2026-12-12 · Branch `main` · HEAD `6b13c71` at the start of this batch
 
 ---
 
@@ -64,17 +64,17 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
-- The 14-item improvement file is mostly implemented: live SOC triage and
-  containment, a validation gate on findings, traffic from real commands,
-  interactive admin consoles, shell tabs, Explorer clipboard and editor,
-  scheduled tasks, firewall rules, a timed campaign, a colleague who asks for
-  the digest, a screen capture, and alert/key/bell audio. **Data-driven
-  engagement packs are the one item not built** (see §10 and §12).
+- The 14-item improvement file is implemented, including the last item:
+  **engagement packs are data-driven**. Each pack has a scenario file in
+  `content/engagements/<id>.json` that carries its networks, hosts, alerts,
+  findings, packets, people, mail, tasks and chat; `os_state.gd` keeps the old
+  seeded build only as the fallback for a missing or unreadable file.
 - Verification at HEAD: `tests/ui_overhaul_check.tscn` **403 passes,
-  `FAILS=0`**; `tests/golden_path_check.tscn` **`GOLDEN_FAILS=0`**;
-  `tools/validate_content.tscn` **`CONTENT_FAILS=0`**, `ENGAGEMENTS=2`,
-  `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn` **`PERF_FAILS=0`**.
-  The locale and screenshot-diff checks were **not re-run** in this batch.
+  `FAILS=0`**; `tests/golden_path_check.tscn` **105 passes,
+  `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
+  `ENGAGEMENTS=2`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
+  **`PERF_FAILS=0`**. The locale and screenshot-diff checks were **not re-run**
+  in this batch.
 - The seven defects from the local playthrough are fixed in code (§13). The
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
@@ -193,8 +193,18 @@ error, never a silent fallback. Current content: **6 lessons, 21 steps, 2
 engagement packs, 25 interface strings**.
 
 - `content/lessons.json` — lesson text, hints, steps and `check` ids.
-- `content/engagements.json` — framing-only packs (client, title, lead,
-  deadline, scope, brief). `EngagementCatalog` resolves/validates the id.
+- `content/engagements.json` — pack framing (client, title, lead, deadline,
+  scope, brief). `EngagementCatalog` resolves/validates the id.
+- `content/engagements/<id>.json` — the pack's **scenario**: `networks`,
+  `hosts`, `alerts`, `vulnerabilities`, `packets`, `employees`,
+  `announcements`, `tasks`, `mail`, `chat`, `performance`. Every section is
+  optional; a missing section falls back to the seeded build in `os_state.gd`,
+  so a partial file still lands in a playable machine. Player values are
+  tokens — `{local_ip}`, `{machine_name}`, `{machine_host}`, `{user_name}`,
+  `{username}`, `{domain}` — expanded when the pack loads, so one file serves
+  every player name and workstation. A new scenario is a new JSON file plus a
+  framing entry; no GDScript. `tools/export_engagement.tscn` dumps the seeded
+  build for every pack, which is how these files were first produced.
 - `content/strings.en.json` — interface table read by `Loc`.
 - `src/core/loc.gd` — `Loc.t(key, english_fallback)`, `Loc.REQUIRED` keys and
   `Loc.set_locale()` for the pseudo-locale stress check. Readiness, not
@@ -455,6 +465,13 @@ manual screenshot job.
 - **The screen capture path was not observed.** `capture_screen()` saves a PNG
   and logs evidence; on a headless dummy renderer the image may be blank, and
   no one has opened the file.
+- **The pack scenarios were checked, not read on screen.** The loader, the
+  token fill and the per-pack data are covered by the validator and the golden
+  path, and both scenario files are loaded headless. The second pack's new
+  mail, announcement and chat copy has never been displayed, and the day-2
+  hand-over into it has not been played by hand. The two files also repeat the
+  same 15-host estate, which is intended (one estate, two engagements) but
+  doubles the content volume; a third pack is the real test of the loader.
 
 ### Still open for whoever gets there first
 
@@ -533,23 +550,19 @@ manual screenshot job.
 ## 12. Where the next work would go (not started)
 
 Candidates only; nothing here is promised or in progress. The improvement list
-from 2026-12-12 is done except the first item below.
+from 2026-12-12 is done, including the scenario move into engagement packs.
 
-1. **Move the topology into engagement packs.** The one unbuilt request: hosts,
-   vulnerabilities, mail, tasks and chat belong in
-   `content/engagements/<id>.json` so a new scenario needs no GDScript. Start
-   with a check that dumps the current `hosts` and `vulnerabilities` to JSON,
-   load them in `_build_network()` / `_build_cyber()`, and keep the seeded
-   build as the fallback for old saves.
-2. **Look at the new screens** in a capture round: SOC views, validation block,
+1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
-3. **Watch the GitHub workflow run once.** The perf, pseudo-locale and
+2. **Watch the GitHub workflow run once.** The perf, pseudo-locale and
    screenshot-diff steps have never executed.
-4. **Play a delivered engagement into day 2 by hand.**
-5. **A real GPU pass** at 1920×1080 and at a smaller window.
-6. **A case-file window** for the Luminous Mantle chain, instead of a pill.
-7. **Localise the lesson prose and the new app copy.**
-8. **A playable export** on a host with templates, and an audio check by ear.
+3. **Play a delivered engagement into day 2 by hand.**
+4. **A real GPU pass** at 1920×1080 and at a smaller window.
+5. **A case-file window** for the Luminous Mantle chain, instead of a pill.
+6. **Localise the lesson prose and the new app copy.**
+7. **A playable export** on a host with templates, and an audio check by ear.
+8. **Author a third scenario as content only**, to prove the loader on a pack
+   that was never a GDScript build.
 
 Original ranking, kept for the reasoning behind each fix:
 
@@ -603,6 +616,45 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-12 — Engagement packs become real scenarios**
+Moved the last item on the improvement list: the machine now comes from
+`content/engagements/<id>.json`, not from GDScript.
+
+1. **Loader.** `EngagementCatalog.scenario(id)` reads the pack file, fills in
+   the player tokens and hands out a deep copy, so sending mail or moving a task
+   cannot edit the cached pack. `has_scenario()` and `unknown_tokens()` back the
+   validator. Every section is optional and falls back to the seeded build.
+2. **Wiring.** `_build_network()` takes `networks`, `hosts` and `alerts`;
+   `_build_cyber()` takes `vulnerabilities` and `packets`;
+   `_build_company()` takes `employees`, `announcements`, `tasks`, `mail`,
+   `chat` and `performance`. Due-date spreading by seed now runs after the
+   override, so a replayed pack still varies its schedule.
+   `_rebuild_engagement()` clears the old topology, so the day-2 hand-over
+   actually changes the estate.
+3. **Content.** Both packs ship a full scenario. `VANTA-2026-0417` is the
+   original assessment; `VANTA-2026-0433` is the internal review, with its own
+   kickoff mail, announcement and chat opener but the same estate under test.
+4. **Tooling.** `tools/export_engagement.tscn` dumps the seeded build for every
+   pack; it is how the JSON was first produced and how a scenario can be
+   regenerated. It replaces the analyst's workstation name, address, user and
+   domain with tokens on the way out.
+5. **Checks.** The validator now fails on a pack with no scenario file, an
+   unknown token, a duplicate host address, a finding on a host the pack does
+   not carry, a finding with no probe or remediation, a task without objectives,
+   mail without a body, or a pack that drops the engagement chat channel. The
+   golden path checks the loader, the token fill, the two different briefs, the
+   unknown-pack fallback, and that a session opened on `VANTA-2026-0433` really
+   plays that pack's framing, mail, hosts and findings.
+
+Checks: harness **403 passes, `FAILS=0`** (no `SCRIPT ERROR` / `Parse Error`);
+golden **105 passes, `GOLDEN_FAILS=0`**; validator **`CONTENT_FAILS=0`,
+`ENGAGEMENTS=2`, `STRINGS=25`, `WARNINGS=0`**; perf **`PERF_FAILS=0`**. Also ran
+the validator with `content/engagements/` moved away: `CONTENT_FAILS=2` (the
+missing files) and no script errors, so the seeded fallback still builds.
+Unverified: no capture round and no play of the second pack, so the new mail,
+announcement and chat text have not been read on screen; the two scenario files
+repeat the same 15-host estate, which is deliberate but doubles the content.
 
 **2026-12-12 — Live tools, deeper shell, a timed campaign and a capture**
 Worked the 14-item `VANTA-Improvements.md` list. Thirteen items are built; the

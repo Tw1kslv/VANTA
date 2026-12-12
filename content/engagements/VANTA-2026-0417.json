@@ -1,0 +1,1693 @@
+{
+	"alerts": [
+		{
+			"destination": "10.20.4.35",
+			"id": "AL-01",
+			"owner": "",
+			"severity": "High",
+			"source": "198.51.100.25",
+			"status": "New",
+			"time": "10:36:12",
+			"title": "Unauthenticated Jenkins Access"
+		},
+		{
+			"destination": "10.20.8.15",
+			"id": "AL-02",
+			"owner": "",
+			"severity": "High",
+			"source": "203.0.113.45",
+			"status": "Investigating",
+			"time": "10:35:02",
+			"title": "Anonymous FTP Write"
+		},
+		{
+			"destination": "10.20.4.36",
+			"id": "AL-03",
+			"owner": "",
+			"severity": "Medium",
+			"source": "198.51.100.25",
+			"status": "New",
+			"time": "10:34:18",
+			"title": "Outdated Confluence Probe"
+		},
+		{
+			"destination": "10.20.4.31",
+			"id": "AL-04",
+			"owner": "",
+			"severity": "Low",
+			"source": "10.20.4.35",
+			"status": "New",
+			"time": "10:33:40",
+			"title": "Deployment Outside Change Window"
+		},
+		{
+			"destination": "10.20.4.31",
+			"id": "AL-05",
+			"owner": "",
+			"severity": "Critical",
+			"source": "203.0.113.45",
+			"status": "New",
+			"time": "10:32:45",
+			"title": "Brute Force Login Attempt"
+		},
+		{
+			"destination": "{local_ip}",
+			"id": "AL-06",
+			"owner": "",
+			"severity": "High",
+			"source": "198.51.100.25",
+			"status": "New",
+			"time": "10:31:12",
+			"title": "Malware Detected"
+		},
+		{
+			"destination": "10.20.4.10",
+			"id": "AL-07",
+			"owner": "",
+			"severity": "Medium",
+			"source": "203.0.113.78",
+			"status": "Investigating",
+			"time": "10:30:05",
+			"title": "Phishing URL Detected"
+		},
+		{
+			"destination": "203.0.113.200",
+			"id": "AL-08",
+			"owner": "",
+			"severity": "High",
+			"source": "{local_ip}",
+			"status": "Investigating",
+			"time": "10:29:47",
+			"title": "Unusual Data Transfer"
+		},
+		{
+			"destination": "10.20.8.10",
+			"id": "AL-09",
+			"owner": "",
+			"severity": "Critical",
+			"source": "198.51.100.23",
+			"status": "Blocked",
+			"time": "10:28:33",
+			"title": "Exploit Attempt Blocked"
+		},
+		{
+			"destination": "{local_ip}",
+			"id": "AL-10",
+			"owner": "",
+			"severity": "Critical",
+			"source": "185.220.101.45",
+			"status": "Blocked",
+			"time": "10:24:10",
+			"title": "Malware Callback Blocked"
+		},
+		{
+			"destination": "10.20.4.12",
+			"id": "AL-11",
+			"owner": "",
+			"severity": "Medium",
+			"source": "192.0.2.88",
+			"status": "Investigating",
+			"time": "10:18:02",
+			"title": "Suspicious DNS Query"
+		},
+		{
+			"destination": "10.20.4.12",
+			"id": "AL-12",
+			"owner": "",
+			"severity": "High",
+			"source": "{local_ip}",
+			"status": "Investigating",
+			"time": "10:05:41",
+			"title": "Failed SMB Authentication"
+		},
+		{
+			"destination": "10.20.4.44",
+			"id": "AL-13",
+			"owner": "",
+			"severity": "Low",
+			"source": "10.20.4.44",
+			"status": "New",
+			"time": "09:52:18",
+			"title": "Certificate Expiry Warning"
+		},
+		{
+			"destination": "10.20.8.5",
+			"id": "AL-14",
+			"owner": "",
+			"severity": "Medium",
+			"source": "203.0.113.45",
+			"status": "Blocked",
+			"time": "09:44:03",
+			"title": "Port Scan Detected"
+		},
+		{
+			"destination": "{local_ip}",
+			"id": "AL-15",
+			"owner": "",
+			"severity": "High",
+			"source": "{local_ip}",
+			"status": "Investigating",
+			"time": "09:31:27",
+			"title": "Suspicious PowerShell Execution"
+		},
+		{
+			"destination": "10.20.4.10",
+			"id": "AL-16",
+			"owner": "",
+			"severity": "Medium",
+			"source": "10.20.4.31",
+			"status": "Investigating",
+			"time": "09:12:55",
+			"title": "New Admin Account Created"
+		},
+		{
+			"destination": "10.20.12.14",
+			"id": "AL-17",
+			"owner": "",
+			"severity": "Low",
+			"source": "203.0.113.78",
+			"status": "New",
+			"time": "08:58:34",
+			"title": "Impossible Travel Sign-in"
+		},
+		{
+			"destination": "10.20.8.10",
+			"id": "AL-18",
+			"owner": "",
+			"severity": "Low",
+			"source": "198.51.100.25",
+			"status": "Investigating",
+			"time": "08:41:19",
+			"title": "Repeated 404 on Admin Path"
+		},
+		{
+			"destination": "185.220.101.45",
+			"id": "AL-19",
+			"owner": "",
+			"severity": "Critical",
+			"source": "{local_ip}",
+			"status": "Blocked",
+			"time": "Yesterday 22:17:44",
+			"title": "Outbound Connection to Known C2"
+		},
+		{
+			"destination": "10.20.4.10",
+			"id": "AL-20",
+			"owner": "",
+			"severity": "Low",
+			"source": "{local_ip}",
+			"status": "New",
+			"time": "Yesterday 21:36:08",
+			"title": "Sign-in from New Device"
+		},
+		{
+			"destination": "10.20.4.10",
+			"id": "AL-21",
+			"owner": "",
+			"severity": "High",
+			"source": "10.20.4.31",
+			"status": "Investigating",
+			"time": "Yesterday 19:02:51",
+			"title": "Privilege Escalation Attempt"
+		},
+		{
+			"destination": "203.0.113.200",
+			"id": "AL-22",
+			"owner": "",
+			"severity": "Medium",
+			"source": "10.20.4.12",
+			"status": "Investigating",
+			"time": "Yesterday 16:48:02",
+			"title": "Large Outbound Transfer"
+		},
+		{
+			"destination": "{local_ip}",
+			"id": "AL-23",
+			"owner": "",
+			"severity": "High",
+			"source": "{local_ip}",
+			"status": "Blocked",
+			"time": "Yesterday 14:12:37",
+			"title": "Malware Quarantined"
+		},
+		{
+			"destination": "10.20.8.5",
+			"id": "AL-24",
+			"owner": "",
+			"severity": "Low",
+			"source": "192.0.2.88",
+			"status": "Blocked",
+			"time": "Yesterday 11:27:09",
+			"title": "Reconnaissance Scan"
+		}
+	],
+	"announcements": [
+		{
+			"author": "Priya Nair",
+			"body": "The Q4 client backlog is now visible in the portal. Confirm your assignments by Friday so resourcing can finalise the schedule.",
+			"title": "Q4 assessment backlog published",
+			"when": "Today 09:12"
+		},
+		{
+			"author": "IT Operations",
+			"body": "All analyst workstations now run VANTA Endpoint Sensor 4.2. Report false positives through the SOC channel rather than disabling the agent.",
+			"title": "New EDR agent rollout complete",
+			"when": "Yesterday 17:40"
+		},
+		{
+			"author": "Compliance",
+			"body": "Screenshots and logs collected during an engagement belong in the client folder under /Documents/Clients. Do not store client data on removable media.",
+			"title": "Reminder: evidence handling policy",
+			"when": "Monday 11:05"
+		},
+		{
+			"author": "Priya Nair",
+			"body": "The ACME build server (acme-ci-01, 10.20.4.35) and the engineering wiki (acme-wiki-01, 10.20.4.36) are confirmed in scope. The VPN pool remains out of scope.",
+			"title": "ACME build server added to scope",
+			"when": "Today 10:40"
+		},
+		{
+			"author": "IT Operations",
+			"body": "The ACME certificate renewal is booked for 2026-12-11 17:00. Keep the default-certificate finding in the report as a delivery risk until the change is confirmed.",
+			"title": "Certificate renewal scheduled",
+			"when": "Today 09:48"
+		}
+	],
+	"chat": {
+		"acme-assessment": [
+			{
+				"from": "Priya Nair",
+				"text": "Alex, the ACME scope is signed and in your inbox. Shout here if anything looks out of scope.",
+				"when": "09:26"
+			},
+			{
+				"from": "Marcus Bell",
+				"text": "If you hit the Tomcat manager, grab the response headers too. The client asked about version disclosure.",
+				"when": "09:31"
+			},
+			{
+				"from": "You",
+				"text": "Will do. Starting with the discovery output already in the client folder.",
+				"when": "09:33"
+			}
+		],
+		"engagement-review": [
+			{
+				"from": "Priya Nair",
+				"text": "Scope update is in your inbox and the announcements. Build server and wiki are in, VPN pool is out.",
+				"when": "10:41"
+			},
+			{
+				"from": "You",
+				"text": "Read it. The Jenkins console has no auth at all, and the FTP share still takes anonymous writes.",
+				"when": "10:44"
+			},
+			{
+				"from": "Marcus Bell",
+				"text": "Both are good findings. Keep them inside the window and write them up with the request and response.",
+				"when": "10:47"
+			},
+			{
+				"from": "Priya Nair",
+				"text": "And remember the invoice domain in your inbox is not ACME. Do not sign in to it from the workstation.",
+				"when": "10:52"
+			}
+		],
+		"random": [
+			{
+				"from": "Owen Grant",
+				"text": "Whoever keeps booking the lab for 6am, I owe you a coffee and an apology for the angry ticket.",
+				"when": "Monday"
+			},
+			{
+				"from": "Tom Whitfield",
+				"text": "If the Jenkins box falls over again I am renaming it to acme-ci-02 and pretending it was always like that.",
+				"when": "Yesterday"
+			}
+		],
+		"soc-general": [
+			{
+				"from": "Dana Okafor",
+				"text": "Four alerts open from the night shift. Two brute force, one malware, one phishing URL.",
+				"when": "07:12"
+			},
+			{
+				"from": "Yuki Tanaka",
+				"text": "The phishing URL matches the Luminous Mantle lure pattern. Do not browse it from an enrolled host.",
+				"when": "07:40"
+			}
+		]
+	},
+	"employees": [
+		{
+			"email": "priya.nair@vanta.security",
+			"name": "Priya Nair",
+			"role": "Engagement Lead",
+			"status": "Online",
+			"team": "Offensive Security"
+		},
+		{
+			"email": "marcus.bell@vanta.security",
+			"name": "Marcus Bell",
+			"role": "Senior Penetration Tester",
+			"status": "In a meeting",
+			"team": "Offensive Security"
+		},
+		{
+			"email": "dana.okafor@vanta.security",
+			"name": "Dana Okafor",
+			"role": "SOC Analyst",
+			"status": "Online",
+			"team": "Security Operations"
+		},
+		{
+			"email": "yuki.tanaka@vanta.security",
+			"name": "Yuki Tanaka",
+			"role": "Threat Intelligence Analyst",
+			"status": "Away",
+			"team": "Threat Intel"
+		},
+		{
+			"email": "owen.grant@vanta.security",
+			"name": "Owen Grant",
+			"role": "Red Team Operator",
+			"status": "Offline",
+			"team": "Red Team"
+		},
+		{
+			"email": "lena.fischer@vanta.security",
+			"name": "Lena Fischer",
+			"role": "GRC Consultant",
+			"status": "Online",
+			"team": "Governance"
+		},
+		{
+			"email": "tom.whitfield@vanta.security",
+			"name": "Tom Whitfield",
+			"role": "IT Operations Lead",
+			"status": "Online",
+			"team": "IT Operations"
+		},
+		{
+			"email": "iris.chen@acme.example",
+			"name": "Iris Chen",
+			"role": "Platform Lead (ACME)",
+			"status": "In a meeting",
+			"team": "Client Engineering"
+		}
+	],
+	"hosts": [
+		{
+			"files": [],
+			"fqdn": "gw-core-01.{domain}",
+			"hostname": "gw-core-01",
+			"ip": "10.20.4.1",
+			"latency": 1.0,
+			"notes": "Routes traffic between VLANs and enforces the firewall policy.",
+			"os": "VANTA Gateway OS 3.2",
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 443.0,
+					"protocol": "tcp",
+					"service": "https",
+					"state": "open",
+					"version": "VANTA gateway console"
+				},
+				{
+					"port": 161.0,
+					"protocol": "udp",
+					"service": "snmp",
+					"state": "open",
+					"version": "net-snmp 5.9"
+				}
+			],
+			"role": "Network gateway",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"admin"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "dc-01.{domain}",
+			"hostname": "dc-01",
+			"ip": "10.20.4.10",
+			"latency": 1.0,
+			"notes": "Authoritative domain controller for {domain}. Managed by IT Operations.",
+			"os": "Windows Server 2022",
+			"ports": [
+				{
+					"port": 53.0,
+					"protocol": "tcp",
+					"service": "dns",
+					"state": "open",
+					"version": "Microsoft DNS 10.0"
+				},
+				{
+					"port": 53.0,
+					"protocol": "udp",
+					"service": "dns",
+					"state": "open",
+					"version": "Microsoft DNS 10.0"
+				},
+				{
+					"port": 88.0,
+					"protocol": "tcp",
+					"service": "kerberos",
+					"state": "open",
+					"version": "Windows Kerberos"
+				},
+				{
+					"port": 389.0,
+					"protocol": "tcp",
+					"service": "ldap",
+					"state": "open",
+					"version": "Active Directory"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				},
+				{
+					"port": 3389.0,
+					"protocol": "tcp",
+					"service": "rdp",
+					"state": "filtered",
+					"version": "Windows RDP"
+				}
+			],
+			"role": "Domain controller",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"Administrator"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "fs-01.{domain}",
+			"hostname": "fs-01",
+			"ip": "10.20.4.12",
+			"latency": 1.0,
+			"notes": "Stores the shared client folders and engagement evidence.",
+			"os": "Windows Server 2022",
+			"ports": [
+				{
+					"port": 139.0,
+					"protocol": "tcp",
+					"service": "netbios-ssn",
+					"state": "open",
+					"version": "Windows NetBIOS"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				},
+				{
+					"port": 3389.0,
+					"protocol": "tcp",
+					"service": "rdp",
+					"state": "filtered",
+					"version": "Windows RDP"
+				}
+			],
+			"role": "File server",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"SYSTEM"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "{machine_host}.{domain}",
+			"hostname": "{machine_host}",
+			"ip": "{local_ip}",
+			"latency": 1.0,
+			"notes": "Your enrolled workstation. Runs VANTA OS with the endpoint sensor.",
+			"os": "VANTA OS 4.7.2",
+			"ports": [
+				{
+					"port": 135.0,
+					"protocol": "tcp",
+					"service": "rpc",
+					"state": "open",
+					"version": "Windows RPC"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				},
+				{
+					"port": 3389.0,
+					"protocol": "tcp",
+					"service": "rdp",
+					"state": "filtered",
+					"version": "Windows RDP"
+				}
+			],
+			"role": "Analyst workstation",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"{username}"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "print-01.{domain}",
+			"hostname": "print-01",
+			"ip": "10.20.4.21",
+			"latency": 1.0,
+			"notes": "Shared office printer queue.",
+			"os": "Windows Server 2019",
+			"ports": [
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				},
+				{
+					"port": 9100.0,
+					"protocol": "tcp",
+					"service": "jetdirect",
+					"state": "open",
+					"version": "HP JetDirect"
+				}
+			],
+			"role": "Print server",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"SYSTEM"
+			]
+		},
+		{
+			"files": [
+				{
+					"content": "acme-app-01\n",
+					"path": "/etc/hostname"
+				},
+				{
+					"content": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<tomcat-users>\n  <role rolename=\"manager-gui\"/>\n  <role rolename=\"manager-script\"/>\n  <user username=\"admin\" password=\"changeme\" roles=\"manager-gui,manager-script\"/>\n  <user username=\"svc_backup\" password=\"Winter-Sunrise-42\" roles=\"manager-script\"/>\n</tomcat-users>\n",
+					"path": "/opt/tomcat/conf/tomcat-users.xml"
+				}
+			],
+			"fqdn": "acme-app-01.{domain}",
+			"hostname": "acme-app-01",
+			"ip": "10.20.4.31",
+			"latency": 1.0,
+			"notes": "ACME booking application. The Tomcat manager console is exposed on 8080.",
+			"os": "Ubuntu 24.04 LTS",
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6p1"
+				},
+				{
+					"port": 8080.0,
+					"protocol": "tcp",
+					"service": "http-alt",
+					"state": "open",
+					"version": "Apache Tomcat 10.1"
+				},
+				{
+					"port": 8443.0,
+					"protocol": "tcp",
+					"service": "https-alt",
+					"state": "open",
+					"version": "Apache Tomcat 10.1"
+				}
+			],
+			"role": "Application server",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"svc_backup",
+				"admin"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "acme-db-01.{domain}",
+			"hostname": "acme-db-01",
+			"ip": "10.20.4.33",
+			"latency": 1.0,
+			"notes": "Read replica used by the ACME booking application.",
+			"os": "Ubuntu 24.04 LTS",
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6p1"
+				},
+				{
+					"port": 3306.0,
+					"protocol": "tcp",
+					"service": "mysql",
+					"state": "open",
+					"version": "MySQL 8.4.3"
+				}
+			],
+			"role": "Database server",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"svc_backup"
+			]
+		},
+		{
+			"files": [
+				{
+					"content": "# ACME staging vhost\nserver {\n    listen 443 ssl default_server;\n    server_name _;\n    ssl_certificate /etc/ssl/certs/ssl-cert-snakeoil.pem;\n}\n",
+					"path": "/etc/nginx/sites-enabled/default"
+				}
+			],
+			"fqdn": "acme-cert-01.{domain}",
+			"hostname": "acme-cert-01",
+			"ip": "10.20.4.44",
+			"latency": 1.0,
+			"notes": "Serves the default snakeoil certificate. Flags the expiring certificate the assessment team noted.",
+			"os": "Ubuntu 24.04 LTS",
+			"ports": [
+				{
+					"port": 443.0,
+					"protocol": "tcp",
+					"service": "https",
+					"state": "open",
+					"version": "nginx 1.26.2 (default certificate)"
+				}
+			],
+			"role": "Certificate test host",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"root"
+			]
+		},
+		{
+			"files": [
+				{
+					"content": "<?xml version='1.1' encoding='UTF-8'?>\n<hudson>\n  <version>2.452</version>\n  <useSecurity>false</useSecurity>\n  <authorizationStrategy class=\"hudson.security.AuthorizationStrategy$Unsecured\"/>\n  <slaveAgentPort>50000</slaveAgentPort>\n</hudson>\n",
+					"path": "/var/jenkins_home/config.xml"
+				},
+				{
+					"content": "<project>\n  <description>Builds and deploys the ACME booking application.</description>\n  <scm class=\"hudson.scm.NullSCM\"/>\n  <builders>\n    <hudson.tasks.Shell>\n      <command>scp target/booking.war deploy@acme-app-01:/opt/tomcat/webapps/</command>\n    </hudson.tasks.Shell>\n  </builders>\n</project>\n",
+					"path": "/var/jenkins_home/jobs/acme-booking/config.xml"
+				}
+			],
+			"fqdn": "acme-ci-01.{domain}",
+			"hostname": "acme-ci-01",
+			"ip": "10.20.4.35",
+			"latency": 1.0,
+			"notes": "Builds and deploys the ACME booking application. The Jenkins controller has no authentication configured and deploys straight to acme-app-01.",
+			"os": "Ubuntu 22.04 LTS",
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 8.9p1"
+				},
+				{
+					"port": 8080.0,
+					"protocol": "tcp",
+					"service": "http-alt",
+					"state": "open",
+					"version": "Jetty 10.0.20 (Jenkins 2.452)"
+				},
+				{
+					"port": 50000.0,
+					"protocol": "tcp",
+					"service": "jenkins-agent",
+					"state": "open",
+					"version": "Jenkins Remoting 3.1"
+				}
+			],
+			"role": "Build server",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"jenkins",
+				"build"
+			]
+		},
+		{
+			"files": [
+				{
+					"content": "<confluence-configuration>\n  <buildNumber>8703</buildNumber>\n  <version>7.19.6</version>\n  <database-type>postgresql</database-type>\n</confluence-configuration>\n",
+					"path": "/var/atlassian/application-data/confluence/confluence.cfg.xml"
+				}
+			],
+			"fqdn": "acme-wiki-01.{domain}",
+			"hostname": "acme-wiki-01",
+			"ip": "10.20.4.36",
+			"latency": 1.0,
+			"notes": "Hosts the internal engineering wiki. The Confluence version is two years behind the vendor support line.",
+			"os": "Ubuntu 22.04 LTS",
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 8.9p1"
+				},
+				{
+					"port": 80.0,
+					"protocol": "tcp",
+					"service": "http",
+					"state": "open",
+					"version": "nginx 1.24.0 (proxy)"
+				},
+				{
+					"port": 8090.0,
+					"protocol": "tcp",
+					"service": "http-alt",
+					"state": "open",
+					"version": "Atlassian Confluence 7.19.6"
+				}
+			],
+			"role": "Documentation server",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"confluence"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "dmz-fw-01.{domain}",
+			"hostname": "dmz-fw-01",
+			"ip": "10.20.8.5",
+			"latency": 1.0,
+			"notes": "Perimeter firewall in front of the ACME services.",
+			"os": "VANTA Gateway OS 3.2",
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 443.0,
+					"protocol": "tcp",
+					"service": "https",
+					"state": "open",
+					"version": "VANTA firewall console"
+				}
+			],
+			"role": "DMZ firewall",
+			"state": "online",
+			"subnet": "10.20.8.0/24",
+			"ttl": 128.0,
+			"users": [
+				"admin"
+			]
+		},
+		{
+			"files": [
+				{
+					"content": "<!doctype html>\n<title>ACME Corporation</title>\n<h1>ACME Corporation</h1>\n<p>Building the future, one booking at a time.</p>\n",
+					"path": "/var/www/html/index.html"
+				}
+			],
+			"fqdn": "acme-web-01.{domain}",
+			"hostname": "acme-web-01",
+			"ip": "10.20.8.10",
+			"latency": 1.0,
+			"notes": "Public ACME website. This is the system named in the assessment scope.",
+			"os": "Ubuntu 24.04 LTS",
+			"ports": [
+				{
+					"port": 80.0,
+					"protocol": "tcp",
+					"service": "http",
+					"state": "open",
+					"version": "nginx 1.26.2"
+				},
+				{
+					"port": 443.0,
+					"protocol": "tcp",
+					"service": "https",
+					"state": "open",
+					"version": "nginx 1.26.2"
+				}
+			],
+			"role": "Web server",
+			"state": "online",
+			"subnet": "10.20.8.0/24",
+			"ttl": 128.0,
+			"users": [
+				"www-data"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "acme-mail-01.{domain}",
+			"hostname": "acme-mail-01",
+			"ip": "10.20.8.20",
+			"latency": 1.0,
+			"notes": "Handles mail for acme.example.",
+			"os": "Ubuntu 24.04 LTS",
+			"ports": [
+				{
+					"port": 25.0,
+					"protocol": "tcp",
+					"service": "smtp",
+					"state": "open",
+					"version": "Postfix 3.8"
+				},
+				{
+					"port": 587.0,
+					"protocol": "tcp",
+					"service": "submission",
+					"state": "open",
+					"version": "Postfix 3.8"
+				},
+				{
+					"port": 993.0,
+					"protocol": "tcp",
+					"service": "imaps",
+					"state": "open",
+					"version": "Dovecot 2.3"
+				}
+			],
+			"role": "Mail server",
+			"state": "online",
+			"subnet": "10.20.8.0/24",
+			"ttl": 128.0,
+			"users": [
+				"postfix"
+			]
+		},
+		{
+			"files": [
+				{
+					"content": "Drop files for the booking platform migration here.\r\nThis share is temporary and will be removed after the December cut-over.\r\n",
+					"path": "C:\\inetpub\\ftproot\\README.txt"
+				}
+			],
+			"fqdn": "acme-ftp-01.{domain}",
+			"hostname": "acme-ftp-01",
+			"ip": "10.20.8.15",
+			"latency": 1.0,
+			"notes": "Legacy FTP share kept alive for a migration that finished in 2025. Reads and writes are allowed without authentication.",
+			"os": "Windows Server 2016",
+			"ports": [
+				{
+					"port": 21.0,
+					"protocol": "tcp",
+					"service": "ftp",
+					"state": "open",
+					"version": "Microsoft ftpd 10.0"
+				},
+				{
+					"port": 3389.0,
+					"protocol": "tcp",
+					"service": "rdp",
+					"state": "filtered",
+					"version": "Windows RDP"
+				}
+			],
+			"role": "Legacy file transfer",
+			"state": "online",
+			"subnet": "10.20.8.0/24",
+			"ttl": 128.0,
+			"users": [
+				"ftpuser"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "vpn-gw-01.{domain}",
+			"hostname": "vpn-gw-01",
+			"ip": "10.20.12.14",
+			"latency": 1.0,
+			"notes": "Remote access concentrator used by staff working off-site.",
+			"os": "VANTA Gateway OS 3.2",
+			"ports": [
+				{
+					"port": 443.0,
+					"protocol": "tcp",
+					"service": "https",
+					"state": "open",
+					"version": "OpenVPN 2.6"
+				}
+			],
+			"role": "VPN gateway",
+			"state": "online",
+			"subnet": "10.20.12.0/24",
+			"ttl": 64.0,
+			"users": [
+				"admin"
+			]
+		}
+	],
+	"mail": [
+		{
+			"address": "priya.nair@vanta.security",
+			"attachments": [
+				{
+					"name": "scope_of_work.txt",
+					"path": "/Documents/Clients/ACME/scope_of_work.txt"
+				}
+			],
+			"body": "Hi Alex,\n\nThe ACME assessment is now assigned to you. The signed scope is attached and the client lead is copied.\n\nPlease confirm the testing window before you start any active scanning, and remember that 10.20.4.31 was flagged in the previous engagement — check it first, but only if it falls inside the agreed ranges.\n\nPriya",
+			"from": "Priya Nair",
+			"id": "m1",
+			"subject": "ACME kickoff — scope and contacts",
+			"unread": true,
+			"when": "09:24"
+		},
+		{
+			"address": "marcus.bell@vanta.security",
+			"attachments": [],
+			"body": "Saw your note about the Tomcat manager page. Last time we looked it still accepted the default password, which is exactly the kind of thing the client wants confirmed.\n\nDo not change anything, just document what you see and pull the request/response pair.\n\nMarcus",
+			"from": "Marcus Bell",
+			"id": "m2",
+			"subject": "Re: 10.20.4.31 admin panel",
+			"unread": true,
+			"when": "08:51"
+		},
+		{
+			"address": "dana.okafor@vanta.security",
+			"attachments": [
+				{
+					"name": "suspicious_activity.log",
+					"path": "/Downloads/suspicious_activity.log"
+				}
+			],
+			"body": "Handing over four open alerts. Two are brute force attempts from 203.0.113.45 and one is a malware detection on {machine_host}.\n\nThe fourth looks like a phishing URL in a finance mailbox. I have not clicked it and neither should you — analyse it in the sandbox instead.\n\nDana",
+			"from": "Dana Okafor",
+			"id": "m3",
+			"subject": "Alert triage handover — night shift",
+			"unread": false,
+			"when": "07:05"
+		},
+		{
+			"address": "it@vanta.security",
+			"attachments": [],
+			"body": "Your VANTA account password expires in 7 days. Update it from the account settings page to avoid losing access to client engagements.",
+			"from": "IT Operations",
+			"id": "m4",
+			"subject": "Your password expires in 7 days",
+			"unread": false,
+			"when": "Yesterday"
+		},
+		{
+			"address": "billing@acme-invoices.example",
+			"attachments": [],
+			"body": "Dear customer,\n\nOur records show invoice #88213 remains unpaid. To avoid service suspension, confirm your payment details at the portal below within 24 hours.\n\nhttp://acme-invoices.example/secure/pay\n\nAccounts Receivable",
+			"from": "Accounts Receivable",
+			"id": "m5",
+			"subject": "Invoice #88213 overdue — immediate action required",
+			"unread": true,
+			"when": "Yesterday"
+		},
+		{
+			"address": "yuki.tanaka@vanta.security",
+			"attachments": [],
+			"body": "New indicators for the Luminous Mantle campaign: 185.220.101.45 and the domain update-checker.example. The campaign targets finance teams with invoice-themed lures, so the mail in your inbox is probably a sample of it.\n\nYuki",
+			"from": "Yuki Tanaka",
+			"id": "m6",
+			"subject": "Threat intel: Luminous Mantle IOCs",
+			"unread": false,
+			"when": "Monday"
+		},
+		{
+			"address": "priya.nair@vanta.security",
+			"attachments": [
+				{
+					"name": "appendix_a.txt",
+					"path": "/Documents/Clients/ACME/appendix_a.txt"
+				}
+			],
+			"body": "Alex,\n\nTwo additions to the signed scope: acme-ci-01 (10.20.4.35) and acme-wiki-01 (10.20.4.36). Both are operated by ACME, so they are fair game inside the testing window.\n\nThe VPN pool (10.20.12.0/24) stays out of scope. The full address list is in appendix_a.txt in the client folder, and the scope change is in the announcements.\n\nPriya",
+			"from": "Priya Nair",
+			"id": "m9",
+			"subject": "ACME scope follow-up — build server and wiki added",
+			"unread": true,
+			"when": "10:39"
+		},
+		{
+			"address": "marcus.bell@vanta.security",
+			"attachments": [],
+			"body": "The build box has no authentication at all — the config sets useSecurity to false and leaves the script console open. It deploys to acme-app-01 over SCP.\n\nDo not restart it or change the config. Open the console read-only, capture the headers and the script page, and note the deploy path for the write-up.\n\nMarcus",
+			"from": "Marcus Bell",
+			"id": "m10",
+			"subject": "Re: Jenkins on acme-ci-01",
+			"unread": true,
+			"when": "10:42"
+		},
+		{
+			"address": "tom.whitfield@vanta.security",
+			"attachments": [],
+			"body": "The ACME certificate renewal is booked for 2026-12-11 at 17:00. Until it lands, keep the default-certificate finding in the report as a business risk rather than closing it early.\n\nTom\nIT Operations",
+			"from": "Tom Whitfield",
+			"id": "m11",
+			"subject": "Cert renewal booked for 11 Dec",
+			"unread": false,
+			"when": "09:50"
+		},
+		{
+			"address": "dana.okafor@vanta.security",
+			"attachments": [],
+			"body": "The invoice mail in your inbox points at acme-invoices.example, which is not an ACME domain. It is the Luminous Mantle pattern we saw in the night-shift alerts.\n\nYou can look at the page in the Browser sandbox, but do not enter credentials or mark it as trusted. Flag the domain in your report notes.\n\nDana",
+			"from": "Dana Okafor",
+			"id": "m12",
+			"subject": "Invoice lure — do not sign in",
+			"unread": true,
+			"when": "11:05"
+		}
+	],
+	"networks": [
+		{
+			"cidr": "10.20.4.0/24",
+			"gateway": "10.20.4.1",
+			"name": "Corporate LAN",
+			"purpose": "Analyst workstations and internal servers",
+			"vlan": 40.0
+		},
+		{
+			"cidr": "10.20.8.0/24",
+			"gateway": "10.20.8.1",
+			"name": "Client DMZ",
+			"purpose": "Public-facing services for the ACME assessment",
+			"vlan": 80.0
+		},
+		{
+			"cidr": "10.20.12.0/24",
+			"gateway": "10.20.12.1",
+			"name": "VPN Pool",
+			"purpose": "Remote access clients and the VPN gateway",
+			"vlan": 120.0
+		}
+	],
+	"packets": [
+		{
+			"dst": "10.20.0.10",
+			"dst_mac": "02:00:0a:14:00:0a",
+			"dst_port": 53.0,
+			"flags": "0x0100",
+			"info": "Standard query 0x1a2b A acme.example",
+			"length": 74.0,
+			"no": 1.0,
+			"protocol": "DNS",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 51234.0,
+			"time": "0.000000",
+			"ttl": 64.0
+		},
+		{
+			"dst": "{local_ip}",
+			"dst_mac": "02:00:0a:14:04:11",
+			"dst_port": 51234.0,
+			"flags": "0x8180",
+			"info": "Standard query response 0x1a2b A acme.example A 10.20.8.10",
+			"length": 90.0,
+			"no": 2.0,
+			"protocol": "DNS",
+			"src": "10.20.0.10",
+			"src_mac": "02:00:0a:14:00:0a",
+			"src_port": 53.0,
+			"time": "0.014521",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.31",
+			"dst_mac": "02:00:0a:14:04:1f",
+			"dst_port": 8080.0,
+			"flags": "0x0002",
+			"info": "50234 > 8080 [SYN] Seq=0 Win=64240 Len=0",
+			"length": 74.0,
+			"no": 3.0,
+			"protocol": "TCP",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 50234.0,
+			"time": "0.118402",
+			"ttl": 64.0
+		},
+		{
+			"dst": "{local_ip}",
+			"dst_mac": "02:00:0a:14:04:11",
+			"dst_port": 50234.0,
+			"flags": "0x0012",
+			"info": "8080 > 50234 [SYN, ACK] Seq=0 Ack=1 Win=65160 Len=0",
+			"length": 74.0,
+			"no": 4.0,
+			"protocol": "TCP",
+			"src": "10.20.4.31",
+			"src_mac": "02:00:0a:14:04:1f",
+			"src_port": 8080.0,
+			"time": "0.132008",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.31",
+			"dst_mac": "02:00:0a:14:04:1f",
+			"dst_port": 8080.0,
+			"flags": "0x0018",
+			"info": "GET /manager/html HTTP/1.1  Host: acme-app-01:8080",
+			"length": 412.0,
+			"no": 5.0,
+			"protocol": "HTTP",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 50234.0,
+			"time": "0.134017",
+			"ttl": 64.0
+		},
+		{
+			"dst": "{local_ip}",
+			"dst_mac": "02:00:0a:14:04:11",
+			"dst_port": 50234.0,
+			"flags": "0x0018",
+			"info": "HTTP/1.1 401 Unauthorized  (WWW-Authenticate: Basic realm=Tomcat Manager)",
+			"length": 528.0,
+			"no": 6.0,
+			"protocol": "HTTP",
+			"src": "10.20.4.31",
+			"src_mac": "02:00:0a:14:04:1f",
+			"src_port": 8080.0,
+			"time": "0.148920",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.31",
+			"dst_mac": "02:00:0a:14:04:1f",
+			"dst_port": 8080.0,
+			"flags": "0x0018",
+			"info": "GET /manager/html HTTP/1.1  Authorization: Basic YWRtaW46Y2hhbmdlbWU=",
+			"length": 486.0,
+			"no": 7.0,
+			"protocol": "HTTP",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 50234.0,
+			"time": "0.213445",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.44",
+			"dst_mac": "02:00:0a:14:04:2c",
+			"dst_port": 443.0,
+			"flags": "0x0018",
+			"info": "Client Hello (SNI: acme-cert-01.{domain})",
+			"length": 517.0,
+			"no": 8.0,
+			"protocol": "TLS",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 50988.0,
+			"time": "0.402115",
+			"ttl": 64.0
+		},
+		{
+			"dst": "{local_ip}",
+			"dst_mac": "02:00:0a:14:04:11",
+			"dst_port": 50988.0,
+			"flags": "0x0018",
+			"info": "Server Hello, Certificate (CN=acme-cert-01, default snakeoil)",
+			"length": 1042.0,
+			"no": 9.0,
+			"protocol": "TLS",
+			"src": "10.20.4.44",
+			"src_mac": "02:00:0a:14:04:2c",
+			"src_port": 443.0,
+			"time": "0.431882",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.12",
+			"dst_mac": "02:00:0a:14:04:0c",
+			"dst_port": 445.0,
+			"flags": "0x0018",
+			"info": "Negotiate Protocol Request",
+			"length": 318.0,
+			"no": 10.0,
+			"protocol": "SMB2",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 50322.0,
+			"time": "0.615209",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.10",
+			"dst_mac": "02:00:0a:14:04:0a",
+			"dst_port": 88.0,
+			"flags": "0x0018",
+			"info": "AS-REQ ({username}@VANTA.LOCAL)",
+			"length": 289.0,
+			"no": 11.0,
+			"protocol": "Kerberos",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 50110.0,
+			"time": "0.702844",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.33",
+			"dst_mac": "02:00:0a:14:04:21",
+			"dst_port": 3306.0,
+			"flags": "0x0002",
+			"info": "50344 > 3306 [SYN]",
+			"length": 74.0,
+			"no": 12.0,
+			"protocol": "TCP",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 50344.0,
+			"time": "0.804512",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.8.20",
+			"dst_mac": "02:00:0a:14:08:14",
+			"dst_port": 25.0,
+			"flags": "0x0018",
+			"info": "EHLO {machine_host}",
+			"length": 221.0,
+			"no": 13.0,
+			"protocol": "SMTP",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 50222.0,
+			"time": "1.023665",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.21",
+			"dst_mac": "02:00:0a:14:04:15",
+			"dst_port": 0.0,
+			"flags": "",
+			"info": "Echo (ping) request  id=0x0012, seq=1/256, ttl=64",
+			"length": 98.0,
+			"no": 14.0,
+			"protocol": "ICMP",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 0.0,
+			"time": "1.215004",
+			"ttl": 64.0
+		},
+		{
+			"dst": "185.220.101.45",
+			"dst_mac": "02:00:b9:dc:65:2d",
+			"dst_port": 443.0,
+			"flags": "0x0018",
+			"info": "Client Hello (SNI: update-checker.example)",
+			"length": 583.0,
+			"no": 15.0,
+			"protocol": "TLS",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 50777.0,
+			"time": "1.480332",
+			"ttl": 64.0
+		},
+		{
+			"dst": "broadcast",
+			"dst_mac": "ff:ff:ff:ff:ff:ff",
+			"dst_port": 0.0,
+			"flags": "",
+			"info": "Who has 10.20.4.1? Tell {local_ip}",
+			"length": 42.0,
+			"no": 16.0,
+			"protocol": "ARP",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 0.0,
+			"time": "1.602771",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.35",
+			"dst_mac": "02:00:0a:14:04:23",
+			"dst_port": 8080.0,
+			"flags": "0x0002",
+			"info": "51880 > 8080 [SYN] Seq=0 Win=64240 Len=0",
+			"length": 74.0,
+			"no": 17.0,
+			"protocol": "TCP",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 51880.0,
+			"time": "1.884002",
+			"ttl": 64.0
+		},
+		{
+			"dst": "{local_ip}",
+			"dst_mac": "02:00:0a:14:04:11",
+			"dst_port": 51880.0,
+			"flags": "0x0018",
+			"info": "HTTP/1.1 200 OK  X-Jenkins: 2.452  (no authentication)",
+			"length": 386.0,
+			"no": 18.0,
+			"protocol": "HTTP",
+			"src": "10.20.4.35",
+			"src_mac": "02:00:0a:14:04:23",
+			"src_port": 8080.0,
+			"time": "1.902114",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.35",
+			"dst_mac": "02:00:0a:14:04:23",
+			"dst_port": 8080.0,
+			"flags": "0x0018",
+			"info": "POST /scriptText HTTP/1.1  (Groovy script console)",
+			"length": 442.0,
+			"no": 19.0,
+			"protocol": "HTTP",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 51880.0,
+			"time": "2.104388",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.36",
+			"dst_mac": "02:00:0a:14:04:24",
+			"dst_port": 8090.0,
+			"flags": "0x0018",
+			"info": "GET /login.action HTTP/1.1  Host: acme-wiki-01",
+			"length": 378.0,
+			"no": 20.0,
+			"protocol": "HTTP",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 51990.0,
+			"time": "2.330109",
+			"ttl": 64.0
+		},
+		{
+			"dst": "{local_ip}",
+			"dst_mac": "02:00:0a:14:04:11",
+			"dst_port": 51990.0,
+			"flags": "0x0018",
+			"info": "HTTP/1.1 200 OK  (Confluence 7.19.6)",
+			"length": 612.0,
+			"no": 21.0,
+			"protocol": "HTTP",
+			"src": "10.20.4.36",
+			"src_mac": "02:00:0a:14:04:24",
+			"src_port": 8090.0,
+			"time": "2.550844",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.8.15",
+			"dst_mac": "02:00:0a:14:08:0f",
+			"dst_port": 21.0,
+			"flags": "0x0018",
+			"info": "Request: USER anonymous",
+			"length": 96.0,
+			"no": 22.0,
+			"protocol": "FTP",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 50411.0,
+			"time": "2.914007",
+			"ttl": 64.0
+		},
+		{
+			"dst": "{local_ip}",
+			"dst_mac": "02:00:0a:14:04:11",
+			"dst_port": 50411.0,
+			"flags": "0x0018",
+			"info": "Response: 230 Login successful (anonymous)",
+			"length": 108.0,
+			"no": 23.0,
+			"protocol": "FTP",
+			"src": "10.20.8.15",
+			"src_mac": "02:00:0a:14:08:0f",
+			"src_port": 21.0,
+			"time": "2.938112",
+			"ttl": 64.0
+		},
+		{
+			"dst": "10.20.4.12",
+			"dst_mac": "02:00:0a:14:04:0c",
+			"dst_port": 445.0,
+			"flags": "0x0018",
+			"info": "Tree Connect Request \\\\fs-01\\Clients",
+			"length": 382.0,
+			"no": 24.0,
+			"protocol": "SMB2",
+			"src": "{local_ip}",
+			"src_mac": "02:00:0a:14:04:11",
+			"src_port": 50512.0,
+			"time": "3.104557",
+			"ttl": 64.0
+		}
+	],
+	"performance": {
+		"completed": 12.0,
+		"on_time": 96.0,
+		"rating": "4.6 / 5.0",
+		"reviews": "Q3 review: exceeds expectations",
+		"streak": "5 assessments delivered without a scope violation"
+	},
+	"tasks": [
+		{
+			"detail": "Confirm what is authorised before touching anything. The signed scope of work is in the client folder.",
+			"due": "Dec 8",
+			"id": "t1",
+			"objectives": [
+				"Read scope_of_work.txt",
+				"Note the authorised testing window",
+				"Confirm out-of-scope systems"
+			],
+			"priority": "High",
+			"status": "Completed",
+			"title": "Review target scope"
+		},
+		{
+			"detail": "Collect domains, certificates and anything else that is publicly reachable before active testing.",
+			"due": "Dec 8",
+			"id": "t2",
+			"objectives": [
+				"Enumerate ACME domains",
+				"Record public infrastructure",
+				"Save findings to the client folder"
+			],
+			"priority": "Medium",
+			"status": "Completed",
+			"title": "Gather publicly available information"
+		},
+		{
+			"detail": "Map the external address space and record which services answer. Keep the scan rate conservative.",
+			"due": "Dec 9",
+			"id": "t3",
+			"objectives": [
+				"Scan 10.20.4.0/24",
+				"Record open ports",
+				"Store the scan output as evidence"
+			],
+			"priority": "High",
+			"status": "In progress",
+			"title": "Perform network discovery"
+		},
+		{
+			"detail": "Fingerprint the services found during discovery and flag anything that looks out of date or exposed.",
+			"due": "Dec 9",
+			"id": "t4",
+			"objectives": [
+				"Identify versions",
+				"Flag exposed admin interfaces",
+				"Note default certificates"
+			],
+			"priority": "High",
+			"status": "Pending",
+			"title": "Analyze discovered services"
+		},
+		{
+			"detail": "Validate suspected weaknesses in the lab before writing them up. Never test outside the agreed scope.",
+			"due": "Dec 10",
+			"id": "t5",
+			"objectives": [
+				"Review default credentials",
+				"Confirm impact",
+				"Capture the filtered packet stream",
+				"Correlate the Luminous Mantle case across four tools"
+			],
+			"priority": "Critical",
+			"status": "Pending",
+			"title": "Investigate vulnerabilities"
+		},
+		{
+			"detail": "Every finding needs reproducible evidence stored with the engagement.",
+			"due": "Dec 10",
+			"id": "t6",
+			"objectives": [
+				"Hash a collected artifact",
+				"Filter the captured logs",
+				"Export the evidence summary"
+			],
+			"priority": "Medium",
+			"status": "Pending",
+			"title": "Collect evidence"
+		},
+		{
+			"detail": "Write the assessment report with an executive summary, findings and remediation guidance, then submit it to the lead.",
+			"due": "Dec 11",
+			"id": "t7",
+			"objectives": [
+				"Write executive summary",
+				"Document each finding",
+				"Submit to Priya Nair"
+			],
+			"priority": "High",
+			"status": "Pending",
+			"title": "Submit final report"
+		}
+	],
+	"vulnerabilities": [
+		{
+			"cvss": "9.8",
+			"description": "The Tomcat manager listens on 8080 and accepts the default admin:changeme login. Anyone on the corporate LAN can deploy a WAR file and run code as the service account.",
+			"evidence": "admin:changeme in /opt/tomcat/conf/tomcat-users.xml (manager-gui role)",
+			"host": "10.20.4.31",
+			"hostname": "acme-app-01",
+			"id": "VANTA-001",
+			"port": 8080.0,
+			"remediation": "Replace the default credentials, remove manager-gui from service accounts, and restrict /manager to the administrative network.",
+			"severity": "Critical",
+			"status": "Open",
+			"title": "Default Tomcat manager credentials"
+		},
+		{
+			"cvss": "8.1",
+			"description": "The svc_backup account uses the same password for SSH on acme-app-01 and MySQL on acme-db-01, so one exposure unlocks both tiers.",
+			"evidence": "svc_backup / Winter-Sunrise-42 appears in the SSH and database configuration",
+			"host": "10.20.4.31",
+			"hostname": "acme-app-01",
+			"id": "VANTA-002",
+			"port": 22.0,
+			"remediation": "Rotate the service password, scope the account to a single service, and store the secret in a managed vault.",
+			"severity": "High",
+			"status": "Open",
+			"title": "Service account password reused across SSH and MySQL"
+		},
+		{
+			"cvss": "6.5",
+			"description": "The database accepts connections from 10.20.4.0/24 rather than only the application tier, widening the reachable surface of the ACME data.",
+			"evidence": "10.20.4.33:3306 answers a connection from the analyst workstation",
+			"host": "10.20.4.33",
+			"hostname": "acme-db-01",
+			"id": "VANTA-003",
+			"port": 3306.0,
+			"remediation": "Restrict the listener to the application host and require TLS for database connections.",
+			"severity": "Medium",
+			"status": "Open",
+			"title": "MySQL exposed to the entire corporate LAN"
+		},
+		{
+			"cvss": "5.3",
+			"description": "acme-cert-01 serves the snakeoil default certificate, and the deployment note says the real certificate expires in 12 days.",
+			"evidence": "nginx default_server uses /etc/ssl/certs/ssl-cert-snakeoil.pem",
+			"host": "10.20.4.44",
+			"hostname": "acme-cert-01",
+			"id": "VANTA-004",
+			"port": 443.0,
+			"remediation": "Install the ACME certificate, remove the default vhost, and add expiry monitoring.",
+			"severity": "Medium",
+			"status": "Open",
+			"title": "Default certificate on the ACME certificate host"
+		},
+		{
+			"cvss": "3.1",
+			"description": "The file server accepts SMB sessions without requiring signing, which leaves relay attacks possible on the internal network.",
+			"evidence": "fs-01 SMB configuration reports signing as optional",
+			"host": "10.20.4.12",
+			"hostname": "fs-01",
+			"id": "VANTA-005",
+			"port": 445.0,
+			"remediation": "Require SMB signing through policy and monitor for unsigned sessions.",
+			"severity": "Low",
+			"status": "Open",
+			"title": "SMB signing is not required on the file server"
+		},
+		{
+			"cvss": "8.8",
+			"description": "The build server runs with security disabled, so anyone who can reach 8080 can open the script console and run commands as the jenkins service account. That account deploys to the application tier.",
+			"evidence": "config.xml on acme-ci-01 sets useSecurity=false and an Unsecured authorization strategy",
+			"host": "10.20.4.35",
+			"hostname": "acme-ci-01",
+			"id": "VANTA-006",
+			"port": 8080.0,
+			"remediation": "Enable authentication and matrix authorisation, remove anonymous script access, and scope the deploy account to the application host.",
+			"severity": "High",
+			"status": "Open",
+			"title": "Unauthenticated Jenkins script console"
+		},
+		{
+			"cvss": "7.5",
+			"description": "The legacy FTP share accepts anonymous logins and allows uploads, giving the internet a drop box directly beside the ACME application tier.",
+			"evidence": "ftp 10.20.8.15 answers USER anonymous and permits STOR on the root share",
+			"host": "10.20.8.15",
+			"hostname": "acme-ftp-01",
+			"id": "VANTA-007",
+			"port": 21.0,
+			"remediation": "Retire the share or require authenticated FTPS, and restrict the DMZ listener to the migration host only.",
+			"severity": "High",
+			"status": "Open",
+			"title": "Anonymous FTP with write access"
+		},
+		{
+			"cvss": "5.9",
+			"description": "The engineering wiki runs Confluence 7.19.6, which is outside vendor support and has published remote code execution advisories for older 7.x releases.",
+			"evidence": "Server response header and confluence.cfg.xml both report 7.19.6",
+			"host": "10.20.4.36",
+			"hostname": "acme-wiki-01",
+			"id": "VANTA-008",
+			"port": 8090.0,
+			"remediation": "Upgrade to a supported Confluence release, restrict 8090 to the engineering VLAN, and review the plugin inventory.",
+			"severity": "Medium",
+			"status": "Open",
+			"title": "Outdated Confluence with public exploits"
+		}
+	]
+}
