@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-13 · Branch `main` · HEAD `95f88fa`, the recovery batch is the next commit
+Last updated: 2026-12-13 · Branch `main` · HEAD `5428753`, the internet/OS-depth batch is the next commit
 
 ---
 
@@ -64,6 +64,17 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
+- **Phase 6 of the fourth list is in.** The internet is shared: `content/internet.json`
+  supplies a search engine, a paste site, a code host, a company page and a
+  profile that all name the same person and domain, and `web_search()` joins
+  them by username and domain. The browser opens an unresolved address as a
+  search-results page, and every page it opens is recorded in saved browser
+  history. Linux hosts now carry real `/etc/shadow` hashes (MD5, SHA-1 and
+  SHA-256), `/etc/sudoers`, `/etc/cron.d`, `journald` and `authorized_keys`,
+  plus `chmod`, `chown`, `sudo`, `journalctl` and `cron` in the remote shell.
+  The Event Viewer has a PowerShell channel. The Case File has a read-only
+  Forensics tab (browser history, USB history, deleted files, Linux host
+  summary, collected files). Save format is **13**.
 - **Phase 5 of the fourth list is in.** Backup, recovery and cloud are state,
   not prose. A pack may carry backup `jobs` with versions, RPO/RTO, integrity
   and off-site copies; Computer Management has a Backup & Recovery page that
@@ -115,15 +126,16 @@ Source plans (read for intent, not as a task list):
   client estates**, a web proxy inspector sits inside the Browser, segmented
   networks need a jump host, a config fix over SSH remediates the finding, and
   the launcher previews a pack and can import a community JSON file.
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **431 passes,
-  `FAILS=0`**, no script errors; `tests/golden_path_check.tscn` **374 passes,
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **435 passes,
+  `FAILS=0`**, no script errors; `tests/golden_path_check.tscn` **413 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
   `ENGAGEMENTS=9`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
-  **`PERF_FAILS=0`** (session 18 ms, save 2 ms);
+  **`PERF_FAILS=0`** (session 23 ms, save 3 ms);
   `tests/locale_stress_check.tscn` **`LOCALE_FAILS=0`**. The screenshot-diff
   check was **not run**; the topology map, the domain pages, the Network view,
-  `net`, the Detection Rules view, the Backup & Recovery page and the Cloud
-  Console have not been seen on screen.
+  `net`, the Detection Rules view, the Backup & Recovery page, the Cloud
+  Console, the Forensics tab and the browser search page have not been seen on
+  screen.
 - **Nine packs, seven worlds.** `VANTA-2026-0417` and `0433` are the ACME
   assessments; `0451` is the ACME incident; `0462` is Northgate Clinic
   (ransomware triage and restore, 172.16.10.0/24), `0478` is Meridian Pay (API
@@ -141,13 +153,13 @@ Source plans (read for intent, not as a task list):
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
   shift summary. They have not been seen on a real GPU at another window size.
-- Save format is **12**. Triage, containment, finding validation, firewall
+- Save format is **13**. Triage, containment, finding validation, firewall
   rules, scheduled tasks, the campaign, the Case File's hypotheses, the hosts a
   scan has discovered, the detection rules with their fired flags, the pack
   events that already ran, the backup jobs with their versions and the files a
-  restore fixed, the cloud account and its fixes, and the domain's groups,
-  shares, mapped drives and
-  sessions are saved. The report is scored, the
+  restore fixed, the cloud account and its fixes, the domain's groups,
+  shares, mapped drives and sessions, and the forensics block (browser
+  history, USB history, deleted files) are saved. The report is scored, the
   day advances only on request, and the case chain, terminal history and report
   review are saved.
 - Local playthrough 2026-12-08 (Windows host, 1920×1080, driven through
@@ -417,6 +429,28 @@ engagement packs, 25 interface strings**.
   the named files' content at session start, and `incident_contained()` refuses
   while `encrypted_paths` is not empty. `backup_summary()` reports jobs,
   versions, verified, off-site, RPO/RTO and an At risk/Healthy status.
+- **Shared internet.** `content/internet.json` carries two sites
+  (`SearchLens`, `PasteShelf`) and seven pages of five kinds: search, paste,
+  code, company and profile. `_merge_internet()` adds them to `web_pages`/
+  `web_sites`, and `web_search()` reads a term index first, then page text, so
+  `m.torres` joins the paste (`pastebin/raw/8f2a`), the profile
+  (`devhub/u/mtorres`), the repository and the ACME team page. The Browser
+  turns an unresolved address into a search-results page. `note_web_visit()`
+  keeps the saved history the Case File reads.
+- **Linux depth.** A remote host's tree now includes `/etc/shadow` with real
+  digests (the passwords are wordlist entries, so `crack` recovers them),
+  `/etc/sudoers`, `/etc/cron.d/telemetry` and `/etc/cron.d/backup`,
+  `/var/log/journal/app.log` (the telemetry unit stopping), `/var/log/auth.log`
+  and `/home/<owner>/.ssh/authorized_keys`. Every node carries a mode and an
+  owner. `remote_chmod()`, `remote_chown()`, `remote_sudo_check()`,
+  `remote_journal()`, `remote_cron_rows()` and `remote_shadow_rows()` read or
+  change them; the remote shell exposes `chmod`, `chown`, `sudo` (refused by
+  name for a standard account), `journalctl`, `cron` and `crack`.
+- **Forensics.** `forensics_report()` is a read-only reading of the session:
+  saved browser history, `usb_history`, `deleted_files` (filled by
+  `delete_item()`), visited Linux hosts with shadow/sudo/cron/key counts, and
+  the collected file list. The Case File's Forensics tab renders it and has no
+  control that writes.
 - **Cloud console.** A pack's `cloud` block carries provider, account, region,
   buckets (public flag), users (admin/MFA), keys (scope, age), roles, VMs
   (public address) and an audit list. `cloud_findings()` derives the open
@@ -440,14 +474,15 @@ engagement packs, 25 interface strings**.
 - One save per mode: `user://session.save` (normal), `session.learning.save`,
   `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
   A sandbox experiment can never overwrite the live engagement.
-- `SAVE_VERSION = 12`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
+- `SAVE_VERSION = 13`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
   version at a time, adding the keys each build expects (objectives, reviewed,
   settings, learning assessments, onboarding, engagement, report review, case
   steps, terminal history, then `soc`, `firewall`, `schedule`, `campaign`, the
   Case File's `casefile` block, the `topology` block with discovered hosts, the
   `domain` block with groups, shares, drives and sessions, the `detection`
-  rule list with the pack's fired `incident_events`, and the `backup` and
-  `cloud` blocks)
+  	  rule list with the pack's fired `incident_events`, the `backup` and
+	  `cloud` blocks, and the `forensics` block with browser history, USB
+	  history and deleted files)
 - **Ordering trap (pack).** `load_game()` must know the save's engagement id
   *before* `_build_session_defaults()`, or the default pack's hosts and alert
   queue are built and kept. It now reads `engagement` from the payload first;
@@ -482,8 +517,8 @@ engagement packs, 25 interface strings**.
 - Learning Mode auto-opens the guide; Sandbox Mode skips career/report
   consequences and supports snapshot export/import.
 - An engagement pack supplies framing (client, title, lead, deadline, scope,
-  brief, tracks, victory) and its scenario file supplies the machine. Six packs
-  now cover four client estates; each one is data, not a second simulation.
+  brief, tracks, victory) and its scenario file supplies the machine. Nine packs
+  now cover several client estates; each one is data, not a second simulation.
   The launcher shows a preview card (track, client, difficulty, shift length)
   and imports a community pack from `user://engagements` after checking it.
 - `engagement_seed` shifts task due dates deterministically from the player
@@ -813,9 +848,11 @@ topology and DNS, domain and shares, detection rules and events, recovery and
 cloud, shared internet and OS depth, then polish and the `OSState` split — and
 says why sections 15, 16, 17 and most of 14 are not planned. **Phases 1 (the
 Case File app), 2 (topology, DNS and routing), 3 (domain, shares and group
-policy), 4 (detection rules and conditional events) and 5 (recovery, the cloud
-console and three new engagement types) are done.** Phase 6 (shared internet
-and OS depth) is the next batch. Nothing else in the plan is built.
+policy), 4 (detection rules and conditional events), 5 (recovery, the cloud
+console and three new engagement types) and 6 (shared internet, Linux depth, a
+PowerShell channel and the read-only Forensics view) are done.** Phase 7
+(polish and the `OSState` split) is the next batch. Nothing else in the plan is
+built.
 
 1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
@@ -839,9 +876,9 @@ and OS depth) is the next batch. Nothing else in the plan is built.
     the `telemetry` scheduled task and binary name, because the task list is
     still seeded rather than pack data. A pack key for the task row would let a
     clinic ransomware job look different from the ACME beacon.
-10. **Give the password audit a real shadow file.** `crack` reads MD5/SHA-1/
-    SHA-256 `user:hash` dumps; the remote hosts still write `x` in
-    `/etc/shadow`, so the Linux path is a database-dump puzzle only.
+10. ~~Give the password audit a real shadow file.~~ Done in phase 6: a Linux
+    host's `/etc/shadow` carries real MD5/SHA-1/SHA-256 digests and `crack`
+    recovers the wordlist entry, locally and over SSH.
 
 Original ranking, kept for the reasoning behind each fix:
 
@@ -895,6 +932,66 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-13 — Phase 6: shared internet, Linux depth and forensics**
+Built the sixth phase of `plans/Next-Improvements-Plan.md`. The names a player
+finds in one place now lead to the others, and a Linux host is a filesystem a
+player can read and change rather than a port list.
+
+1. **Shared internet.** `content/internet.json` holds SearchLens and PasteShelf
+   plus seven pages of five kinds (search, paste, code, company, profile).
+   `_merge_internet()` weaves them into `web_pages`/`web_sites`, keeping the
+   extra `kind`, `user` and `domain` fields. `web_search()` reads the term index
+   first, then page text, and returns at most eight hits. `m.torres` joins the
+   paste, the profile, the repository and the ACME team page; the paste, the
+   profile and the team page link to each other.
+2. **Browser.** An address that does not resolve becomes a search-results page
+   (`search:<query>`) with one card per hit, and every opened page calls
+   `OSState.note_web_visit()`, so the history is saved rather than window-local.
+3. **Linux depth.** `_build_remote_host()` now writes `/etc/shadow` (root
+   SHA-256, then MD5, SHA-1 and SHA-256 for the host's users, all wordlist
+   entries so `crack` recovers them), `/etc/sudoers`, `/etc/cron.d/telemetry`,
+   `/etc/cron.d/backup`, `/var/log/journal/app.log` (the telemetry unit
+   stopping), `/var/log/auth.log` and `/home/<owner>/.ssh/authorized_keys`.
+   `_remote_seed_meta()` gives every node a mode and an owner.
+4. **Remote shell.** New `chmod`, `chown`, `sudo`, `journalctl`, `cron` and
+   `crack`. `remote_chmod()` accepts 3-4 octal digits only and both changes log
+   an Endpoint event; `remote_sudo_check()` allows root and the host's first
+   account and refuses a standard account by name, logging the refusal; `ls`
+   prints the mode and owner, so a change is visible.
+5. **PowerShell channel.** Two seeded events (script-block download cradle and
+   a Defender preference attempt) with source `PowerShell`, so the Event
+   Viewer's source picker gains a channel without a new screen.
+6. **Forensics view.** `forensics_report()` reads browser history, USB history,
+   deleted files (recorded by `delete_item()`), every visited Linux host's
+   shadow/sudo/cron/key/auth counts and the collected file list. The Case File
+   has a `forensics` tab that renders it with no buttons; state is only read.
+7. **Save.** `SAVE_VERSION` 12 → 13, adding a `forensics` block. A format 12
+   save opens with an empty history, USB list and deleted list.
+8. **Checks.** Validator: internet JSON parses, unique sites and page keys,
+   every page names a real site, every link and index target resolves, all five
+   page kinds exist, the profile names its user and the company page its
+   domain; a lab Linux host carries shadow hashes in all three digests,
+   authorized_keys, cron jobs and a journal that shows the stop, chmod/chown
+   round-trip and refuse a bad mode, sudo allows the first account and refuses
+   the second, and the shadow is a crack target; the PowerShell channel exists;
+   the forensics report is read-only and reads history. Golden: the search
+   joins the three pages, an unknown search is empty, every internet link
+   resolves, shadow hashes crack, chmod/chown change and survive `ls` values,
+   journalctl shows the service stop, cron and keys list, PowerShell has
+   entries, the forensics report holds browser/USB/deleted rows, the deleted
+   file appears after `delete_item`, the state survives a reload, and a format
+   12 save upgrades with an empty forensics view.
+
+Checks run at HEAD: validator `CONTENT_FAILS=0 ENGAGEMENTS=9 STRINGS=25
+WARNINGS=0`; golden **413 passes, `GOLDEN_FAILS=0`**; locale
+**`LOCALE_FAILS=0`**; perf **`PERF_FAILS=0`** (session 23 ms, save 3 ms).
+Harness **435 passes,
+`FAILS=0`**, no script errors (the new cases build the Forensics tab and run an
+address that becomes a search). **Unverified:** the Forensics tab, the
+search-results page and the new remote-shell output have not been viewed (no
+display in the Cloud VM); the screenshot-diff check was not run.
+
 
 **2026-12-13 — Phase 5: recovery, cloud and three new worlds**
 Built the fifth phase of `plans/Next-Improvements-Plan.md`. A ransomware pack

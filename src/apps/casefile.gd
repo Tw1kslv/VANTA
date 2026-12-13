@@ -10,7 +10,7 @@ const CARD := Color("#161a24")
 const LINE := Color("#2b3140")
 const DIM := Color("#a6adbb")
 
-const TABS := [["overview", "Overview"], ["timeline", "Timeline"], ["evidence", "Evidence"], ["hypotheses", "Hypotheses"]]
+const TABS := [["overview", "Overview"], ["timeline", "Timeline"], ["evidence", "Evidence"], ["forensics", "Forensics"], ["hypotheses", "Hypotheses"]]
 const SOURCES := ["All", "Event log", "Alert", "Evidence", "Packet", "Mail"]
 
 var _tab := "overview"
@@ -146,6 +146,8 @@ func _refresh() -> void:
 			_build_timeline()
 		"evidence":
 			_build_evidence()
+		"forensics":
+			_build_forensics()
 		"hypotheses":
 			_build_hypotheses()
 		_:
@@ -299,6 +301,76 @@ func _build_evidence() -> void:
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(detail)
 		v.add_child(Ui.gap(4))
+
+# Read-only on purpose: the report mirrors what the machine already holds. It
+# offers no buttons that change state, so evidence is collected in the tools
+# and only read here.
+func _build_forensics() -> void:
+	var report := OSState.forensics_report()
+	_body.add_child(Ui.label("READ-ONLY · collected from the machine, never written here", 9, DIM))
+
+	var browser := _card()
+	_body.add_child(browser[0])
+	var bv: VBoxContainer = browser[1]
+	var history: Array = report["browser"]
+	bv.add_child(Ui.label("BROWSER HISTORY · %d PAGES" % history.size(), 9, DIM))
+	if history.is_empty():
+		bv.add_child(Ui.dim("No page has been opened in the Browser yet.", 10))
+	for raw in history:
+		var row: Dictionary = raw
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		line.add_child(Ui.pill(String(row.get("kind", "page")), Ui.ACCENT))
+		var title := Ui.label(String(row.get("title", "")), 10, Ui.TEXT)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		line.add_child(title)
+		line.add_child(Ui.label(String(row.get("when", "")), 9, DIM))
+		bv.add_child(line)
+
+	var usb := _card()
+	_body.add_child(usb[0])
+	var uv: VBoxContainer = usb[1]
+	var devices: Array = report["usb"]
+	uv.add_child(Ui.label("USB HISTORY · %d EVENTS" % devices.size(), 9, DIM))
+	if devices.is_empty():
+		uv.add_child(Ui.dim("No removable device has been seen on this machine.", 10))
+	for raw in devices:
+		var row: Dictionary = raw
+		uv.add_child(_row(String(row.get("device", "")), "%s · %s · %s · %s" % [String(row.get("action", "")), String(row.get("path", "")), String(row.get("user", "")), String(row.get("when", ""))]))
+
+	var deleted := _card()
+	_body.add_child(deleted[0])
+	var dv: VBoxContainer = deleted[1]
+	var gone: Array = report["deleted"]
+	dv.add_child(Ui.label("DELETED FILES · %d" % gone.size(), 9, DIM))
+	if gone.is_empty():
+		dv.add_child(Ui.dim("Nothing has been deleted this shift.", 10))
+	for raw in gone:
+		var row: Dictionary = raw
+		dv.add_child(_row(String(row.get("name", "")), "%s · %s bytes · %s · %s" % [String(row.get("path", "")), str(int(row.get("size", 0))), String(row.get("by", "")), String(row.get("when", ""))]))
+
+	var linux := _card()
+	_body.add_child(linux[0])
+	var lv: VBoxContainer = linux[1]
+	var hosts: Array = report["linux"]
+	lv.add_child(Ui.label("LINUX HOSTS · %d" % hosts.size(), 9, DIM))
+	if hosts.is_empty():
+		lv.add_child(Ui.dim("Open a remote shell on a Linux host to add it here.", 10))
+	for raw in hosts:
+		var h: Dictionary = raw
+		lv.add_child(_row(String(h.get("hostname", "")), "%s · %d shadow accounts · %d cron jobs · %d keys · %d auth lines" % [String(h.get("ip", "")), int(h.get("accounts", 0)), int(h.get("cron", 0)), (h.get("keys", []) as Array).size(), int(h.get("auth", 0))]))
+
+	var images := _card()
+	_body.add_child(images[0])
+	var iv: VBoxContainer = images[1]
+	var files: Array = report["images"]
+	iv.add_child(Ui.label("COLLECTED FILES · %d" % files.size(), 9, DIM))
+	if files.is_empty():
+		iv.add_child(Ui.dim("Hash a file or record a finding to add it here.", 10))
+	for raw in files:
+		var row: Dictionary = raw
+		iv.add_child(_row(String(row.get("name", "")), String(row.get("hash", "")) + " · " + String(row.get("when", ""))))
 
 func _evidence_icon(kind: String) -> String:
 	match kind:

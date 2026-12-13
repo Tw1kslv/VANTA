@@ -1,0 +1,78 @@
+{
+	"sites": [
+		{"id": "searchlens", "name": "SearchLens", "url": "searchlens.example", "icon": "search", "tint": "#8cc0ff", "tag": "Search engine", "home": "searchlens/home", "note": "Public web search."},
+		{"id": "pastebin", "name": "PasteShelf", "url": "pasteshelf.example", "icon": "notes", "tint": "#ffc65c", "tag": "Paste site", "home": "pastebin/home", "note": "Anonymous text pastes. Nothing here is deleted quickly."}
+	],
+	"pages": [
+		{"key": "searchlens/home", "site": "searchlens", "path": "/", "title": "SearchLens — search the open web", "tag": "Search engine", "kind": "search", "blocks": [
+			{"t": "h", "text": "Search the open web"},
+			{"t": "p", "text": "Type a name, a domain or a phrase in the address bar. The browser runs the query against every page the simulation carries."},
+			{"t": "kv", "k": "Saved query", "v": "m.torres"},
+			{"t": "p", "text": "A username and a domain are often enough to join a paste, a repository and a company page into one person."}
+		], "links": [{"label": "Search m.torres", "to": "searchlens/q/mtorres"}]},
+		{"key": "searchlens/q/mtorres", "site": "searchlens", "path": "/q/m.torres", "title": "Results for m.torres", "tag": "Search engine", "kind": "search", "blocks": [
+			{"t": "h", "text": "3 results for m.torres"},
+			{"t": "p", "text": "PasteShelf — pastes by m.torres"},
+			{"t": "p", "text": "DevHub — m.torres profile and repositories"},
+			{"t": "p", "text": "ACME — team page listing m.torres"}
+		], "links": [
+			{"label": "PasteShelf paste", "to": "pastebin/raw/8f2a"},
+			{"label": "DevHub profile", "to": "devhub/u/mtorres"},
+			{"label": "ACME team page", "to": "acme/team"}
+		]},
+		{"key": "pastebin/home", "site": "pastebin", "path": "/", "title": "PasteShelf — recent pastes", "tag": "Paste site", "kind": "paste", "blocks": [
+			{"t": "h", "text": "Recent public pastes"},
+			{"t": "p", "text": "Pastes are public by default. A paste that carries a credential is a leak the moment it is saved."},
+			{"t": "kv", "k": "8f2a", "v": "deploy notes · posted by m.torres"}
+		], "links": [{"label": "Open paste 8f2a", "to": "pastebin/raw/8f2a"}]},
+		{"key": "pastebin/raw/8f2a", "site": "pastebin", "path": "/raw/8f2a", "title": "Paste 8f2a — deploy notes", "tag": "Paste site", "kind": "paste", "user": "m.torres", "domain": "devhub.example", "blocks": [
+			{"t": "h", "text": "deploy notes (do not share)"},
+			{"t": "code", "text": "DEPLOY_HOST=10.50.4.20\nDEPLOY_USER=deploy\nTOKEN=devhub_pat_8f2a2c\n# staging uses the same key as production until the rotation"},
+			{"t": "kv", "k": "Posted by", "v": "m.torres"},
+			{"t": "kv", "k": "Pasted", "v": "Yesterday 18:42"},
+			{"t": "p", "text": "The poster also keeps a public repository on DevHub. The paste and the repository carry the same username."}
+		], "links": [
+			{"label": "m.torres on DevHub", "to": "devhub/u/mtorres"},
+			{"label": "Search m.torres", "to": "searchlens/q/mtorres"}
+		]},
+		{"key": "devhub/u/mtorres", "site": "devhub", "path": "/u/mtorres", "title": "m.torres — DevHub profile", "tag": "Profile", "kind": "profile", "user": "m.torres", "domain": "devhub.example", "blocks": [
+			{"t": "h", "text": "m.torres"},
+			{"t": "kv", "k": "Display name", "v": "Maya Torres"},
+			{"t": "kv", "k": "Company", "v": "Meridian Pay"},
+			{"t": "kv", "k": "Email", "v": "m.torres@meridianpay.example"},
+			{"t": "kv", "k": "Joined", "v": "2024-02-11"},
+			{"t": "p", "text": "Public repositories: meridian-api, deploy-scripts. One repository is pushed from a workstation that also pasted deploy notes."}
+		], "links": [
+			{"label": "meridian-api", "to": "devhub/repo/meridian-api"},
+			{"label": "The deploy paste", "to": "pastebin/raw/8f2a"},
+			{"label": "ACME team page", "to": "acme/team"}
+		]},
+		{"key": "devhub/repo/meridian-api", "site": "devhub", "path": "/repo/meridian-api", "title": "meridian-api — README", "tag": "Code host", "kind": "code", "user": "m.torres", "domain": "devhub.example", "blocks": [
+			{"t": "h", "text": "meridian-api"},
+			{"t": "p", "text": "Payments API client. The deploy script reads a token from the environment and never writes it to disk — except in one commit."},
+			{"t": "code", "text": "git clone https://devhub.example/mtorres/meridian-api.git\ncd meridian-api && ./deploy.sh --staging"},
+			{"t": "kv", "k": "Language", "v": "Python 3.12"},
+			{"t": "kv", "k": "Last push", "v": "Yesterday 18:40"}
+		], "links": [
+			{"label": "Back to the profile", "to": "devhub/u/mtorres"},
+			{"label": "Search meridian-api", "to": "searchlens/q/mtorres"}
+		]},
+		{"key": "acme/team", "site": "acme", "path": "/team", "title": "The ACME platform team", "tag": "Public website", "kind": "company", "domain": "acme.example", "blocks": [
+			{"t": "h", "text": "The people behind the platform"},
+			{"t": "p", "text": "ACME publishes the platform team so clients know who to ask for. Each name links to the person's public profile."},
+			{"t": "kv", "k": "Platform lead", "v": "Maya Torres · m.torres"},
+			{"t": "kv", "k": "Build and release", "v": "Sam Ali · s.ali"},
+			{"t": "kv", "k": "Security contact", "v": "security@acme.example"}
+		], "links": [
+			{"label": "m.torres profile", "to": "devhub/u/mtorres"},
+			{"label": "Back to ACME", "to": "acme/home"}
+		]}
+	],
+	"index": [
+		{"term": "m.torres", "pages": ["pastebin/raw/8f2a", "devhub/u/mtorres", "acme/team", "devhub/repo/meridian-api"]},
+		{"term": "mtorres", "pages": ["devhub/u/mtorres", "devhub/repo/meridian-api"]},
+		{"term": "meridianpay.example", "pages": ["devhub/u/mtorres"]},
+		{"term": "deploy key", "pages": ["pastebin/raw/8f2a", "devhub/repo/meridian-api"]},
+		{"term": "pasteshelf", "pages": ["pastebin/home", "pastebin/raw/8f2a"]}
+	]
+}

@@ -29,6 +29,8 @@ var _visited: Array = []
 var _downloads: Array = []
 var _console_note := ""
 var _console_output := ""
+var _search_query := ""
+var _search_results: Array = []
 # The inspector is the raw view of the request the browser made. It is part of
 # the browser rather than a separate app, so a page and its request pair sit
 # side by side.
@@ -306,6 +308,9 @@ func _render() -> void:
 	if _page_key.begins_with(FILE_PREFIX):
 		_render_local(_page_key.trim_prefix(FILE_PREFIX))
 		return
+	if _page_key.begins_with("search:"):
+		_render_search()
+		return
 	if _page_key == "acme/manager/html" or _page_key == "acme/script" or _page_key == "invoices/secure/pay":
 		_render_console()
 		return
@@ -534,6 +539,9 @@ func _remember_visit() -> void:
 		if _visited.size() > 12:
 			_visited.pop_back()
 		OSState.note_activity(0.4, 1.0, 6.0, "browser")
+	# The forensics view reads the state's list, not this window's list, so a
+	# page opened in any browser window is on the record.
+	OSState.note_web_visit(_page_key)
 
 func _sync_nav() -> void:
 	_back_button.disabled = _history.is_empty()
@@ -788,9 +796,48 @@ func _on_address(text: String) -> void:
 		return
 	var key := OSState.web_resolve(raw)
 	if key == "":
-		OSState.notify("That address does not resolve.")
+		var hits := OSState.web_search(raw)
+		if hits.is_empty():
+			OSState.notify("That address does not resolve and the search found nothing.")
+			return
+		_search_query = raw
+		_search_results = hits
+		_navigate("search:" + raw)
 		return
 	_navigate(key)
+
+# A search is a page too: it lists the pages that carry the name, and every
+# row opens the page it names.
+func _render_search() -> void:
+	_address.text = "search:" + _search_query
+	_sync_nav()
+	_status.text = "Search results · " + str(_search_results.size()) + " pages · " + _search_query
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_page_box.add_child(head)
+	var title := Ui.label("Results for " + _search_query, 20, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(title)
+	head.add_child(Ui.pill("Search", Ui.ACCENT))
+	_page_box.add_child(Ui.label("%d pages mention this. Open each one and look for the same username or domain." % _search_results.size(), 10, DIM))
+	for raw in _search_results:
+		var hit: Dictionary = raw
+		var card := CyberUi.card(LINE)
+		var v := CyberUi.inner(card, 12)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		var row_title := Ui.label(String(hit["title"]), 13, Ui.TEXT)
+		row_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(row_title)
+		row.add_child(Ui.pill(String(hit["tag"]), Ui.ACCENT))
+		v.add_child(CyberUi.mono_label(String(hit["url"]), 9, DIM))
+		var open := CyberUi.action_button("Open page", Ui.ACCENT)
+		open.pressed.connect(_navigate.bind(String(hit["key"])))
+		v.add_child(open)
+		_page_box.add_child(card)
 
 func _submit_address() -> void:
 	if _address != null:

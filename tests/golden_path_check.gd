@@ -160,7 +160,7 @@ func _ready() -> void:
 	_check(OSState.save_game(), "the SOC surface saves")
 	OSState.session_ready = false
 	_check(OSState.load_game(), "a format 7 save loads")
-	_check(int(OSState._payload()["version"]) == 12, "the save format is 12")
+	_check(int(OSState._payload()["version"]) == 13, "the save format is 13")
 	_check(OSState.is_ip_blocked("198.51.100.77"), "a blocked address survives a reload")
 	_check(String(OSState.alert_by_id(queued_id)["status"]) == "Investigating", "triage survives a reload")
 
@@ -637,7 +637,7 @@ func _ready() -> void:
 	_check(OSState.save_game(), "the detection state saves")
 	OSState.session_ready = false
 	_check(OSState.load_game(), "the detection save loads")
-	_check(int(OSState._payload()["version"]) == 12, "the save format is 12")
+	_check(int(OSState._payload()["version"]) == 13, "the save format is 13")
 	_check(int(OSState.detection_rule("dr-c2")["threshold"]) == 2, "a tuned threshold survives a reload")
 	_check(OSState.conditional_event_fired("halden-beacon-stopped"), "a fired event stays fired after a reload")
 	_check(OSState.is_host_isolated("ws-042"), "the isolation that fired it survives too")
@@ -692,9 +692,116 @@ func _ready() -> void:
 	OSState.session_ready = false
 	_check(OSState.load_game(), "a format 11 save opens")
 	_check(OSState.save_upgraded_from == 11, "the format 11 upgrade is reported")
-	_check(int(OSState._payload()["version"]) == 12, "the save format is 12")
+	_check(int(OSState._payload()["version"]) == 13, "the save format is 13")
 	_check(not OSState.cloud_findings().is_empty(), "an upgraded save starts with the pack's open findings")
 	_check(OSState.backup_rows().size() >= 1, "an upgraded save still has a backup job")
+
+	# --- Shared internet -----------------------------------------------------
+	# A name found in one place leads to the others: the search index, the paste,
+	# the code host, the company page and the profile name the same person.
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.start_session({"name": "Rae Okafor", "role": "OSINT Analyst", "mode": "normal", "engagement": "VANTA-2026-0489"})
+	var search := OSState.web_search("m.torres")
+	var search_keys: Array = []
+	for raw in search:
+		search_keys.append(String((raw as Dictionary)["key"]))
+	_check(search_keys.has("devhub/u/mtorres"), "a search finds the profile")
+	_check(search_keys.has("pastebin/raw/8f2a"), "the same search finds the paste")
+	_check(search_keys.has("acme/team"), "the same search finds the company page")
+	_check(OSState.web_search("pasteshelf").size() >= 2, "the search reaches the paste site")
+	_check(OSState.web_search("no-such-name-anywhere").is_empty(), "an unknown search returns nothing")
+	var paste := OSState.web_page("pastebin/raw/8f2a")
+	_check(String(paste.get("user", "")) == "m.torres", "the paste names its author")
+	var profile_page := OSState.web_page("devhub/u/mtorres")
+	_check(String(profile_page.get("domain", "")) == "devhub.example", "the profile names its domain")
+	var team := OSState.web_page("acme/team")
+	_check(String(team.get("domain", "")) == "acme.example", "the company page names its domain")
+	var internet := OSState._load_internet_json()
+	var broken_links := 0
+	for raw_page in internet.get("pages", []):
+		for raw_link in (raw_page as Dictionary).get("links", []):
+			if OSState.web_page(String((raw_link as Dictionary).get("to", ""))).is_empty():
+				broken_links += 1
+	_check(broken_links == 0, "every internet link resolves")
+
+	# --- Linux depth ---------------------------------------------------------
+	var linux_ip := ""
+	for raw_host in OSState.hosts:
+		var host: Dictionary = raw_host
+		var host_os := String(host.get("os", "")).to_lower()
+		if not (host_os.contains("linux") or host_os.contains("ubuntu") or host_os.contains("debian")):
+			continue
+		for raw_port in host.get("ports", []):
+			if int((raw_port as Dictionary).get("port", 0)) == 22:
+				linux_ip = String(host["ip"])
+				break
+		if linux_ip != "":
+			break
+	if linux_ip == "":
+		for raw_host in OSState.hosts:
+			var fallback_os := String((raw_host as Dictionary).get("os", "")).to_lower()
+			if fallback_os.contains("linux") or fallback_os.contains("ubuntu") or fallback_os.contains("debian"):
+				linux_ip = String((raw_host as Dictionary)["ip"])
+				break
+	_check(linux_ip != "", "a Linux host is in the estate")
+	if linux_ip != "":
+		var shadow := OSState.remote_shadow_rows(linux_ip)
+		_check(shadow.size() >= 2, "the Linux host keeps shadow hashes")
+		var hash_kinds: Dictionary = {}
+		for raw in shadow:
+			hash_kinds[String((raw as Dictionary)["kind"])] = true
+		_check(hash_kinds.has("MD5") and hash_kinds.has("SHA-1") and hash_kinds.has("SHA-256"), "shadow uses all three digests")
+		var audit := OSState.remote_crack_shadow(linux_ip)
+		_check((audit["found"] as Array).size() >= 1, "a weak shadow password is recovered")
+		var users: Array = OSState.host_by_ip(linux_ip)["users"]
+		_check(bool(OSState.remote_sudo_check(linux_ip, String(users[0]))["allowed"]), "the admin account holds sudo")
+		if users.size() > 1:
+			_check(not bool(OSState.remote_sudo_check(linux_ip, String(users[1]))["allowed"]), "a standard account is refused sudo")
+		_check(OSState.remote_chmod(linux_ip, "/tmp", "700") == "", "chmod accepts an octal mode")
+		_check(OSState.remote_mode(linux_ip, "/tmp") == "700", "chmod changes the mode")
+		_check(OSState.remote_chmod(linux_ip, "/tmp", "9999") != "", "chmod refuses a bad mode")
+		_check(OSState.remote_chown(linux_ip, "/tmp", "backup") == "", "chown accepts an owner")
+		_check(OSState.remote_owner(linux_ip, "/tmp") == "backup", "chown changes the owner")
+		var journal := OSState.remote_journal(linux_ip, "telemetry", 20)
+		var stopped := false
+		for raw in journal:
+			if String(raw).contains("Stopped telemetry-agent"):
+				stopped = true
+		_check(stopped, "journalctl shows the service stopping")
+		_check(not OSState.remote_cron_rows(linux_ip).is_empty(), "cron lists a job")
+		_check(not OSState.remote_authorized_keys(linux_ip, String(users[0])).is_empty(), "authorized_keys lists the deploy key")
+
+	# --- PowerShell channel and the forensics view ---------------------------
+	_check(OSState.event_sources().has("PowerShell"), "the Event Viewer has a PowerShell channel")
+	var ps_events := OSState.filtered_events("PowerShell", "")
+	_check(ps_events.size() >= 2, "the PowerShell channel has entries")
+	OSState.note_web_visit("devhub/u/mtorres")
+	var report := OSState.forensics_report()
+	_check(bool(report["read_only"]), "the forensics report is read-only")
+	_check((report["browser"] as Array).size() >= 1, "the report lists the browser history")
+	_check((report["usb"] as Array).size() >= 1, "the report lists the USB history")
+	var deleted_before := (report["deleted"] as Array).size()
+	OSState.make_folder("/", "Harness")
+	_check(OSState.write_file("/Harness/deleted.txt", "evidence"), "a file can be written for the delete test")
+	_check(OSState.delete_item("/Harness/deleted.txt"), "the file is deleted")
+	var after_delete := OSState.forensics_report()
+	_check((after_delete["deleted"] as Array).size() == deleted_before + 1, "the deleted file appears in the report")
+	_check(OSState.save_game(), "the forensics state saves")
+	OSState.session_ready = false
+	_check(OSState.load_game(), "the forensics save loads")
+	_check((OSState.forensics_report()["browser"] as Array).size() >= 1, "browser history survives a reload")
+	_check((OSState.forensics_report()["deleted"] as Array).size() >= 1, "the deleted list survives a reload")
+	# A format 12 save opens with an empty forensics view.
+	var v12: Dictionary = OSState._payload()
+	v12["version"] = 12
+	v12.erase("forensics")
+	_write_save("normal", v12)
+	OSState.session_ready = false
+	_check(OSState.load_game(), "a format 12 save opens")
+	_check(OSState.save_upgraded_from == 12, "the format 12 upgrade is reported")
+	_check(int(OSState._payload()["version"]) == 13, "the save format is 13")
+	_check((OSState.forensics_report()["browser"] as Array).is_empty(), "an upgraded save starts with no browser history")
 
 	# The three new packs are data only: each one must land its own estate, tasks
 	# and mail, so the loader is proven on three more worlds.

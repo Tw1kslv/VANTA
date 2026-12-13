@@ -316,6 +316,18 @@ func _ready() -> void:
 	_check(cloud_app._body.get_child_count() >= 1, "the cloud console builds its storage view")
 	cloud_app.queue_free()
 	await get_tree().process_frame
+	# The Forensics view is a reading of the session and offers nothing to press.
+	var case_forensics = load("res://src/apps/casefile.gd").new()
+	add_child(case_forensics)
+	await get_tree().process_frame
+	case_forensics._tab = "forensics"
+	case_forensics._refresh()
+	await get_tree().process_frame
+	_check(case_forensics._body.get_child_count() >= 5, "the case file builds the forensics view")
+	var forensics_buttons: Array = case_forensics._body.find_children("*", "Button", true, false)
+	_check(forensics_buttons.is_empty(), "the forensics view is read-only")
+	case_forensics.queue_free()
+	await get_tree().process_frame
 	# A scanner lead is not a finding until the probe proves it.
 	_check(not OSState.vuln_validated("VANTA-001"), "a finding starts unvalidated")
 	var lead_probe := OSState.validate_vuln("VANTA-001")
@@ -360,6 +372,9 @@ func _ready() -> void:
 	var browser_app = load("res://src/apps/browser.gd").new()
 	add_child(browser_app)
 	await get_tree().process_frame
+	browser_app._on_address("m.torres")
+	_check(String(browser_app._page_key).begins_with("search:"), "an unresolved address becomes a search")
+	_check(browser_app._search_results.size() >= 3, "the search joins the profile, the paste and the team page")
 	browser_app._page_key = "acme/manager/html"
 	browser_app._render()
 	var login_user := LineEdit.new()
@@ -1490,7 +1505,7 @@ func _ready() -> void:
 			var b := node as Button
 			if b.has_meta("tab"):
 				tabs.append(String(b.get_meta("tab")))
-		_check(tabs.size() == 4, "the case file has four views")
+		_check(tabs.size() == 5, "the case file has five views")
 		var timeline_tab: Button = app._tab_button("timeline")
 		await _click_now(main, timeline_tab.get_global_rect().get_center())
 		_check(String(app._tab) == "timeline", "the timeline tab opens")

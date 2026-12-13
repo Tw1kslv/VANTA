@@ -1,6 +1,11 @@
 {
   "archive": "archive list|new|entries|extract|delete manages ZIP archives.",
   "calc": "calc <expression> evaluates arithmetic with the Calculator app and records it in history.",
+  "chmod": "chmod <mode> <path> changes a remote file mode, e.g. chmod 640 /etc/shadow. The new mode shows in ls.",
+  "chown": "chown <owner> <path> changes the owner of a remote file or folder. Both changes are logged.",
+  "cron": "cron lists the jobs in /etc/cron.d on a remote host, with the schedule and the script each one runs.",
+  "journalctl": "journalctl [-u unit] reads the remote systemd journal. Use it to see when a service started, stopped or failed.",
+  "sudo": "sudo <command> runs a remote command only when /etc/sudoers grants the account the right. A standard account is refused and the attempt is logged.",
   "cat": "cat <file> prints a text file. Use it to read logs, scripts and notes without opening an application.",
   "cd": "cd <path> changes the shell's working directory. Relative paths resolve from the current directory; .. goes up one level.",
   "connect": "connect <host> is an alias for ssh with the current user name.",

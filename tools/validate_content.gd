@@ -462,6 +462,87 @@ func _ready() -> void:
 	for track in OSState.career_paths:
 		var fit := OSState.role_fit(String(track["id"]))
 		_check(fit >= 0 and fit <= 100, "role fit bounded: " + String(track["id"]))
+	# --- Shared internet -----------------------------------------------------
+	# The pages are data, so their joins need a check: every link and every
+	# index target must resolve, and the five page kinds must all exist.
+	var internet := OSState._load_internet_json()
+	_check(not internet.is_empty(), "content/internet.json parses")
+	var site_ids: Dictionary = {}
+	for raw_site in internet.get("sites", []):
+		var site: Dictionary = raw_site
+		var site_id := String(site.get("id", ""))
+		_check(site_id != "", "internet site has an id")
+		_check(not site_ids.has(site_id), "internet site id is unique: " + site_id)
+		site_ids[site_id] = true
+		_check(String(site.get("url", "")) != "", "internet site %s has a url" % site_id)
+		_check(OSState.web_page(String(site.get("home", ""))).size() > 0, "internet site %s has a home page" % site_id)
+	var kinds: Dictionary = {}
+	var page_keys: Dictionary = {}
+	for raw_page in internet.get("pages", []):
+		var page: Dictionary = raw_page
+		var key := String(page.get("key", ""))
+		_check(key != "", "internet page has a key")
+		_check(not page_keys.has(key), "internet page key is unique: " + key)
+		page_keys[key] = true
+		_check(not OSState.web_site(String(page.get("site", ""))).is_empty(), "internet page %s names a site" % key)
+		_check(String(page.get("path", "")).begins_with("/"), "internet page %s has a path" % key)
+		_check(not (page.get("blocks", []) as Array).is_empty(), "internet page %s has content" % key)
+		var kind := String(page.get("kind", ""))
+		kinds[kind] = true
+		if kind == "profile":
+			_check(String(page.get("user", "")).strip_edges() != "", "internet page %s names its user" % key)
+		if kind == "company":
+			_check(String(page.get("domain", "")).strip_edges() != "", "internet page %s names its domain" % key)
+		for raw_link in page.get("links", []):
+			var link: Dictionary = raw_link
+			_check(OSState.web_page(String(link.get("to", ""))).size() > 0, "%s link resolves: %s" % [key, String(link.get("to", ""))])
+	for needed in ["search", "paste", "code", "company", "profile"]:
+		_check(kinds.has(needed), "the internet carries a %s page" % needed)
+	for raw_entry in internet.get("index", []):
+		var entry: Dictionary = raw_entry
+		_check(String(entry.get("term", "")) != "", "internet index term is not empty")
+		for raw_key in entry.get("pages", []):
+			_check(page_keys.has(String(raw_key)), "internet index points at a page: " + String(raw_key))
+	# --- Linux depth ---------------------------------------------------------
+	# A fixed lab host proves the tree shape without depending on which pack the
+	# player last opened. It is never saved.
+	var linux_ip := "10.99.0.10"
+	OSState.hosts.append({"ip": linux_ip, "hostname": "linux-lab-01", "fqdn": "linux-lab-01.lab", "role": "Lab host", "os": "Ubuntu 24.04 LTS", "subnet": "10.99.0.0/24", "state": "online", "latency": 1.0, "ttl": 64.0, "ports": [{"port": 22, "protocol": "tcp", "service": "ssh", "state": "open", "version": "OpenSSH 9.6"}], "users": ["admin", "analyst"], "files": [], "notes": "Validation host."})
+	_check(not OSState.remote_resolve(linux_ip, "/etc/shadow").is_empty(), "a Linux host builds its shadow file")
+	if linux_ip != "":
+		var shadow := OSState.remote_shadow_rows(linux_ip)
+		_check(shadow.size() >= 2, "the Linux host keeps shadow hashes")
+		var hash_kinds: Dictionary = {}
+		for raw_row in shadow:
+			hash_kinds[String((raw_row as Dictionary).get("kind", ""))] = true
+			_check(String((raw_row as Dictionary).get("digest", "")).length() in [32, 40, 64], "shadow line carries a real digest")
+		_check(hash_kinds.has("MD5") and hash_kinds.has("SHA-1") and hash_kinds.has("SHA-256"), "shadow uses MD5, SHA-1 and SHA-256")
+		_check(not OSState.remote_authorized_keys(linux_ip, String((OSState.host_by_ip(linux_ip)["users"] as Array)[0])).is_empty(), "the Linux host trusts a deploy key")
+		_check(not OSState.remote_cron_rows(linux_ip).is_empty(), "the Linux host keeps cron jobs")
+		var journal := OSState.remote_journal(linux_ip, "telemetry", 20)
+		var stopped := false
+		for raw_line in journal:
+			if String(raw_line).contains("Stopped"):
+				stopped = true
+		_check(stopped, "the journal shows the telemetry service stopping")
+		var users: Array = OSState.host_by_ip(linux_ip)["users"]
+		_check(bool(OSState.remote_sudo_check(linux_ip, String(users[0]))["allowed"]), "the first Linux account holds sudo")
+		if users.size() > 1:
+			_check(not bool(OSState.remote_sudo_check(linux_ip, String(users[1]))["allowed"]), "a standard Linux account is refused sudo")
+		_check(OSState.remote_chmod(linux_ip, "/tmp", "700") == "", "chmod accepts an octal mode")
+		_check(OSState.remote_mode(linux_ip, "/tmp") == "700", "chmod changes the mode")
+		_check(OSState.remote_chmod(linux_ip, "/tmp", "abc") != "", "chmod refuses a bad mode")
+		_check(OSState.remote_chown(linux_ip, "/tmp", "backup") == "", "chown accepts an owner")
+		_check(OSState.remote_owner(linux_ip, "/tmp") == "backup", "chown changes the owner")
+		_check(int(OSState.remote_crack_shadow(linux_ip)["tried"]) >= 2, "the shadow file is a crack target")
+	# --- PowerShell channel and the forensics view ---------------------------
+	_check(OSState.event_sources().has("PowerShell"), "the Event Viewer carries a PowerShell channel")
+	_check(OSState.filtered_events("PowerShell", "").size() >= 2, "the PowerShell channel has entries")
+	OSState.note_web_visit("pastebin/raw/8f2a")
+	var report := OSState.forensics_report()
+	_check(bool(report.get("read_only", false)), "the forensics report is read-only")
+	_check(not (report.get("browser", []) as Array).is_empty(), "the forensics report reads browser history")
+	_check(typeof(report.get("usb")) == TYPE_ARRAY and typeof(report.get("deleted")) == TYPE_ARRAY, "the forensics report carries USB and deleted lists")
 	print("ENGAGEMENTS=%d STRINGS=%d" % [packs.size(), Loc.table().size()])
 	print("CHECKS=%d LESSONS=%d STEPS=%d" % [known_checks.size(), lessons.size(), total_steps])
 	print("WARNINGS=%d" % warnings)

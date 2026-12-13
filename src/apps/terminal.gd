@@ -1197,6 +1197,18 @@ func _run_remote(name: String, args: Array, piped: Array) -> Dictionary:
 			return _remote_last()
 		"services", "ports", "netstat":
 			return _remote_services()
+		"chmod":
+			return _remote_chmod(args)
+		"chown":
+			return _remote_chown(args)
+		"sudo":
+			return _remote_sudo(args)
+		"journalctl":
+			return _remote_journalctl(args)
+		"cron", "crontab":
+			return _remote_cron()
+		"crack":
+			return _remote_crack(args)
 		"ps", "tasklist":
 			return _remote_ps()
 		"echo":
@@ -1252,10 +1264,114 @@ func _remote_ls(args: Array) -> Dictionary:
 	var out: Array = []
 	for item in OSState.remote_children_of(_remote_ip, target):
 		var is_dir: bool = item["type"] == "folder"
+		var path := String(item["path"])
 		var size := "-" if is_dir else str(String(item["content"]).length())
-		out.append("%s  %6s  %s" % ["drwxr-xr-x" if is_dir else "-rw-r--r--", size, String(item["name"])])
+		var owner := OSState.remote_owner(_remote_ip, path)
+		out.append("%s %-8s %6s  %s" % [_mode_text(OSState.remote_mode(_remote_ip, path), is_dir), owner, size, String(item["name"])])
 	if out.is_empty():
 		out.append("")
+	return {"out": out, "err": ""}
+
+# Octal modes are stored as digits; ls prints the same string a real host
+# prints, so a changed mode is visible at a glance.
+func _mode_text(mode: String, is_dir: bool) -> String:
+	var digits := mode.strip_edges()
+	while digits.length() < 3:
+		digits = "0" + digits
+	var out := "d" if is_dir else "-"
+	for i in range(digits.length() - 3, digits.length()):
+		var value := int(digits.substr(i, 1))
+		out += ("r" if value & 4 else "-") + ("w" if value & 2 else "-") + ("x" if value & 1 else "-")
+	return out
+
+func _remote_chmod(args: Array) -> Dictionary:
+	if args.size() < 2:
+		return {"out": [], "err": "chmod: usage: chmod <mode> <path>"}
+	var error := OSState.remote_chmod(_remote_ip, _remote_path(String(args[1])), String(args[0]))
+	if error != "":
+		return {"out": [], "err": error}
+	return {"out": [], "err": ""}
+
+func _remote_chown(args: Array) -> Dictionary:
+	if args.size() < 2:
+		return {"out": [], "err": "chown: usage: chown <owner> <path>"}
+	var error := OSState.remote_chown(_remote_ip, _remote_path(String(args[1])), String(args[0]))
+	if error != "":
+		return {"out": [], "err": error}
+	return {"out": [], "err": ""}
+
+# sudo is a policy check, not a password prompt: the account either holds the
+# right in /etc/sudoers or the attempt is refused and logged.
+func _remote_sudo(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "sudo: usage: sudo <command>"}
+	var account := _remote_user if _remote_user != "" else OSState.session_user()
+	var check := OSState.remote_sudo_check(_remote_ip, account)
+	var host := OSState.host_by_ip(_remote_ip)
+	if not bool(check["allowed"]):
+		OSState.log_event("Security", 4625, "Warning", String(host.get("hostname", _remote_ip)), "sudo refused for " + account + ": not in the sudoers file.")
+		return {"out": [], "err": "sudo: " + String(check["reason"])}
+	var inner := String(args[0]).to_lower()
+	if inner == "sudo":
+		return {"out": [], "err": "sudo: nested sudo is refused."}
+	OSState.log_event("Security", 4672, "Information", String(host.get("hostname", _remote_ip)), "sudo granted to " + account + " for '" + inner + "'.")
+	return _run_remote(inner, args.slice(1), [])
+
+func _remote_journalctl(args: Array) -> Dictionary:
+	var unit := ""
+	var limit := 20
+	for i in range(args.size()):
+		var arg := String(args[i])
+		if arg == "-u" and i + 1 < args.size():
+			unit = String(args[i + 1])
+		elif arg == "-n" and i + 1 < args.size():
+			limit = int(String(args[i + 1]))
+		elif not arg.begins_with("-"):
+			unit = arg
+	var lines := OSState.remote_journal(_remote_ip, unit, limit)
+	if lines.is_empty():
+		return {"out": ["-- No journal entries for '" + (unit if unit != "" else "all units") + "' --"], "err": ""}
+	if unit != "":
+		lines.push_front("-- Journal entries for " + unit + " --")
+	return {"out": lines, "err": ""}
+
+func _remote_cron() -> Dictionary:
+	var rows := OSState.remote_cron_rows(_remote_ip)
+	var out: Array = ["SCHEDULE                                   SOURCE"]
+	for raw in rows:
+		var row: Dictionary = raw
+		out.append("%-42s %s" % [String(row["schedule"]), String(row["file"])])
+	if rows.is_empty():
+		out.append("No cron jobs are installed on this host.")
+	return {"out": out, "err": ""}
+
+func _remote_crack(args: Array) -> Dictionary:
+	if args.is_empty():
+		return {"out": [], "err": "crack: usage: crack <file>"}
+	var path := _remote_path(String(args[0]))
+	var node := OSState.remote_resolve(_remote_ip, path)
+	if node.is_empty() or node["type"] != "file":
+		return {"out": [], "err": "crack: cannot read '%s'." % path}
+	var found: Array = []
+	var tried := 0
+	for raw_line in String(node["content"]).split("\n"):
+		var line := String(raw_line).strip_edges()
+		if line == "" or line.begins_with("#"):
+			continue
+		var parts := line.split(":", true)
+		if parts.size() < 2:
+			continue
+		tried += 1
+		var word := OSState.crack_digest(String(parts[1]))
+		if word != "":
+			found.append("%-10s %s…  recovered: %s" % [String(parts[0]), String(parts[1]).substr(0, 12), word])
+	if found.is_empty():
+		return {"out": ["Tried %d hash(es) against %d words. No match." % [tried, OSState.CRACK_WORDS.size()]], "err": ""}
+	var host := OSState.host_by_ip(_remote_ip)
+	OSState.log_event("Security", 1102, "Warning", String(host.get("hostname", _remote_ip)), "Password audit on " + path + " recovered " + str(found.size()) + " weak secret(s).")
+	OSState.collect_evidence("t5", 0, "finding", "Weak passwords on " + String(host.get("hostname", _remote_ip)), "Recovered " + str(found.size()) + " account password(s) from " + path + ".", "Terminal")
+	var out: Array = ["Password audit · " + str(tried) + " hash(es), " + str(found.size()) + " recovered", ""]
+	out.append_array(found)
 	return {"out": out, "err": ""}
 
 func _remote_cat(args: Array) -> Dictionary:
@@ -1439,6 +1555,12 @@ func _remote_help_lines() -> Array:
 		"  last                      Show recent sensor events on this host",
 		"  services                  List exposed services and versions",
 		"  ps                        List service processes",
+		"  chmod <mode> <path>       Change a remote mode, e.g. chmod 640 /etc/shadow",
+		"  chown <owner> <path>      Change a remote owner",
+		"  sudo <command>            Run a command after the sudoers policy check",
+		"  journalctl [-u unit]      Read the systemd journal",
+		"  cron                      List cron.d jobs on the host",
+		"  crack <file>              Try the wordlist against user:hash lines",
 		"  uname                     Show the remote operating system",
 		"  echo <text>               Print text (supports > and >>)",
 		"  mkdir <dir>               Create a directory on the remote machine",
