@@ -160,10 +160,12 @@ packs react to the player.
   A rule is tested against `event_log` and creates alerts. False positives and
   false negatives are possible on purpose, so tuning matters.
 - SOC gains a Rules view: list, edit, test, enable, suppress.
-- Pack key `events`: a condition (time, alert triaged, host isolated, service
-  stopped, account changed, objective done) and an effect (mail, alert,
-  process, packet, task). One small evaluator, run from `tick_shift` and from
-  the state change that completes a condition.
+- Pack key `events`: a condition (time, alert triaged, host isolated, address
+  blocked, service stopped, account changed, objective done, a log line) and an
+  effect (mail, alert, packet, log). One small evaluator, run from
+  `tick_shift` and from the state change that completes a condition. (The
+  phase shipped with four effects; a process or task effect needs an owner in
+  `process_runtime` or the task board, so it is not built yet.)
 - Northgate and Halden get one conditional event each.
 
 **Checks.** Golden: a rule fires on a matching event and stays quiet below the

@@ -634,6 +634,13 @@
 			"body": "Do not open personal files or interview the employee. Counsel handles the conversation."
 		}
 	],
+	"events": [
+		{
+			"id": "halden-beacon-stopped",
+			"when": {"condition": "host_isolated", "host": "ws-042"},
+			"effect": {"kind": "mail", "from": "Yuki Tanaka", "address": "yuki.tanaka@vanta.security", "subject": "ws-042 is off the network", "body": "The sensor confirms ws-042 stopped its check-in the moment isolation went in. Keep the host powered on: the memory image and the USB history are the evidence for the insider case.\n\nYuki"}
+		}
+	],
 	"performance": {
 		"completed": 6,
 		"on_time": 90,

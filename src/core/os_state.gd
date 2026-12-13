@@ -709,6 +709,264 @@ func _index_alerts() -> void:
 			a["status"] = String(alert_status[id])
 		a["owner"] = String(alert_owner.get(id, ""))
 
+# --- Detection rules ----------------------------------------------------
+# A rule is a small test over the event log: a source, an event id, an optional
+# text match, and a threshold inside a window. Only events appended during the
+# session count, so a seeded log never fires a rule on its own. Tuning is real:
+# a loose rule fires on noise and a tight one stays quiet below its threshold.
+const SEVERITIES := ["Low", "Medium", "High", "Critical"]
+const DETECTION_DEFS := [
+	{"id": "dr-logon", "name": "Failed logon spike", "source": "Security", "event_id": 4625, "match": "", "threshold": 3, "window": 30, "severity": "High"},
+	{"id": "dr-powershell", "name": "PowerShell process started", "source": "Security", "event_id": 4688, "match": "powershell", "threshold": 1, "window": 10, "severity": "Critical"},
+	{"id": "dr-c2", "name": "Endpoint sensor sees command and control", "source": "EDR", "event_id": 4104, "match": "", "threshold": 1, "window": 10, "severity": "Critical"},
+	{"id": "dr-firewall", "name": "Repeated firewall denials", "source": "Firewall", "event_id": 5157, "match": "denied", "threshold": 4, "window": 60, "severity": "Medium"},
+]
+var detection_rules: Array = []
+
+func _build_detection() -> void:
+	if not detection_rules.is_empty():
+		return
+	for raw in DETECTION_DEFS:
+		var rule: Dictionary = (raw as Dictionary).duplicate(true)
+		rule["enabled"] = true
+		rule["suppressed"] = false
+		rule["fired"] = false
+		rule["stamps"] = []
+		detection_rules.append(rule)
+
+func detection_rule_rows() -> Array:
+	_build_detection()
+	var out: Array = []
+	for raw in detection_rules:
+		var rule: Dictionary = raw
+		var row: Dictionary = rule.duplicate(true)
+		row["matches"] = test_detection_rule(String(rule["id"]))
+		out.append(row)
+	return out
+
+func detection_rule(id: String) -> Dictionary:
+	_build_detection()
+	for raw in detection_rules:
+		if String((raw as Dictionary).get("id", "")) == id:
+			return raw
+	return {}
+
+func detection_fired_count() -> int:
+	_build_detection()
+	var count := 0
+	for raw in detection_rules:
+		if bool((raw as Dictionary).get("fired", false)):
+			count += 1
+	return count
+
+# The SOC page edits one field at a time; unknown keys are refused so a typo
+# cannot leave a rule half-changed.
+func set_detection_rule(id: String, patch: Dictionary) -> bool:
+	var rule := detection_rule(id)
+	if rule.is_empty() or patch.is_empty():
+		return false
+	for raw_key in patch.keys():
+		var key := String(raw_key)
+		if not ["enabled", "suppressed", "threshold", "window", "severity"].has(key):
+			return false
+	if patch.has("enabled"):
+		rule["enabled"] = bool(patch["enabled"])
+	if patch.has("suppressed"):
+		rule["suppressed"] = bool(patch["suppressed"])
+	if patch.has("threshold"):
+		rule["threshold"] = clampi(int(patch["threshold"]), 1, 50)
+	if patch.has("window"):
+		rule["window"] = clampi(int(patch["window"]), 1, 480)
+	if patch.has("severity"):
+		var severity := String(patch["severity"])
+		if not SEVERITIES.has(severity):
+			return false
+		rule["severity"] = severity
+	return true
+
+# Re-arm after a fire, so the analyst can prove the same rule again.
+func rearm_detection_rule(id: String) -> bool:
+	var rule := detection_rule(id)
+	if rule.is_empty():
+		return false
+	rule["fired"] = false
+	rule["stamps"] = []
+	return true
+
+func _rule_matches(rule: Dictionary, entry: Dictionary) -> bool:
+	var source := String(rule.get("source", ""))
+	if source != "" and source != "Any" and String(entry.get("source", "")) != source:
+		return false
+	var event_id := int(rule.get("event_id", 0))
+	if event_id != 0 and int(entry.get("event_id", 0)) != event_id:
+		return false
+	var needle := String(rule.get("match", "")).to_lower()
+	if needle != "" and not String(entry.get("message", "")).to_lower().contains(needle):
+		return false
+	return true
+
+# A test runs the rule over the whole log, which is what the SOC page shows:
+# the evidence the rule would see, not the count since the session opened.
+func test_detection_rule(id: String) -> int:
+	var rule := detection_rule(id)
+	if rule.is_empty():
+		return 0
+	var count := 0
+	for raw in event_log:
+		if _rule_matches(rule, raw as Dictionary):
+			count += 1
+	return count
+
+# Runs on every appended event. Hits are kept as minute stamps so the window is
+# a real condition, not a label: an old hit falls out and the rule goes quiet.
+func _evaluate_detection(entry: Dictionary) -> void:
+	if not session_ready:
+		return
+	_build_detection()
+	var now := int(shift_minutes)
+	for raw in detection_rules:
+		var rule: Dictionary = raw
+		if not bool(rule.get("enabled", true)):
+			continue
+		if not _rule_matches(rule, entry):
+			continue
+		var stamps: Array = rule.get("stamps", [])
+		var kept: Array = []
+		var window := int(rule.get("window", 30))
+		for stamp in stamps:
+			if now - int(stamp) <= window:
+				kept.append(int(stamp))
+		kept.append(now)
+		rule["stamps"] = kept
+		if kept.size() < int(rule.get("threshold", 1)):
+			continue
+		if bool(rule.get("fired", false)):
+			continue
+		rule["fired"] = true
+		if bool(rule.get("suppressed", false)):
+			continue
+		var title := "Detection: " + String(rule.get("name", rule.get("id", "")))
+		alerts.push_front(_alert(sim_clock_text(), title, String(rule.get("severity", "Medium")), String(entry.get("source", "")), String(entry.get("computer", "")), "New"))
+		_index_alerts()
+		push_notification("Detection rule fired", title + " · " + str(kept.size()) + " events in " + str(window) + " minutes.", "SOC Sentinel")
+
+# --- Conditional events -------------------------------------------------
+# A pack may write an event that waits for the player: a condition (time, alert
+# triaged, host isolated, service stopped, account changed, objective done, a
+# log line) and an effect (mail, alert, packet, log). One evaluator runs from
+# the action that completes the condition, so no second scheduler exists.
+const EVENT_CONDITIONS := ["time", "alert_triaged", "host_isolated", "ip_blocked", "service_stopped", "account_changed", "objective_done", "event"]
+const EVENT_EFFECTS := ["mail", "alert", "packet", "log"]
+var incident_events: Array = []
+var _events_ready := false
+var _events_busy := false
+
+func _build_incident_events() -> void:
+	if _events_ready:
+		return
+	_events_ready = true
+	for raw in (pack_value("events", []) as Array):
+		var event: Dictionary = (raw as Dictionary).duplicate(true)
+		event["fired"] = false
+		incident_events.append(event)
+
+func conditional_event_rows() -> Array:
+	_build_incident_events()
+	return incident_events.duplicate(true)
+
+func conditional_event_fired(id: String) -> bool:
+	_build_incident_events()
+	for raw in incident_events:
+		var event: Dictionary = raw
+		if String(event.get("id", "")) == id:
+			return bool(event.get("fired", false))
+	return false
+
+func evaluate_incident_events(kind: String, context: Dictionary = {}) -> int:
+	return _check_incident_events(kind, context)
+
+func _check_incident_events(kind: String, context: Dictionary) -> int:
+	if not session_ready or _events_busy:
+		return 0
+	_build_incident_events()
+	var fired := 0
+	for raw in incident_events:
+		var event: Dictionary = raw
+		if bool(event.get("fired", false)):
+			continue
+		var when: Dictionary = event.get("when", {})
+		if not _event_condition_met(when, kind, context):
+			continue
+		if when.has("min_open_alerts") and open_alert_count() < int(when["min_open_alerts"]):
+			continue
+		event["fired"] = true
+		fired += 1
+		_apply_incident_effect(String(event.get("id", "")), event.get("effect", {}))
+	return fired
+
+func _event_condition_met(when: Dictionary, kind: String, context: Dictionary) -> bool:
+	var condition := String(when.get("condition", ""))
+	if condition != kind:
+		return false
+	match condition:
+		"time":
+			return shift_minutes >= float(when.get("minute", 0))
+		"alert_triaged":
+			return not when.has("status") or String(when["status"]) == String(context.get("status", ""))
+		"host_isolated":
+			return not when.has("host") or String(when["host"]).to_lower() == String(context.get("host", "")).to_lower()
+		"ip_blocked":
+			return not when.has("ip") or String(when["ip"]) == String(context.get("ip", ""))
+		"service_stopped":
+			if not when.has("service") or String(when["service"]) != String(context.get("service", "")):
+				return false
+			return bool(when.get("running", false)) == bool(context.get("running", false))
+		"account_changed":
+			return not when.has("account") or String(when["account"]) == String(context.get("account", ""))
+		"objective_done":
+			if int(when.get("index", -1)) >= 0 and int(when["index"]) != int(context.get("index", -1)):
+				return false
+			return not when.has("task") or String(when["task"]) == String(context.get("task", ""))
+		"event":
+			var entry: Dictionary = context.get("entry", {})
+			if entry.is_empty():
+				return false
+			if when.has("source") and String(when["source"]) != String(entry.get("source", "")):
+				return false
+			if int(when.get("event_id", 0)) != 0 and int(when["event_id"]) != int(entry.get("event_id", 0)):
+				return false
+			if when.has("match") and not String(entry.get("message", "")).to_lower().contains(String(when["match"]).to_lower()):
+				return false
+			return true
+	return false
+
+func _apply_incident_effect(id: String, effect: Dictionary) -> void:
+	_events_busy = true
+	var kind := String(effect.get("kind", ""))
+	match kind:
+		"mail":
+			mail.push_front({
+				"id": "m-ev-" + id,
+				"from": String(effect.get("from", "SOC shift lead")),
+				"address": String(effect.get("address", "soc@vanta.security")),
+				"subject": String(effect.get("subject", "Follow-up on the incident")),
+				"when": sim_clock_text(),
+				"unread": true,
+				"body": String(effect.get("body", "")),
+				"attachments": [],
+			})
+			push_notification("New mail", String(effect.get("subject", "Follow-up on the incident")), "Mail")
+		"alert":
+			alerts.push_front(_alert(sim_clock_text(), String(effect.get("title", "Follow-up alert")), String(effect.get("severity", "High")), String(effect.get("source", "SOC")), String(effect.get("destination", machine_name)), "New"))
+			_index_alerts()
+		"packet":
+			record_traffic(String(effect.get("src", local_ip)), String(effect.get("dst", "203.0.113.1")), String(effect.get("protocol", "TCP")), String(effect.get("info", "Follow-up traffic")), 0, int(effect.get("dst_port", 443)))
+		"log":
+			log_event(String(effect.get("source", "SOC")), int(effect.get("event_id", 9100)), String(effect.get("level", "Information")), machine_name, String(effect.get("message", "A scheduled event ran.")))
+	if kind != "log":
+		log_event("SOC", 9100, "Information", machine_name, "Follow-up event ran: " + id + " (" + kind + ").")
+	_events_busy = false
+
 func alert_by_id(id: String) -> Dictionary:
 	_build_cyber()
 	for a in alerts:
@@ -743,6 +1001,7 @@ func triage_alert(id: String, status: String, owner: String = "") -> bool:
 		alert_owner[id] = session_user()
 		alert["owner"] = session_user()
 	log_event("SOC", 9002, "Warning" if status == "Blocked" else "Information", machine_name, "Alert " + id + " (" + String(alert["title"]) + ") moved to " + status + ".")
+	_check_incident_events("alert_triaged", {"id": id, "status": status})
 	if status == "Closed" or status == "Blocked":
 		_incident_step("triage")
 	if status == "Closed" or status == "Blocked":
@@ -775,6 +1034,7 @@ func contain(kind: String, target: String) -> String:
 		containment_log.append({"kind": "ip", "target": value, "when": sim_clock_text(), "by": session_user()})
 		evidence_changed.emit()
 		_incident_step("block")
+		_check_incident_events("ip_blocked", {"ip": value})
 		return value + " blocked at dmz-fw-01."
 	if kind == "host":
 		var host := host_by_name(value)
@@ -788,6 +1048,7 @@ func contain(kind: String, target: String) -> String:
 		containment_log.append({"kind": "host", "target": name, "when": sim_clock_text(), "by": session_user()})
 		evidence_changed.emit()
 		_incident_step("isolate")
+		_check_incident_events("host_isolated", {"host": name})
 		return name + " isolated from the network."
 	return "Unknown containment action."
 
@@ -2580,6 +2841,7 @@ func set_service(service_name: String, running: bool) -> bool:
 			set_edr("Protected" if running else "Service Stopped")
 		"VantaVPN":
 			set_vpn(running)
+	_check_incident_events("service_stopped", {"service": service_name, "running": running})
 	return true
 
 func set_service_start_type(service_name: String, kind: String) -> String:
@@ -2748,6 +3010,10 @@ func log_event(source: String, event_id: int, level: String, computer: String, m
 	if notify:
 		push_notification(source, message, computer)
 	_check_correlations()
+	# A detection rule sees every appended event, and a pack event may wait for
+	# one specific line, so both read the same entry.
+	_evaluate_detection(entry)
+	_check_incident_events("event", {"entry": entry})
 	return entry
 
 func event_sources() -> Array:
@@ -3108,6 +3374,7 @@ func set_account_enabled(account_name: String, enabled: bool) -> bool:
 		logon_sessions = kept
 	log_event("Security", 4722 if enabled else 4725, "Information", machine_name, "A user account was " + ("enabled" if enabled else "disabled") + ": " + account_name + ".", true)
 	accounts_changed.emit()
+	_check_incident_events("account_changed", {"account": account_name, "enabled": enabled})
 	return true
 
 func set_account_type(account_name: String, account_type: String) -> bool:
@@ -4972,6 +5239,8 @@ func _record(task_id: String, index: int, kind: String, title: String, detail: S
 				o["source"] = source
 				objective = true
 			_sync_task(task_id)
+			if objective:
+				_check_incident_events("objective_done", {"task": task_id, "index": index})
 	return {"added": added, "objective": objective, "duplicate": duplicate}
 
 func _sync_task(task_id: String) -> void:
@@ -7660,7 +7929,7 @@ func sandbox_identity() -> Dictionary:
 const SAVE_FILE := "session.save"
 # Saves move forward, never sideways: a file written by an older build is
 # upgraded key by key, and only a file from a newer build is refused.
-const SAVE_VERSION := 10
+const SAVE_VERSION := 11
 const SAVE_MIN_VERSION := 3
 const MIN_BRIGHTNESS := 15
 const SHIFT_START_MIN := 9 * 60
@@ -8472,6 +8741,10 @@ func _reset_session() -> void:
 	password_policy = {}
 	containment_log = []
 	vuln_checks = {}
+	detection_rules = []
+	incident_events = []
+	_events_ready = false
+	_events_busy = false
 	campaign = {}
 	firewall_rules = []
 	scheduled_tasks = []
@@ -8769,6 +9042,13 @@ func _migrate_step(data: Dictionary, from: int) -> void:
 		# older save opens with the seeded domain and nothing mapped.
 		if typeof(data.get("domain")) != TYPE_DICTIONARY:
 			data["domain"] = {}
+	if from < 11:
+		# v11 added detection rules and the pack's conditional events. An older
+		# save opens with the seeded rules and the pack's own events, unfired.
+		if typeof(data.get("detection")) != TYPE_ARRAY:
+			data["detection"] = []
+		if typeof(data.get("incident_events")) != TYPE_ARRAY:
+			data["incident_events"] = []
 
 func _payload() -> Dictionary:
 	return {
@@ -8810,6 +9090,8 @@ func _payload() -> Dictionary:
 		},
 		"terminal": {"history": terminal_history.duplicate()},
 		"soc": {"status": alert_status.duplicate(true), "owner": alert_owner.duplicate(true), "blocked": blocked_ips.duplicate(), "isolated": isolated_hosts.duplicate(), "log": containment_log.duplicate(true), "checks": vuln_checks.duplicate(true)},
+		"detection": detection_rules.duplicate(true),
+		"incident_events": incident_events.duplicate(true),
 		"firewall": firewall_rules.duplicate(true),
 		"schedule": scheduled_tasks.duplicate(true),
 		"campaign": campaign.duplicate(true),
@@ -9009,6 +9291,29 @@ func _apply_saved(data: Dictionary) -> void:
 		var checks = soc.get("checks")
 		if typeof(checks) == TYPE_DICTIONARY:
 			vuln_checks = (checks as Dictionary).duplicate(true)
+	var saved_detection = data.get("detection")
+	if typeof(saved_detection) == TYPE_ARRAY and not (saved_detection as Array).is_empty():
+		var rules: Array = []
+		for raw in (saved_detection as Array):
+			if typeof(raw) == TYPE_DICTIONARY:
+				rules.append((raw as Dictionary).duplicate(true))
+		if not rules.is_empty():
+			detection_rules = rules
+	var saved_pack_events = data.get("incident_events")
+	if typeof(saved_pack_events) == TYPE_ARRAY and not (saved_pack_events as Array).is_empty():
+		# The pack owns the event list, the save owns which ones already ran, so
+		# a pack that gained an event after the save still carries it.
+		var fired_ids: Dictionary = {}
+		for raw in (saved_pack_events as Array):
+			if typeof(raw) == TYPE_DICTIONARY:
+				var saved_event: Dictionary = raw
+				if bool(saved_event.get("fired", false)):
+					fired_ids[String(saved_event.get("id", ""))] = true
+		_build_incident_events()
+		for raw in incident_events:
+			var event: Dictionary = raw
+			if fired_ids.has(String(event.get("id", ""))):
+				event["fired"] = true
 	_index_alerts()
 	var saved_rules = data.get("firewall")
 	if typeof(saved_rules) == TYPE_ARRAY and not (saved_rules as Array).is_empty():
@@ -9396,5 +9701,8 @@ func tick_shift(delta: float) -> void:
 			_shift_warned = true
 			notify("One hour left in your shift.")
 	advance_campaign()
+	# A pack event may wait for the clock, so the minute that just ticked is the
+	# condition it is tested against.
+	_check_incident_events("time", {})
 	if shift_over():
 		shift_ended.emit()

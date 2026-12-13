@@ -274,6 +274,17 @@ func _ready() -> void:
 			if (node as Button).text.begins_with("Scan range"):
 				saw_action = true
 		_check(saw_action, "the picked host's card offers its actions")
+	# The detection rules page edits state, and a toggle here changes what the
+	# next event can raise.
+	soc_app.show_view("rules")
+	await get_tree().process_frame
+	_check(soc_app._body.get_child_count() > 1, "the rules view lists its rules")
+	_check(OSState.detection_rule_rows().size() >= 3, "the rule list comes from state")
+	var rule_id := String(OSState.detection_rule_rows()[0]["id"])
+	soc_app._run_rule("toggle", rule_id)
+	_check(not bool(OSState.detection_rule(rule_id)["enabled"]), "the rules view disables a rule")
+	soc_app._run_rule("toggle", rule_id)
+	_check(bool(OSState.detection_rule(rule_id)["enabled"]), "the rules view enables it again")
 	soc_app.queue_free()
 	# The queue is live: triage and containment change the simulation.
 	var first_alert: Dictionary = OSState.alert_rows("New", "")[0]

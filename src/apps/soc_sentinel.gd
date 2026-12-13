@@ -15,6 +15,7 @@ const VIEWS := [
 	{"id": "monitor", "label": "Real-time Monitor", "icon": "monitor"},
 	{"id": "search", "label": "SIEM Search", "icon": "search"},
 	{"id": "alerts", "label": "Alerts", "icon": "bell"},
+	{"id": "rules", "label": "Detection Rules", "icon": "code"},
 	{"id": "incidents", "label": "Incidents", "icon": "file"},
 	{"id": "playbooks", "label": "Playbooks", "icon": "code"},
 	{"id": "vulnscan", "label": "Vulnerability Mgmt", "icon": "gear"},
@@ -31,6 +32,7 @@ var _search_text := ""
 var _search_mode := "logs"
 var _results: VBoxContainer
 var _map_host := ""
+var _rule_test := ""
 var _busy := false
 
 func _ready() -> void:
@@ -86,6 +88,8 @@ func _rebuild() -> void:
 			_build_search()
 		"alerts":
 			_build_alerts()
+		"rules":
+			_build_rules()
 		"incidents":
 			_build_incidents()
 		"playbooks":
@@ -742,6 +746,78 @@ func _set_filter(name: String) -> void:
 	_alert_filter = name
 	_rebuild()
 
+# --- Detection rules -----------------------------------------------------
+# The rule list is state, not copy: a threshold change here changes what the
+# next event can raise. Test counts the whole log; the hit count is the window.
+func _build_rules() -> void:
+	var intro := _card("")
+	intro.add_child(Ui.label("A rule tests the event log. It fires when its threshold of matching events lands inside its window. Tune it to trade false positives against silence.", 10, DIM))
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 6)
+	bar.add_child(Ui.pill(str(OSState.detection_fired_count()) + " fired", Ui.WARN))
+	bar.add_child(Ui.pill(str(OSState.conditional_event_rows().size()) + " pack events", Ui.ACCENT))
+	if _rule_test != "":
+		bar.add_child(Ui.pill(_rule_test, Ui.OK))
+	intro.add_child(bar)
+	_body.add_child(_panel(intro))
+	for raw in OSState.detection_rule_rows():
+		var rule: Dictionary = raw
+		var v := _card("")
+		var head := HBoxContainer.new()
+		v.add_child(head)
+		var t := Ui.label(String(rule["name"]), 12, Ui.TEXT)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(t)
+		head.add_child(Ui.pill(String(rule["severity"]), _sev_color(String(rule["severity"]))))
+		head.add_child(Ui.pill("on" if bool(rule["enabled"]) else "off", Ui.OK if bool(rule["enabled"]) else DIM))
+		if bool(rule.get("fired", false)):
+			head.add_child(Ui.pill("fired", Ui.DANGER))
+		if bool(rule.get("suppressed", false)):
+			head.add_child(Ui.pill("suppressed", Ui.WARN))
+		var id := String(rule["id"])
+		var condition := String(rule["source"]) + " / " + str(int(rule["event_id"]))
+		if String(rule["match"]) != "":
+			condition += " / \"" + String(rule["match"]) + "\""
+		v.add_child(Ui.label(condition + "  ·  threshold " + str(int(rule["threshold"])) + " in " + str(int(rule["window"])) + " min  ·  " + str(int(rule["matches"])) + " in the log", 9, DIM))
+		var actions := HBoxContainer.new()
+		actions.add_theme_constant_override("separation", 6)
+		v.add_child(actions)
+		actions.add_child(_rule_button("Disable" if bool(rule["enabled"]) else "Enable", "toggle", id))
+		actions.add_child(_rule_button("Unsuppress" if bool(rule["suppressed"]) else "Suppress", "suppress", id))
+		actions.add_child(_rule_button("Lower threshold", "lower", id))
+		actions.add_child(_rule_button("Raise threshold", "raise", id))
+		actions.add_child(_rule_button("Test", "test", id))
+		if bool(rule.get("fired", false)):
+			actions.add_child(_rule_button("Re-arm", "rearm", id))
+		_body.add_child(_panel(v))
+
+func _rule_button(text: String, action: String, id: String) -> Button:
+	var b := Ui.flat_button(text, 10)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(_run_rule.bind(action, id))
+	return b
+
+func _run_rule(action: String, id: String) -> void:
+	var rule := OSState.detection_rule(id)
+	if rule.is_empty():
+		return
+	match action:
+		"toggle":
+			OSState.set_detection_rule(id, {"enabled": not bool(rule["enabled"])})
+		"suppress":
+			OSState.set_detection_rule(id, {"suppressed": not bool(rule["suppressed"])})
+		"lower":
+			OSState.set_detection_rule(id, {"threshold": int(rule["threshold"]) - 1})
+		"raise":
+			OSState.set_detection_rule(id, {"threshold": int(rule["threshold"]) + 1})
+		"test":
+			var matches := OSState.test_detection_rule(id)
+			_rule_test = "%s: %d matching events" % [String(rule["name"]), matches]
+			OSState.notify("Rule test: " + _rule_test)
+		"rearm":
+			OSState.rearm_detection_rule(id)
+	_rebuild()
+
 func _detail_card() -> Control:
 	var v := _card("")
 	if _selected == "":
@@ -789,9 +865,12 @@ func _detail_card() -> Control:
 	contain_row.add_theme_constant_override("separation", 6)
 	v.add_child(contain_row)
 	var source := String(alert["source"])
-	var block := CyberUi.action_button("Block " + source, Ui.DANGER)
-	block.pressed.connect(_contain.bind("ip", source))
-	contain_row.add_child(block)
+	# A detection alert blames an event source, not an address, so it offers no
+	# block action it could not carry out.
+	if OSState.valid_ipv4(source):
+		var block := CyberUi.action_button("Block " + source, Ui.DANGER)
+		block.pressed.connect(_contain.bind("ip", source))
+		contain_row.add_child(block)
 	var dest_host := OSState.host_by_ip(String(alert["destination"]))
 	if not dest_host.is_empty():
 		var isolate := CyberUi.action_button("Isolate " + String(dest_host["hostname"]), Color("#b197fc"))

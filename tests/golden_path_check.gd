@@ -160,7 +160,7 @@ func _ready() -> void:
 	_check(OSState.save_game(), "the SOC surface saves")
 	OSState.session_ready = false
 	_check(OSState.load_game(), "a format 7 save loads")
-	_check(int(OSState._payload()["version"]) == 10, "the save format is 10")
+	_check(int(OSState._payload()["version"]) == 11, "the save format is 11")
 	_check(OSState.is_ip_blocked("198.51.100.77"), "a blocked address survives a reload")
 	_check(String(OSState.alert_by_id(queued_id)["status"]) == "Investigating", "triage survives a reload")
 
@@ -561,6 +561,74 @@ func _ready() -> void:
 	_check(String(txt.get("type", "")) == "TXT" and String(txt.get("value", "")).contains("spf1"), "a TXT record resolves")
 	var alias := OSState.dns_lookup("portal.halden.example", "A")
 	_check(String(alias.get("value", "")) == "192.168.50.60", "a CNAME chain reaches its address")
+
+	# --- Detection rules and conditional events ------------------------------
+	# A rule is tested against events the session actually appended, so the
+	# seeded log cannot fire it. Two failures stay quiet; the third fires once.
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.start_session({"name": "Rae Okafor", "role": "SOC Analyst", "mode": "normal", "engagement": "VANTA-2026-0462"})
+	var rule_rows := OSState.detection_rule_rows()
+	_check(rule_rows.size() >= 3, "the SOC ships detection rules")
+	var logon_rule := OSState.detection_rule("dr-logon")
+	_check(not logon_rule.is_empty() and bool(logon_rule["enabled"]), "the logon rule starts enabled")
+	_check(OSState.set_detection_rule("dr-logon", {"threshold": 3}), "a rule threshold can be edited")
+	_check(not OSState.set_detection_rule("dr-logon", {"severity": "Urgent"}), "an unknown severity is refused")
+	var alerts_before_rule := OSState.alerts.size()
+	OSState.log_event("Security", 4625, "Warning", OSState.machine_name, "Harness failed sign-in one.")
+	OSState.log_event("Security", 4625, "Warning", OSState.machine_name, "Harness failed sign-in two.")
+	_check(not bool(OSState.detection_rule("dr-logon")["fired"]), "two failures stay below the threshold")
+	OSState.log_event("Security", 4625, "Warning", OSState.machine_name, "Harness failed sign-in three.")
+	_check(bool(OSState.detection_rule("dr-logon")["fired"]), "the third failure fires the rule")
+	_check(OSState.alerts.size() == alerts_before_rule + 1, "the rule appends one alert")
+	_check(String(OSState.alert_rows("All", "Detection: Failed logon spike")[0]["severity"]) == "High", "the alert carries the rule severity")
+	_check(OSState.test_detection_rule("dr-logon") >= 3, "a rule test counts the matching log entries")
+	# A disabled rule counts nothing and raises nothing.
+	OSState.set_detection_rule("dr-logon", {"enabled": false})
+	OSState.rearm_detection_rule("dr-logon")
+	var quiet_before := OSState.alerts.size()
+	OSState.log_event("Security", 4625, "Warning", OSState.machine_name, "Harness failed sign-in four.")
+	_check(OSState.alerts.size() == quiet_before and not bool(OSState.detection_rule("dr-logon")["fired"]), "a disabled rule stays silent")
+	OSState.set_detection_rule("dr-logon", {"enabled": true})
+	# The pack event waits for the clock and only fires while alerts are open.
+	var clinic_mail := OSState.mail.size()
+	OSState.shift_minutes = 241.0
+	_check(OSState.evaluate_incident_events("time", {}) >= 1, "the clinic follow-up event fires on the clock")
+	_check(OSState.conditional_event_fired("northgate-followup"), "the clinic event is marked as fired")
+	_check(OSState.mail.size() == clinic_mail + 1, "the event delivers its mail")
+	_check(OSState.evaluate_incident_events("time", {}) == 0, "a fired event does not run twice")
+
+	# A second world: isolating the insider host answers with its own event.
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.start_session({"name": "Rae Okafor", "role": "SOC Analyst", "mode": "normal", "engagement": "VANTA-2026-0485"})
+	_check(not OSState.conditional_event_fired("halden-beacon-stopped"), "an untouched event starts unfired")
+	var halden_mail := OSState.mail.size()
+	_check(OSState.contain("host", "ws-042").contains("isolated"), "the insider host is isolated")
+	_check(OSState.conditional_event_fired("halden-beacon-stopped"), "isolating the host fires the stop event")
+	_check(OSState.mail.size() == halden_mail + 1, "the stop event delivers its mail")
+	_check(OSState.contain("host", "ws-042").contains("already"), "a second isolation is refused, so the event cannot repeat")
+	# Format 11 keeps the rules the analyst tuned and the events that already ran.
+	_check(OSState.set_detection_rule("dr-c2", {"threshold": 2}), "a rule can be retuned")
+	_check(OSState.save_game(), "the detection state saves")
+	OSState.session_ready = false
+	_check(OSState.load_game(), "the detection save loads")
+	_check(int(OSState._payload()["version"]) == 11, "the save format is 11")
+	_check(int(OSState.detection_rule("dr-c2")["threshold"]) == 2, "a tuned threshold survives a reload")
+	_check(OSState.conditional_event_fired("halden-beacon-stopped"), "a fired event stays fired after a reload")
+	_check(OSState.is_host_isolated("ws-042"), "the isolation that fired it survives too")
+	# A format 10 save opens with the seeded rules and the pack's event, unfired.
+	var v10: Dictionary = OSState._payload()
+	v10["version"] = 10
+	v10.erase("detection")
+	v10.erase("incident_events")
+	_write_save("normal", v10)
+	OSState.session_ready = false
+	_check(OSState.load_game(), "a format 10 save opens")
+	_check(OSState.save_upgraded_from == 10, "the format 10 upgrade is reported")
+	_check(OSState.detection_rule_rows().size() >= 3, "an upgraded save seeds the detection rules")
+	_check(not OSState.conditional_event_fired("halden-beacon-stopped"), "an upgraded save starts with the pack event unfired")
+	_check(not OSState.shares.is_empty(), "an upgraded save keeps its domain")
 
 	# A community pack is checked before it joins the list.
 	DirAccess.make_dir_recursive_absolute(EngagementCatalog.custom_dir())

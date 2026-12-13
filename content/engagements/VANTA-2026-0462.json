@@ -669,6 +669,13 @@
 			"body": "Do not restore from backup without the clinic manager. Containment comes first."
 		}
 	],
+	"events": [
+		{
+			"id": "northgate-followup",
+			"when": {"condition": "time", "minute": 240, "min_open_alerts": 1},
+			"effect": {"kind": "mail", "from": "Nadia Cole", "address": "nadia.cole@northgate.example", "subject": "The clinic queue is still open", "body": "The clinic manager asked for an update. Half the shift is gone and the queue still has open alerts. Close what you can and tell me which host is still live.\n\nNadia"}
+		}
+	],
 	"performance": {
 		"completed": 11,
 		"on_time": 96,

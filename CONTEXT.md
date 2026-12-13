@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-13 · Branch `main` · HEAD `d69f9bd`, the domain batch follows it
+Last updated: 2026-12-13 · Branch `main` · HEAD `3955542`, the detection batch is the next commit
 
 ---
 
@@ -64,6 +64,17 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
+- **Phase 4 of the fourth list is in.** The SOC now has detection rules: four
+  seeded rules (source, event id, optional text match, threshold, window,
+  severity) are tested against events the session appends, and a rule that
+  reaches its threshold inside its window raises one alert. A rule can be
+  enabled, suppressed, retuned, tested against the whole log and re-armed from
+  a new Detection Rules view in SOC Sentinel. A pack may also carry `events`:
+  a `when` condition (time, alert triaged, host isolated, address blocked,
+  service stopped, account changed, objective done, a log line) and one effect
+  (mail, alert, packet, log), run once from the action that completes the
+  condition. Northgate has a clock-driven follow-up mail; Halden mails when
+  ws-042 is isolated. Save format is now **11**.
 - **Phase 3 of the fourth list is in.** The domain is joined to the permission
   engine. `account_principals()` includes domain groups, so one list decides a
   folder ACL and a share rule. `share_effective()` walks account → domain and
@@ -94,14 +105,14 @@ Source plans (read for intent, not as a task list):
   client estates**, a web proxy inspector sits inside the Browser, segmented
   networks need a jump host, a config fix over SSH remediates the finding, and
   the launcher previews a pack and can import a community JSON file.
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **425 passes,
-  `FAILS=0`**; `tests/golden_path_check.tscn` **275 passes,
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **429 passes,
+  `FAILS=0`**, no script errors; `tests/golden_path_check.tscn` **306 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
   `ENGAGEMENTS=6`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
-  **`PERF_FAILS=0`** (session 41 ms, save 6 ms);
+  **`PERF_FAILS=0`** (session 28 ms, save 5 ms);
   `tests/locale_stress_check.tscn` **`LOCALE_FAILS=0`**. The screenshot-diff
-  check was **not run**; the topology map, the domain pages, the Network view
-  and `net` have not been seen on screen.
+  check was **not run**; the topology map, the domain pages, the Network view,
+  `net` and the Detection Rules view have not been seen on screen.
 - **Six packs, four worlds.** `VANTA-2026-0417` and `0433` are the ACME
   assessments; `0451` is the ACME incident; `0462` is Northgate Clinic
   (ransomware triage, 172.16.10.0/24), `0478` is Meridian Pay (API key leak,
@@ -115,9 +126,10 @@ Source plans (read for intent, not as a task list):
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
   shift summary. They have not been seen on a real GPU at another window size.
-- Save format is **10**. Triage, containment, finding validation, firewall
+- Save format is **11**. Triage, containment, finding validation, firewall
   rules, scheduled tasks, the campaign, the Case File's hypotheses, the hosts a
-  scan has discovered, and the domain's groups, shares, mapped drives and
+  scan has discovered, the detection rules with their fired flags, the pack
+  events that already ran, and the domain's groups, shares, mapped drives and
   sessions are saved. The report is scored, the
   day advances only on request, and the case chain, terminal history and report
   review are saved.
@@ -243,7 +255,8 @@ engagement packs, 25 interface strings**.
   indicators), `vuln_probes`, `vuln_evidence`,   `campaign` (lure mail and
   timeline), `scan_extras` (high ports a full scan finds) and, for an incident
   pack, `incident` (beacon host, persistence task, and the `steps` map from a
-  containment action to one objective). A pack can also carry `files` (seeded
+  containment action to one objective), and `events` (a condition and an
+  effect the pack waits to run). A pack can also carry `files` (seeded
   into its client folder or `/Downloads`), `web_sites` and `web_pages`
   (merged into the simulated internet), `segments` (a range reached only
   through a named jump host) and, for a report pack, `seed_evidence` (the work
@@ -360,6 +373,22 @@ engagement packs, 25 interface strings**.
   and `scheduled_tasks` (three rows, one malicious) with
   `toggle_scheduled_task()` / `delete_scheduled_task()`; the malicious task is
   recreated from the Run key when deleted.
+- **Detection rules.** `detection_rules` holds four seeded rules (event source,
+  event id, text match, threshold, window, severity, enabled, suppressed). A
+  rule sees only events the session appends: `log_event()` calls
+  `_evaluate_detection()` with the new entry, keeps the matching minute stamps
+  inside the window, and raises one alert when the threshold is reached. A
+  fired rule stays fired until `rearm_detection_rule()`. `set_detection_rule()`
+  edits enabled, suppressed, threshold, window and severity; `test_detection_rule()`
+  counts the whole log. SOC Sentinel has a Detection Rules view.
+- **Conditional events.** A pack may carry `events`: a `when` condition (time,
+  alert triaged, host isolated, address blocked, service stopped, account
+  changed, objective done, a matching log line) and an `effect` (mail, alert,
+  packet, log). `evaluate_incident_events()` runs from the action that completes
+  the condition (`log_event`, `triage_alert`, `contain`, `set_service`,
+  `set_account_enabled`, `_record`, `tick_shift`), so no second scheduler
+  exists. Each event runs once; the fired flag is saved. Northgate has a
+  clock-driven follow-up mail and Halden has a stop mail on isolating ws-042.
 - **Campaign.** `advance_campaign()` runs from `tick_shift`: a lure mail at
   11:00, and at 12:30 a process and a beacon on acme-app-01 unless the player
   blocked `185.220.101.45` or warned the team in chat.
@@ -377,12 +406,13 @@ engagement packs, 25 interface strings**.
 - One save per mode: `user://session.save` (normal), `session.learning.save`,
   `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
   A sandbox experiment can never overwrite the live engagement.
-- `SAVE_VERSION = 10`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
+- `SAVE_VERSION = 11`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
   version at a time, adding the keys each build expects (objectives, reviewed,
   settings, learning assessments, onboarding, engagement, report review, case
   steps, terminal history, then `soc`, `firewall`, `schedule`, `campaign`, the
-  Case File's `casefile` block, the `topology` block with discovered hosts, and
-  the `domain` block with groups, shares, drives and sessions)
+  Case File's `casefile` block, the `topology` block with discovered hosts, the
+  `domain` block with groups, shares, drives and sessions, and the `detection`
+  rule list with the pack's fired `incident_events`)
   and keeping unknown keys. A file newer than the build is refused.
 - `tests/fixtures/save_v3.txt` and `save_v4.txt` are checked-in old-format
   saves, generated by `tools/make_save_fixtures.tscn` and loaded by the golden
@@ -743,9 +773,10 @@ blue-team victory condition and the three new worlds.
 topology and DNS, domain and shares, detection rules and events, recovery and
 cloud, shared internet and OS depth, then polish and the `OSState` split — and
 says why sections 15, 16, 17 and most of 14 are not planned. **Phases 1 (the
-Case File app), 2 (topology, DNS and routing) and 3 (domain, shares and group
-policy) are done.** Phase 4 (detection rules and conditional events) is the
-next batch. Nothing else in the plan is built.
+Case File app), 2 (topology, DNS and routing), 3 (domain, shares and group
+policy) and 4 (detection rules and conditional events) are done.** Phase 5
+(recovery, cloud and three new engagement types) is the next batch. Nothing
+else in the plan is built.
 
 1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
@@ -825,6 +856,52 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-13 — Phase 4: detection rules and conditional events**
+Built the fourth phase of `plans/Next-Improvements-Plan.md`. The SOC stopped
+being a fixed queue: a rule tests the log, and a pack can react to the player.
+
+1. **Detection rules.** `detection_rules` with four seeded rows (source, event
+   id, text match, threshold, window, severity, enabled, suppressed, fired).
+   `log_event()` calls `_evaluate_detection()` on the new entry; matching
+   minute stamps inside the window are counted, and reaching the threshold
+   raises one alert with the rule's severity. Only session events count, so a
+   seeded log cannot fire a rule on its own. `set_detection_rule()`,
+   `test_detection_rule()`, `rearm_detection_rule()`, `detection_rule_rows()`
+   and `detection_fired_count()` are the public API.
+2. **SOC Rules view.** A new `Detection Rules` page lists each rule with its
+   condition, threshold, window, log matches and state, plus Enable/Disable,
+   Suppress, threshold up/down, Test and Re-arm. A detection alert offers no
+   Block button, because its source is an event source, not an address.
+3. **Conditional events.** Pack key `events` with `when` / `effect`.
+   `_check_incident_events()` runs from `log_event`, `triage_alert`, `contain`
+   (host and address), `set_service`, `set_account_enabled`, `_record` and
+   `tick_shift`; `evaluate_incident_events()` is the public entry the golden
+   path calls. Effects are mail, alert, packet and log; a busy guard stops an
+   effect's own log line from re-entering the evaluator. An event runs once.
+4. **Content.** Northgate carries `northgate-followup` (minute 240 while an
+   alert is still open); Halden carries `halden-beacon-stopped` (isolating
+   ws-042), each with one mail effect.
+5. **Save.** `SAVE_VERSION` 10 → 11 with a `detection` array and the pack's
+   `incident_events`. A save keeps the tuned fields and the fired flags; on
+   load the pack supplies the event list again and the save re-applies which
+   events already ran, so a pack that gained an event keeps it. Reset clears
+   both, and `_migrate_step(from < 11)` seeds empty arrays.
+6. **Checks.** Validator: rule shape, unique rule ids, and for every pack event
+   a known condition and effect, a host or task that exists, and the effect's
+   required fields. Golden path: threshold silence then fire, the alert
+   severity, a rule test count, a disabled rule staying silent, the Northgate
+   clock event, the Halden isolation event, a fired event not repeating, the
+   tuned threshold and fired flag surviving a reload, and the 10 → 11 upgrade
+   with seeded rules and an unfired pack event. Harness: the Rules view builds
+   from state and its toggle changes the rule.
+
+Checks run at HEAD: validator `CONTENT_FAILS=0 ENGAGEMENTS=6 STRINGS=25
+WARNINGS=0`; golden **306 passes, `GOLDEN_FAILS=0`**; harness **429 passes,
+`FAILS=0`**, no script errors; locale **`LOCALE_FAILS=0`**; perf
+**`PERF_FAILS=0`** (session 28 ms, save 5 ms). **Unverified:** the Detection
+Rules view has not been viewed (no capture round), the screenshot-diff check
+was not run, and a process or task effect is not built.
 
 **2026-12-13 — Phase 3: identity and shares**
 Built the third phase of `plans/Next-Improvements-Plan.md`. The domain now

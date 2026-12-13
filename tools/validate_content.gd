@@ -278,6 +278,52 @@ func _ready() -> void:
 		_check(not scan_extras.is_empty(), pack_id + " scenario hides high ports for the full scan")
 		for extra_ip in scan_extras.keys():
 			_check(known_ips.has(String(extra_ip)), "%s hidden ports sit on a host in the pack: %s" % [pack_id, String(extra_ip)])
+		# A pack event waits for a condition and then runs one effect. An unknown
+		# condition would never fire and an unknown effect would do nothing, so
+		# both are hard failures. A named host or task must exist in the pack.
+		var event_ids: Dictionary = {}
+		for raw_event in (data.get("events", []) as Array):
+			var event: Dictionary = raw_event
+			var event_id := String(event.get("id", ""))
+			_check(event_id != "", pack_id + " event has an id")
+			_check(not event_ids.has(event_id), "%s event id is unique: %s" % [pack_id, event_id])
+			event_ids[event_id] = true
+			var when: Dictionary = event.get("when", {})
+			var condition := String(when.get("condition", ""))
+			_check(OSState.EVENT_CONDITIONS.has(condition), "%s event %s uses a known condition: %s" % [pack_id, event_id, condition])
+			if condition == "time":
+				_check(int(when.get("minute", -1)) >= 0 and int(when["minute"]) <= OSState.SHIFT_LENGTH_MIN, "%s event %s waits for a minute inside the shift" % [pack_id, event_id])
+			if condition == "host_isolated" and when.has("host"):
+				var event_host := String(when["host"])
+				var host_known := known_ips.has(event_host)
+				for raw_h in host_list:
+					if String((raw_h as Dictionary).get("hostname", "")) == event_host:
+						host_known = true
+				_check(host_known, "%s event %s names a host in the pack: %s" % [pack_id, event_id, event_host])
+			if condition == "objective_done" and when.has("task"):
+				var event_task := String(when["task"])
+				var task_known := false
+				for raw_t in task_list:
+					if String((raw_t as Dictionary).get("id", "")) == event_task:
+						task_known = true
+				_check(task_known, "%s event %s names a task in the pack: %s" % [pack_id, event_id, event_task])
+			if condition == "service_stopped":
+				_check(String(when.get("service", "")).strip_edges() != "", pack_id + " event " + event_id + " names a service")
+			if condition == "event":
+				_check(String(when.get("source", "")).strip_edges() != "", pack_id + " event " + event_id + " names an event source")
+			var effect: Dictionary = event.get("effect", {})
+			var effect_kind := String(effect.get("kind", ""))
+			_check(OSState.EVENT_EFFECTS.has(effect_kind), "%s event %s uses a known effect: %s" % [pack_id, event_id, effect_kind])
+			if effect_kind == "mail":
+				for field in ["from", "address", "subject", "body"]:
+					_check(String(effect.get(field, "")).strip_edges() != "", "%s event %s mail has %s" % [pack_id, event_id, field])
+			if effect_kind == "alert":
+				_check(String(effect.get("title", "")).strip_edges() != "", pack_id + " event " + event_id + " alert has a title")
+				_check(OSState.SEVERITIES.has(String(effect.get("severity", ""))), "%s event %s alert has a known severity" % [pack_id, event_id])
+			if effect_kind == "packet":
+				_check(OSState.valid_ipv4(String(effect.get("src", ""))) and OSState.valid_ipv4(String(effect.get("dst", ""))), "%s event %s packet names two addresses" % [pack_id, event_id])
+			if effect_kind == "log":
+				_check(String(effect.get("message", "")).strip_edges() != "", pack_id + " event " + event_id + " log carries a message")
 		# An incident pack closes on containment, so its target host, its
 		# persistence task and its step map must all exist.
 		if EngagementCatalog.victory(pack_id) == "incident":
@@ -309,6 +355,20 @@ func _ready() -> void:
 						if String((raw_task_entry as Dictionary).get("id", "")) == String(slot[0]):
 							objective_count = ((raw_task_entry as Dictionary).get("objectives", []) as Array).size()
 					_check(objective_count >= 0 and int(slot[1]) < objective_count, "%s incident step %s names a real objective" % [pack_id, String(raw_step)])
+	# Detection rules are seeded by the state, and the SOC page edits them, so
+	# their shape is checked once rather than per pack.
+	var rule_ids: Dictionary = {}
+	for raw_rule in OSState.detection_rule_rows():
+		var rule: Dictionary = raw_rule
+		var rule_id := String(rule.get("id", ""))
+		_check(rule_id != "", "every detection rule has an id")
+		_check(not rule_ids.has(rule_id), "detection rule id is unique: " + rule_id)
+		rule_ids[rule_id] = true
+		_check(String(rule.get("name", "")).strip_edges() != "", "detection rule " + rule_id + " has a name")
+		_check(String(rule.get("source", "")).strip_edges() != "", "detection rule " + rule_id + " names a source")
+		_check(OSState.SEVERITIES.has(String(rule.get("severity", ""))), "detection rule " + rule_id + " uses a known severity")
+		_check(int(rule.get("threshold", 0)) >= 1, "detection rule " + rule_id + " needs at least one event")
+		_check(int(rule.get("window", 0)) >= 1, "detection rule " + rule_id + " keeps a positive window")
 	# The interface string table is translation readiness: the key set the
 	# interface relies on must be present before anyone translates it.
 	var missing_keys := Loc.missing(Loc.REQUIRED)
