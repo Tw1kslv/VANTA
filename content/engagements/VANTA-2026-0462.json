@@ -1,0 +1,679 @@
+{
+	"networks": [
+		{
+			"cidr": "172.16.10.0/24",
+			"name": "Clinic LAN",
+			"gateway": "172.16.10.1",
+			"vlan": 110,
+			"purpose": "Reception, clinical and file-share systems"
+		},
+		{
+			"cidr": "10.20.4.0/24",
+			"name": "VANTA desk",
+			"gateway": "10.20.4.1",
+			"vlan": 40,
+			"purpose": "Analyst workstation and the remote support link"
+		}
+	],
+	"hosts": [
+		{
+			"ip": "172.16.10.1",
+			"hostname": "gw-clinic-01",
+			"fqdn": "gw-clinic-01.{domain}",
+			"role": "Network gateway",
+			"os": "VANTA Gateway OS 3.2",
+			"subnet": "172.16.10.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 443.0,
+					"protocol": "tcp",
+					"service": "https",
+					"state": "open",
+					"version": "VANTA gateway console"
+				}
+			],
+			"users": [
+				"admin"
+			],
+			"files": [],
+			"notes": "Routes the clinic LAN and the support tunnel to VANTA."
+		},
+		{
+			"ip": "172.16.10.10",
+			"hostname": "ad-clinic-01",
+			"fqdn": "ad-clinic-01.{domain}",
+			"role": "Domain controller",
+			"os": "Windows Server 2022",
+			"subnet": "172.16.10.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 53.0,
+					"protocol": "tcp",
+					"service": "dns",
+					"state": "open",
+					"version": "Microsoft DNS 10.0"
+				},
+				{
+					"port": 88.0,
+					"protocol": "tcp",
+					"service": "kerberos",
+					"state": "open",
+					"version": "Windows Kerberos"
+				},
+				{
+					"port": 389.0,
+					"protocol": "tcp",
+					"service": "ldap",
+					"state": "open",
+					"version": "Active Directory"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				}
+			],
+			"users": [
+				"Administrator"
+			],
+			"files": [],
+			"notes": "Domain controller for clinic.local. Two reception accounts were reused on the share."
+		},
+		{
+			"ip": "172.16.10.20",
+			"hostname": "recv-03",
+			"fqdn": "recv-03.{domain}",
+			"role": "Reception workstation",
+			"os": "Windows 11 Pro",
+			"subnet": "172.16.10.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 135.0,
+					"protocol": "tcp",
+					"service": "rpc",
+					"state": "open",
+					"version": "Windows RPC"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				},
+				{
+					"port": 3389.0,
+					"protocol": "tcp",
+					"service": "rdp",
+					"state": "open",
+					"version": "Windows RDP"
+				}
+			],
+			"users": [
+				"reception",
+				"SYSTEM"
+			],
+			"files": [],
+			"notes": "The front-desk workstation. Its endpoint agent reported the encoded PowerShell and the callback."
+		},
+		{
+			"ip": "172.16.10.30",
+			"hostname": "files-clinic-01",
+			"fqdn": "files-clinic-01.{domain}",
+			"role": "File server",
+			"os": "Windows Server 2019",
+			"subnet": "172.16.10.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 139.0,
+					"protocol": "tcp",
+					"service": "netbios-ssn",
+					"state": "open",
+					"version": "Windows NetBIOS"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				}
+			],
+			"users": [
+				"SYSTEM"
+			],
+			"files": [],
+			"notes": "Holds the shared patient-admin folder that is being renamed and encrypted."
+		},
+		{
+			"ip": "172.16.10.40",
+			"hostname": "ehr-clinic-01",
+			"fqdn": "ehr-clinic-01.{domain}",
+			"role": "Clinical application",
+			"os": "Ubuntu 22.04 LTS",
+			"subnet": "172.16.10.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 8.9p1"
+				},
+				{
+					"port": 8080.0,
+					"protocol": "tcp",
+					"service": "http",
+					"state": "open",
+					"version": "OpenEMR 7.0.2"
+				}
+			],
+			"users": [
+				"svc_ehr"
+			],
+			"files": [],
+			"notes": "The electronic health record application. It reads the encrypted share, so the clinic cannot book patients."
+		},
+		{
+			"ip": "172.16.10.50",
+			"hostname": "backup-clinic-01",
+			"fqdn": "backup-clinic-01.{domain}",
+			"role": "Backup server",
+			"os": "Ubuntu 22.04 LTS",
+			"subnet": "172.16.10.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 8.9p1"
+				},
+				{
+					"port": 873.0,
+					"protocol": "tcp",
+					"service": "rsync",
+					"state": "open",
+					"version": "rsync 3.2"
+				}
+			],
+			"users": [
+				"backup"
+			],
+			"files": [],
+			"notes": "Nightly backup target. The last good copy is from 02:00, before the encryption started."
+		},
+		{
+			"ip": "{local_ip}",
+			"hostname": "{machine_host}",
+			"fqdn": "{machine_host}.{domain}",
+			"role": "Analyst workstation",
+			"os": "Windows 11 Enterprise",
+			"subnet": "10.20.4.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 135.0,
+					"protocol": "tcp",
+					"service": "rpc",
+					"state": "open",
+					"version": "Windows RPC"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				}
+			],
+			"users": [
+				"{username}"
+			],
+			"files": [],
+			"notes": "Your enrolled workstation. The clinic support tunnel terminates here."
+		}
+	],
+	"alerts": [
+		{
+			"id": "AL-01",
+			"time": "10:41:22",
+			"title": "Ransomware File Writes on Patient Share",
+			"severity": "Critical",
+			"source": "172.16.10.20",
+			"destination": "172.16.10.30",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-02",
+			"time": "10:38:05",
+			"title": "Beacon Callback to 45.155.205.233",
+			"severity": "Critical",
+			"source": "172.16.10.20",
+			"destination": "45.155.205.233",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-03",
+			"time": "10:35:47",
+			"title": "Encoded PowerShell from Office Child Process",
+			"severity": "High",
+			"source": "172.16.10.20",
+			"destination": "172.16.10.20",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-04",
+			"time": "10:31:10",
+			"title": "Mass File Rename on Clinical Share",
+			"severity": "High",
+			"source": "172.16.10.30",
+			"destination": "172.16.10.30",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-05",
+			"time": "10:12:33",
+			"title": "Scheduled Task Created Outside Change Window",
+			"severity": "High",
+			"source": "172.16.10.20",
+			"destination": "172.16.10.20",
+			"status": "New",
+			"owner": ""
+		}
+	],
+	"tasks": [
+		{
+			"id": "t1",
+			"title": "Take the clinic handover",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 10",
+			"detail": "Nadia handed over five open alerts. Read the queue before you touch the file server.",
+			"objectives": [
+				"Read the open alert queue",
+				"Close an alert you have triaged"
+			]
+		},
+		{
+			"id": "t2",
+			"title": "Cut the encryption path",
+			"status": "Pending",
+			"priority": "Critical",
+			"due": "Dec 10",
+			"detail": "The callback address is 45.155.205.233. Block it before the next check-in.",
+			"objectives": [
+				"Block the attacker address"
+			]
+		},
+		{
+			"id": "t3",
+			"title": "Contain the reception workstation",
+			"status": "Pending",
+			"priority": "Critical",
+			"due": "Dec 10",
+			"detail": "recv-03 launched the payload. Isolate it, then remove the persistence.",
+			"objectives": [
+				"Isolate recv-03",
+				"Remove the beacon persistence"
+			]
+		},
+		{
+			"id": "t4",
+			"title": "Correlate the activity",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 10",
+			"detail": "Prove the alert, the log line, the packet and the artefact belong to one incident.",
+			"objectives": [
+				"Correlate the indicators across four tools"
+			]
+		},
+		{
+			"id": "t5",
+			"title": "Close the incident",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 10",
+			"detail": "The incident closes on containment: queue clear, host isolated, persistence gone.",
+			"objectives": [
+				"Record the containment in the incident notes"
+			]
+		}
+	],
+	"mail": [
+		{
+			"id": "m1",
+			"from": "Nadia Rahman",
+			"address": "nadia.rahman@vanta.security",
+			"subject": "Clinic ransomware — queue is yours",
+			"when": "09:00",
+			"unread": true,
+			"body": "Alex,\n\nThe night shift left five alerts open at Northgate Clinic. The file server is renaming patient-admin files and the reception workstation is calling back to 45.155.205.233.\n\nContain first. Do not touch the encrypted files; the backups from 02:00 are intact.\n\nNadia",
+			"attachments": [
+				{
+					"name": "clinic_handover.txt",
+					"path": "/Documents/Clients/Northgate/clinic_handover.txt"
+				}
+			]
+		},
+		{
+			"id": "m2",
+			"from": "Yuki Tanaka",
+			"address": "yuki.tanaka@vanta.security",
+			"subject": "Indicator check: 45.155.205.233",
+			"when": "08:44",
+			"unread": true,
+			"body": "That address has hosted a ransomware affiliate panel for six weeks. The same binary writes a scheduled task called VantaTelemetry that restarts the beacon every five minutes. Disable the task; deleting it alone lets the Run key recreate it.\n\nYuki",
+			"attachments": []
+		},
+		{
+			"id": "m3",
+			"from": "Priya Nair",
+			"address": "priya.nair@vanta.security",
+			"subject": "Containment is the deliverable",
+			"when": "09:12",
+			"unread": true,
+			"body": "The clinic asked one thing: make the encryption stop. Clear the queue, isolate the workstation and remove the persistence. I will read the containment log.\n\nPriya",
+			"attachments": []
+		},
+		{
+			"id": "m4",
+			"from": "Tom Whitfield",
+			"address": "tom.whitfield@vanta.security",
+			"subject": "Support tunnel is up",
+			"when": "08:55",
+			"unread": true,
+			"body": "The support tunnel to 172.16.10.0/24 is open until 18:00. Tell me before you take a host offline so I do not run the patch job twice.\n\nTom",
+			"attachments": []
+		},
+		{
+			"id": "m5",
+			"from": "Clinic Billing",
+			"address": "billing@northgate-payments.example",
+			"subject": "Invoice NG-4417 is overdue",
+			"when": "Yesterday",
+			"unread": true,
+			"body": "Your invoice remains unpaid. Confirm the payment details within 24 hours to avoid suspension.\n\nhttp://northgate-payments.example/pay\n\nClinic Billing",
+			"attachments": []
+		}
+	],
+	"chat": {
+		"acme-assessment": [
+			{
+				"from": "Nadia Rahman",
+				"when": "09:02",
+				"text": "Queue is yours. recv-03 is the critical one; the share encryption is the effect, not the cause."
+			},
+			{
+				"from": "Yuki Tanaka",
+				"when": "09:06",
+				"text": "VantaTelemetry is the persistence. Disable it, do not delete it."
+			},
+			{
+				"from": "You",
+				"when": "09:09",
+				"text": "Blocking the callback first, then isolating the host."
+			}
+		]
+	},
+	"employees": [
+		{
+			"name": "Nadia Rahman",
+			"role": "SOC Lead",
+			"team": "Security Operations",
+			"email": "nadia.rahman@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Priya Nair",
+			"role": "Engagement Lead",
+			"team": "Offensive Security",
+			"email": "priya.nair@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Yuki Tanaka",
+			"role": "Threat Intelligence Analyst",
+			"team": "Threat Intel",
+			"email": "yuki.tanaka@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Tom Whitfield",
+			"role": "IT Operations Lead",
+			"team": "IT Operations",
+			"email": "tom.whitfield@vanta.security",
+			"status": "Away"
+		},
+		{
+			"name": "Dr. Ellen Marsh",
+			"role": "Clinic Manager (Northgate)",
+			"team": "Client",
+			"email": "ellen.marsh@northgate.example",
+			"status": "Online"
+		}
+	],
+	"case": {
+		"title": "Clinic Lock",
+		"indicators": [
+			"northgate",
+			"45.155.205.233",
+			"northgate-payments",
+			"vantatelemetry"
+		]
+	},
+	"campaign": {
+		"lure_minutes": 120,
+		"click_minutes": 210,
+		"callback_ip": "45.155.205.233",
+		"callback_domain": "northgate-payments.example",
+		"clicked_host": "recv-03",
+		"lure": {
+			"from": "Clinic Billing",
+			"address": "billing@northgate-payments.example",
+			"subject": "Invoice NG-4417 is overdue — action required",
+			"relay": "ad-clinic-01",
+			"body": "Your invoice remains unpaid. Confirm the payment details within 24 hours to avoid suspension.\n\nhttp://northgate-payments.example/pay\n\nClinic Billing"
+		}
+	},
+	"client_folder": "/Documents/Clients/Northgate",
+	"files": [
+		{
+			"path": "/Documents/Clients/Northgate/scope_of_work.txt",
+			"content": "CLIENT: Northgate Clinic\nENGAGEMENT: Ransomware Triage (VANTA-2026-0462)\n\nAUTHORISED WINDOW\n  2026-12-10 09:00 -> 18:00 (local)\n\nIN SCOPE\n  - The clinic LAN 172.16.10.0/24\n  - The reception workstation and the patient-admin share\n\nRULES\n  - Containment only. Do not change or delete clinical data.\n  - Do not restore backups without the clinic manager present.\n\nCONTACT\n  - Clinic manager: ellen.marsh@northgate.example\n  - VANTA lead: nadia.rahman@vanta.security\n"
+		},
+		{
+			"path": "/Documents/Clients/Northgate/powershell_stage.txt",
+			"content": "# Captured from recv-03 at 10:35\n# The payload is base64. Decode it in the terminal with: base64 powershell_stage.txt\n\nJABjAGwAaQBlAG4AdAAgAD0AIABOAGUAdwAtAE8AYgBqAGUAYwB0ACAAUwB5AHMAdABlAG0ALgBOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0AAoAJABjAGwAaQBlAG4AdAAuAEQAbwB3AG4AbABvAGEAZABTAHQAcgBpAG4AZwAoACIAaAB0AHQAcAA6AC8ALwA0ADUALgAxADUANQAuADIAMAA1AC4AMgAzADMALwBwAGEAeQBsAG8AYQBkACIAKQAK\n"
+		},
+		{
+			"path": "/Documents/Clients/Northgate/ransomware_notes.md",
+			"content": "# Northgate triage notes\n\n- 10:35 recv-03 ran encoded PowerShell from an Office child process.\n- 10:41 the SMB share started renaming files with a .locked extension.\n- 45.155.205.233 answered every five minutes until the firewall rule went in.\n- VantaTelemetry is the scheduled task that restarts the beacon.\n- Last clean backup: 02:00 on backup-clinic-01.\n"
+		},
+		{
+			"path": "/Documents/Clients/Northgate/clinic_handover.txt",
+			"content": "Night shift handover\n\nFive alerts are open. Nothing was contained.\nThe share is still being encrypted and the reception workstation is still calling out.\n"
+		}
+	],
+	"vulnerabilities": [
+		{
+			"id": "VANTA-101",
+			"host": "172.16.10.30",
+			"hostname": "files-clinic-01",
+			"severity": "High",
+			"cvss": "8.1",
+			"port": 445.0,
+			"title": "SMB signing not required on the patient share",
+			"description": "The clinical file server accepts unsigned SMB sessions, so a workstation can relay credentials to it.",
+			"evidence": "SMB2 negotiate · signing required = false",
+			"remediation": "Require SMB signing on the file server and remove the legacy relay exception.",
+			"status": "Open"
+		},
+		{
+			"id": "VANTA-102",
+			"host": "172.16.10.20",
+			"hostname": "recv-03",
+			"severity": "Medium",
+			"cvss": "6.5",
+			"port": 3389.0,
+			"title": "RDP reachable from the clinic LAN",
+			"description": "Remote Desktop is open on the reception workstation with a shared local administrator password.",
+			"evidence": "RDP banner returned to the clinic LAN · NLA not enforced",
+			"remediation": "Restrict RDP to the management VLAN and give each workstation its own local administrator secret.",
+			"status": "Open"
+		},
+		{
+			"id": "VANTA-103",
+			"host": "172.16.10.50",
+			"hostname": "backup-clinic-01",
+			"severity": "Medium",
+			"cvss": "5.3",
+			"port": 873.0,
+			"title": "Backup share reachable without a host restriction",
+			"description": "The rsync target accepts connections from the whole clinic LAN, so the same credentials that opened the share can reach the backups.",
+			"evidence": "rsync 3.2 banner · module list returned without an allow list",
+			"remediation": "Allow only the application and file servers, and require a key per host.",
+			"status": "Open"
+		}
+	],
+	"vuln_probes": {
+		"VANTA-101": {
+			"label": "Negotiate an SMB session without signing",
+			"port": 445,
+			"trace": "SMB2 negotiate ok · signing required = false"
+		},
+		"VANTA-102": {
+			"label": "Open an RDP session to recv-03",
+			"port": 3389,
+			"trace": "RDP negotiation reached · NLA not enforced"
+		},
+		"VANTA-103": {
+			"label": "List rsync modules on the backup host",
+			"port": 873,
+			"trace": "module patient-admin listed · no host restriction"
+		}
+	},
+	"vuln_evidence": {
+		"VANTA-101": [
+			"t4",
+			0
+		],
+		"VANTA-102": [
+			"t4",
+			0
+		],
+		"VANTA-103": [
+			"t4",
+			0
+		]
+	},
+	"scan_extras": {
+		"172.16.10.20": [
+			{
+				"port": 5985,
+				"protocol": "tcp",
+				"state": "open",
+				"service": "winrm",
+				"version": "PowerShell Remoting · open"
+			}
+		],
+		"172.16.10.30": [
+			{
+				"port": 3268,
+				"protocol": "tcp",
+				"state": "open",
+				"service": "globalcat",
+				"version": "AD global catalog"
+			}
+		]
+	},
+	"incident": {
+		"beacon_host": "recv-03",
+		"persistence_task": "telemetry",
+		"steps": {
+			"alert": [
+				"t1",
+				0
+			],
+			"triage": [
+				"t1",
+				1
+			],
+			"block": [
+				"t2",
+				0
+			],
+			"isolate": [
+				"t3",
+				0
+			],
+			"persistence": [
+				"t3",
+				1
+			],
+			"case": [
+				"t4",
+				0
+			],
+			"handover": [
+				"t5",
+				0
+			]
+		}
+	},
+	"announcements": [
+		{
+			"title": "Clinic support engagement opened",
+			"author": "Security Operations",
+			"when": "Today 09:00",
+			"body": "Northgate Clinic reported file encryption on the patient-admin share. The day shift owns containment."
+		},
+		{
+			"title": "Backup restore is a client decision",
+			"author": "Delivery",
+			"when": "Today 09:20",
+			"body": "Do not restore from backup without the clinic manager. Containment comes first."
+		}
+	],
+	"performance": {
+		"completed": 11,
+		"on_time": 96,
+		"rating": "4.6 / 5.0",
+		"reviews": "Q4 review: exceeds expectations",
+		"streak": "2 ransomware engagements contained in one shift"
+	}
+}

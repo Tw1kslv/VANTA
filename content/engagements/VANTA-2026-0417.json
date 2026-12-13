@@ -1818,5 +1818,59 @@
 				"version": "NFSv4 · world export"
 			}
 		]
-	}
+	},
+	"files": [
+		{
+			"path": "/Documents/Clients/ACME/scope_of_work.txt",
+			"content": "CLIENT: ACME Corporation\nENGAGEMENT: External Network Security Assessment\nREFERENCE: VANTA-2026-0417\n\nAUTHORIZED TESTING WINDOW\n  2026-12-08 09:00  ->  2026-12-11 18:00 (local)\n\nIN SCOPE\n  - Public-facing web applications owned by ACME\n  - External IP ranges listed in appendix_a.txt\n\nOUT OF SCOPE\n  - Third-party hosting providers\n  - Denial of service testing of any kind\n  - Social engineering of ACME staff\n\nCONTACT\n  - Client lead: priya.nair@acme.example\n  - Escalation: soc@vanta.security\n\nAll testing must stay inside the simulation. Stop and report if a\nsystem is outside the agreed scope.\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/network_scan.txt",
+			"content": "VANTA network scan :: 2026-12-09 14:22\ntarget subnet 10.20.4.0/24\n\nPORT     STATE   SERVICE    VERSION\n22/tcp   open    ssh        OpenSSH 9.6\n80/tcp   open    http       nginx 1.26.2\n443/tcp  open    https      nginx 1.26.2\n445/tcp  filtered smb        -\n3306/tcp open    mysql      8.4.3\n8080/tcp open    http-alt   Apache Tomcat 10.1\n\nnotes\n  - 10.20.4.31 exposes an admin panel on 8080\n  - 10.20.4.44 responds to 443 with a default certificate\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/credentials_backup.csv",
+			"content": "user,service,password,notes\nsvc_backup,ssh,Winter-Sunrise-42,service account\nj.hale,vpn,Hale2026!,last rotation 41 days ago\nadmin,tomcat,changeme,default credentials left in place\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/password_dump.txt",
+			"content": "# app_users export · sha256\nsvc_backup:378baecdec4a1b018896d920e1466e6317ba7772a5581d37fbd2cb80651ce75b\nj.hale:3d59bca33f2c7653195bef145f7fd011022c8c43a619f7f5e65fa6026addf0c4\nadmin:057ba03d6c44104863dc7361fe4578965d1887360f90a0895882e58a6248fc86\nservice_api:5a98d08f78c284e976ee0e30548d13b8037fd4727f7d14b1cebbf08530529e00\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/observations.md",
+			"content": "# ACME assessment - working notes\n\n- 10.20.4.31 admin console is reachable from the assessment desk\n- Tomcat manager page still uses a default password\n- Certificate on 10.20.4.44 expires in 12 days\n- Jenkins on 10.20.4.35 answers without authentication\n- Legacy FTP on 10.20.8.15 still accepts anonymous uploads\n- Next step: confirm whether the admin console is in scope\n\nReminder: collect a screenshot and the request/response pair as evidence.\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/appendix_a.txt",
+			"content": "APPENDIX A - AUTHORISED EXTERNAL ADDRESS RANGES\n\nCorporate LAN (10.20.4.0/24)\n  10.20.4.1    gateway\n  10.20.4.10   domain controller\n  10.20.4.12   file server\n  10.20.4.17   analyst workstation\n  10.20.4.21   print server\n  10.20.4.31   application server\n  10.20.4.33   database server\n  10.20.4.35   build server\n  10.20.4.36   documentation wiki\n  10.20.4.44   certificate host\n\nClient DMZ (10.20.8.0/24)\n  10.20.8.5    dmz firewall\n  10.20.8.10   web server\n  10.20.8.15   legacy FTP share\n  10.20.8.20   mail server\n\nOUT OF SCOPE\nThe VPN pool (10.20.12.0/24) and all third-party hosting are excluded.\nTesting outside this appendix is a scope breach and is logged.\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/meeting_notes.md",
+			"content": "# ACME kickoff - 2026-12-08 09:15\n\nPresent: Priya Nair (VANTA lead), Alex Johnson (tester), Marta Ellison (ACME CTO)\n\n- Testing window is 08 Dec 09:00 to 11 Dec 18:00. No DoS, no social engineering.\n- Marta confirmed the build server and wiki are both operated by ACME, not a hosting provider.\n- ACME asked for the certificate finding to be written as a business risk, not just a CVSS score.\n- Evidence goes into the shared client folder; nothing leaves the workstation unhashed.\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/previous_findings.txt",
+			"content": "VANTA - prior ACME engagement summary (2025-06)\n\nF-01  Tomcat manager exposed with default credentials ............ Critical\nF-02  Self-signed certificate on the staging host ................. Medium\nF-03  SMB signing optional on the file server ..................... Low\n\nNotes from the last delivery:\n  - F-01 was reported twice; ACME closed it as accepted risk.\n  - The build server was added to scope for this engagement because the\n    platform team now treats deployments as part of the public tier.\n  - Request captured last time: 'GET /manager/html' returned 401 then 200\n    after Basic authentication with admin:changeme.\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/dns_zone.txt",
+			"content": "; vanta.local zone export - 2026-12-08\n$TTL 300\n@   IN SOA dc-01.vanta.local. hostmaster.vanta.local. ( 2026120801 3600 900 604800 300 )\n    IN NS  dc-01.vanta.local.\ndc-01           IN A 10.20.4.10\nfs-01            IN A 10.20.4.12\nacme-app-01      IN A 10.20.4.31\nacme-db-01       IN A 10.20.4.33\nacme-ci-01       IN A 10.20.4.35\nacme-wiki-01     IN A 10.20.4.36\nacme-cert-01     IN A 10.20.4.44\nacme-web-01      IN A 10.20.8.10\nacme-mail-01     IN A 10.20.8.20\nftp              IN CNAME acme-ftp-01.vanta.local.\nstaging          IN CNAME acme-cert-01.vanta.local.\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/scope_of_work.pdf",
+			"content": "Scope of Work - ACME Corporation\n\n# 1. Parties\nThis agreement is between VANTA Security (\"the assessor\") and ACME Corporation (\"the client\"), represented by Marta Ellison, Chief Technology Officer.\n\n# 2. Objective\nA controlled penetration test of the external estate and the build platform, carried out to validate the findings raised in the June 2025 engagement.\n\n- Confirm which services are exposed to the internet\n- Validate the suspected default credentials on the Tomcat manager\n- Record reproducible evidence for every finding\n\n\f# 3. Testing window\nActive testing runs from 08 December 2026 09:00 to 11 December 2026 18:00 (local time). Work outside this window requires written approval from the client lead.\n\n# 4. Rules of engagement\nDenial of service, social engineering and any form of persistence are excluded. Data must not be modified or removed. The assessor stops and contacts the client if a production outage is suspected.\n\n- Scan rates stay conservative during business hours\n- Only the addresses in Appendix A are in scope\n- Credentials found in the environment are recorded, never reused\n\n\f# 5. Deliverables\nA written report with an executive summary, prioritised findings, evidence references and remediation guidance, delivered within five working days of the closing meeting.\n\n# 6. Signatures\nSigned for VANTA Security: Priya Nair, Engagement Lead.\nSigned for ACME Corporation: Marta Ellison, Chief Technology Officer.\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/authorisation_letter.pdf",
+			"content": "Letter of Authorisation - ACME Corporation\n\n# Permission to test\nACME Corporation authorises VANTA Security to perform security testing against the systems listed in Appendix A of the signed scope of work.\n\nThe named tester for this engagement is Alex Johnson. Access to the build server (acme-ci-01, 10.20.4.35) and the documentation wiki (acme-wiki-01, 10.20.4.36) is included for the duration of the window.\n\n\f# Terms\nAll activity is logged by the client's monitoring platform. The tester must carry this letter while on site and must notify the security team before any test that could affect availability.\n\n- No testing against the VPN pool (10.20.12.0/24)\n- No third party or hosted services\n- Findings are confidential to ACME until the report is accepted\n\nContact: Marta Ellison, cto@acme.example, +44 20 7946 0108.\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/engagement_brief.html",
+			"content": "<!doctype html>\n<html><head><title>ACME engagement brief</title>\n<style>body{font-family:Segoe UI} h1{color:#222}</style></head>\n<body>\n<h1>ACME engagement brief</h1>\n<p>This page is the internal summary the delivery team keeps next to the signed scope. It is stored locally, so it opens from the file system rather than from a server.</p>\n<h2>What is in scope</h2>\n<ul>\n<li>The external web tier at acme-web-01 (10.20.8.10)</li>\n<li>The build server acme-ci-01 (10.20.4.35)</li>\n<li>The documentation wiki acme-wiki-01 (10.20.4.36)</li>\n</ul>\n<h2>What is out of scope</h2>\n<ul>\n<li>The VPN pool 10.20.12.0/24</li>\n<li>Any hosted or third party service</li>\n<li>Anything that could interrupt production</li>\n</ul>\n<h2>Contacts</h2>\n<p>Priya Nair is the VANTA engagement lead. Marta Ellison is the client sponsor and the only person who can widen the scope during the window.</p>\n<p>Evidence goes into the client folder under evidence/, hashed before it is attached to the report.</p>\n</body></html>\n"
+		},
+		{
+			"path": "/Documents/Clients/ACME/evidence/README.txt",
+			"content": "Evidence handling for the ACME assessment\n\n1. Save captures and exports here, named by tool and timestamp.\n2. Hash every file with the Hash Calculator before it is attached.\n3. Keep the original untouched; work on a copy in the lab.\n4. Record the request/response pair for every web finding.\n\nThe final report links back to the files in this folder.\n"
+		}
+	]
 }

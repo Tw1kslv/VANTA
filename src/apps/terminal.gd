@@ -952,7 +952,12 @@ func _taskkill(args: Array) -> Dictionary:
 	return {"out": [], "err": "ERROR: The process with PID %d could not be terminated. It is a protected system process or no longer running." % pid}
 
 func _ssh(args: Array) -> Dictionary:
-	if _remote_ip != "":
+	return _ssh_from("", args)
+
+# A segmented network is reached one hop at a time: the first call starts from
+# the workstation, a call from a remote shell starts from that host.
+func _ssh_from(source_ip: String, args: Array) -> Dictionary:
+	if _remote_ip != "" and source_ip == "":
 		return {"out": [], "err": "Already connected to %s. Type 'exit' to disconnect." % _remote_ip}
 	if args.is_empty():
 		return {"out": [], "err": "ssh: usage: ssh <user>@<host>"}
@@ -965,12 +970,16 @@ func _ssh(args: Array) -> Dictionary:
 	var host := OSState.resolve_host(target)
 	if host.is_empty():
 		return {"out": [], "err": "ssh: Could not resolve hostname %s: Name or service not known" % target}
+	var from_ip := source_ip if source_ip != "" else OSState.local_ip
+	var route := OSState.route_problem(from_ip, String(host["ip"]))
+	if route != "":
+		return {"out": [], "err": "ssh: " + route}
 	if OSState.is_host_isolated(String(host["hostname"])) or OSState.is_ip_blocked(String(host["ip"])):
-		OSState.record_traffic(OSState.local_ip, String(host["ip"]), "TCP", "SYN to 22 · no answer (contained)", 0, 22, "0x0002")
+		OSState.record_traffic(from_ip, String(host["ip"]), "TCP", "SYN to 22 · no answer (contained)", 0, 22, "0x0002")
 		return {"out": [], "err": "ssh: connect to host %s port 22: Connection timed out" % String(host["ip"])}
 	if OSState.open_ports(String(host["ip"])).is_empty():
 		return {"out": [], "err": "ssh: connect to host %s port 22: Connection refused" % String(host["ip"])}
-	OSState.record_traffic(OSState.local_ip, String(host["ip"]), "TCP", "SYN to 22 · ssh session requested", 0, 22, "0x0002")
+	OSState.record_traffic(from_ip, String(host["ip"]), "TCP", "SYN to 22 · ssh session requested", 0, 22, "0x0002")
 	var users: Array = host["users"]
 	if user == "":
 		user = String(users[0]) if not users.is_empty() else "user"
@@ -1049,7 +1058,10 @@ func _run_remote(name: String, args: Array, piped: Array) -> Dictionary:
 		"date", "get-date":
 			return {"out": [_date_text()], "err": ""}
 		"ssh", "connect":
-			return {"out": [], "err": "Already connected to %s. Type 'exit' to disconnect." % _remote_ip}
+			var hop := _ssh_from(_remote_ip, args)
+			if String(hop.get("err", "")) == "":
+				hop["out"] = ["Pivot from the previous session."] + (hop["out"] as Array)
+			return hop
 		"open", "start":
 			return {"out": [], "err": "open: '%s' is on a remote machine. Use 'cat' to read it." % _remote_cwd}
 	return {"out": [], "err": "'%s' is not recognized in a remote shell. Type 'help' for the supported list." % name}

@@ -160,6 +160,33 @@ func _ready() -> void:
 		_check(campaign.has("lure"), pack_id + " scenario carries the campaign lure")
 		var folder := String(data.get("client_folder", ""))
 		_check(folder.begins_with("/Documents/Clients/"), pack_id + " scenario names its client folder")
+		# Pack files land in the simulated disk. A file outside the client folder
+		# and Downloads would be a stray, so both paths are checked.
+		var pack_files: Array = data.get("files", [])
+		for raw_file in pack_files:
+			var file_entry: Dictionary = raw_file
+			var file_path := String(file_entry.get("path", ""))
+			_check(file_path.begins_with(folder + "/") or file_path.begins_with("/Downloads/"), "%s file sits in the client folder or Downloads: %s" % [pack_id, file_path])
+			_check(file_path.get_file() != "", pack_id + " file has a name")
+		# A pack page must point at a site the pack or the base build carries.
+		for raw_site in (data.get("web_sites", []) as Array):
+			var site: Dictionary = raw_site
+			_check(String(site.get("id", "")) != "" and String(site.get("home", "")) != "", pack_id + " adds a site with an id and a home page")
+		for raw_page in (data.get("web_pages", []) as Array):
+			var page: Dictionary = raw_page
+			_check(String(page.get("key", "")) != "" and String(page.get("title", "")) != "", pack_id + " adds a web page with a key and a title")
+			_check(not (page.get("blocks", []) as Array).is_empty(), "%s web page %s carries content" % [pack_id, String(page.get("key", ""))])
+		# A segment reached through a host that the pack does not carry would
+		# make the pivot instruction impossible to follow.
+		for raw_segment in (data.get("segments", []) as Array):
+			var segment: Dictionary = raw_segment
+			_check(String(segment.get("cidr", "")).contains("/"), pack_id + " segment has a CIDR")
+			for raw_via in (segment.get("via", []) as Array):
+				var via_ok := false
+				for raw_h in host_list:
+					if String((raw_h as Dictionary).get("hostname", "")) == String(raw_via):
+						via_ok = true
+				_check(via_ok, "%s segment is reached through a host in the pack: %s" % [pack_id, String(raw_via)])
 		# A hidden port on a host the pack does not own would never be found.
 		var scan_extras: Dictionary = data.get("scan_extras", {})
 		_check(not scan_extras.is_empty(), pack_id + " scenario hides high ports for the full scan")

@@ -1,0 +1,631 @@
+{
+	"networks": [
+		{
+			"cidr": "192.168.50.0/24",
+			"name": "Halden office",
+			"gateway": "192.168.50.1",
+			"vlan": 50,
+			"purpose": "Office workstations, file server and domain services"
+		},
+		{
+			"cidr": "10.20.4.0/24",
+			"name": "VANTA desk",
+			"gateway": "10.20.4.1",
+			"vlan": 40,
+			"purpose": "Analyst workstation"
+		}
+	],
+	"hosts": [
+		{
+			"ip": "192.168.50.1",
+			"hostname": "hal-gw-01",
+			"fqdn": "hal-gw-01.{domain}",
+			"role": "Network gateway",
+			"os": "VANTA Gateway OS 3.2",
+			"subnet": "192.168.50.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 443.0,
+					"protocol": "tcp",
+					"service": "https",
+					"state": "open",
+					"version": "VANTA gateway console"
+				}
+			],
+			"users": [
+				"admin"
+			],
+			"files": [],
+			"notes": "Office firewall and egress point for the outbound transfer."
+		},
+		{
+			"ip": "192.168.50.10",
+			"hostname": "hal-dc-01",
+			"fqdn": "hal-dc-01.{domain}",
+			"role": "Domain controller",
+			"os": "Windows Server 2022",
+			"subnet": "192.168.50.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 53.0,
+					"protocol": "tcp",
+					"service": "dns",
+					"state": "open",
+					"version": "Microsoft DNS 10.0"
+				},
+				{
+					"port": 389.0,
+					"protocol": "tcp",
+					"service": "ldap",
+					"state": "open",
+					"version": "Active Directory"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				}
+			],
+			"users": [
+				"Administrator"
+			],
+			"files": [],
+			"notes": "Domain services for halden.local."
+		},
+		{
+			"ip": "192.168.50.20",
+			"hostname": "hal-fs-01",
+			"fqdn": "hal-fs-01.{domain}",
+			"role": "File server",
+			"os": "Windows Server 2019",
+			"subnet": "192.168.50.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 139.0,
+					"protocol": "tcp",
+					"service": "netbios-ssn",
+					"state": "open",
+					"version": "Windows NetBIOS"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				}
+			],
+			"users": [
+				"SYSTEM"
+			],
+			"files": [],
+			"notes": "Holds the finance and legal shares the archive was built from."
+		},
+		{
+			"ip": "192.168.50.42",
+			"hostname": "ws-042",
+			"fqdn": "ws-042.{domain}",
+			"role": "Finance workstation",
+			"os": "Windows 11 Pro",
+			"subnet": "192.168.50.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				},
+				{
+					"port": 3389.0,
+					"protocol": "tcp",
+					"service": "rdp",
+					"state": "open",
+					"version": "Windows RDP"
+				}
+			],
+			"users": [
+				"j.arden",
+				"SYSTEM"
+			],
+			"files": [],
+			"notes": "The finance workstation with the USB mount and the large outbound transfer."
+		},
+		{
+			"ip": "192.168.50.30",
+			"hostname": "hal-print-01",
+			"fqdn": "hal-print-01.{domain}",
+			"role": "Print server",
+			"os": "Windows Server 2019",
+			"subnet": "192.168.50.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				},
+				{
+					"port": 9100.0,
+					"protocol": "tcp",
+					"service": "jetdirect",
+					"state": "open",
+					"version": "HP JetDirect"
+				}
+			],
+			"users": [
+				"SYSTEM"
+			],
+			"files": [],
+			"notes": "Office print queue."
+		},
+		{
+			"ip": "192.168.50.60",
+			"hostname": "hal-vpn-01",
+			"fqdn": "hal-vpn-01.{domain}",
+			"role": "VPN gateway",
+			"os": "VANTA Gateway OS 3.2",
+			"subnet": "192.168.50.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 443.0,
+					"protocol": "tcp",
+					"service": "https",
+					"state": "open",
+					"version": "OpenVPN 2.6"
+				}
+			],
+			"users": [
+				"admin"
+			],
+			"files": [],
+			"notes": "Remote access concentrator. One session stayed open after hours."
+		},
+		{
+			"ip": "{local_ip}",
+			"hostname": "{machine_host}",
+			"fqdn": "{machine_host}.{domain}",
+			"role": "Analyst workstation",
+			"os": "Windows 11 Enterprise",
+			"subnet": "10.20.4.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 135.0,
+					"protocol": "tcp",
+					"service": "rpc",
+					"state": "open",
+					"version": "Windows RPC"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				}
+			],
+			"users": [
+				"{username}"
+			],
+			"files": [],
+			"notes": "Your enrolled workstation."
+		}
+	],
+	"alerts": [
+		{
+			"id": "AL-01",
+			"time": "10:26:40",
+			"title": "Large Outbound Transfer from Finance Workstation",
+			"severity": "Critical",
+			"source": "192.168.50.42",
+			"destination": "203.0.113.77",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-02",
+			"time": "10:21:15",
+			"title": "Archive Created in a Monitored Folder",
+			"severity": "High",
+			"source": "192.168.50.42",
+			"destination": "192.168.50.20",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-03",
+			"time": "10:14:02",
+			"title": "USB Storage Mounted on a Finance Workstation",
+			"severity": "High",
+			"source": "192.168.50.42",
+			"destination": "192.168.50.42",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-04",
+			"time": "10:05:51",
+			"title": "Mailbox Forwarding Rule Created",
+			"severity": "Medium",
+			"source": "192.168.50.42",
+			"destination": "192.168.50.10",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-05",
+			"time": "09:52:18",
+			"title": "After-hours VPN Session from a Personal Device",
+			"severity": "Medium",
+			"source": "192.168.50.60",
+			"destination": "198.51.100.42",
+			"status": "New",
+			"owner": ""
+		}
+	],
+	"tasks": [
+		{
+			"id": "t1",
+			"title": "Take the insider handover",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 10",
+			"detail": "The client opened a case on a finance workstation. Read the queue before you approach the employee.",
+			"objectives": [
+				"Read the open alert queue",
+				"Close an alert you have triaged"
+			]
+		},
+		{
+			"id": "t2",
+			"title": "Stop the exfiltration",
+			"status": "Pending",
+			"priority": "Critical",
+			"due": "Dec 10",
+			"detail": "The transfer leaves for 203.0.113.77. Block the destination before the next batch.",
+			"objectives": [
+				"Block the attacker address"
+			]
+		},
+		{
+			"id": "t3",
+			"title": "Contain the workstation",
+			"status": "Pending",
+			"priority": "Critical",
+			"due": "Dec 10",
+			"detail": "ws-042 is the source. Isolate it and remove the persistence.",
+			"objectives": [
+				"Isolate ws-042",
+				"Remove the beacon persistence"
+			]
+		},
+		{
+			"id": "t4",
+			"title": "Correlate the activity",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 10",
+			"detail": "Prove the archive, the USB mount, the transfer and the mailbox rule are one case.",
+			"objectives": [
+				"Correlate the indicators across four tools"
+			]
+		},
+		{
+			"id": "t5",
+			"title": "Close the incident",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 10",
+			"detail": "The incident closes on containment with the employee record intact.",
+			"objectives": [
+				"Record the containment in the incident notes"
+			]
+		}
+	],
+	"mail": [
+		{
+			"id": "m1",
+			"from": "Nadia Rahman",
+			"address": "nadia.rahman@vanta.security",
+			"subject": "Halden insider case — queue is yours",
+			"when": "09:00",
+			"unread": true,
+			"body": "Alex,\n\nHalden & Co asked us to look at a finance workstation. An archive was built from the legal share, a USB disk was mounted, and 4.2 GB left for 203.0.113.77.\n\nThis is an HR-sensitive case. Contain the host, keep the evidence chain intact, and do not interview anyone.\n\nNadia",
+			"attachments": []
+		},
+		{
+			"id": "m2",
+			"from": "Yuki Tanaka",
+			"address": "yuki.tanaka@vanta.security",
+			"subject": "Same binary family",
+			"when": "08:50",
+			"unread": true,
+			"body": "The scheduled task on ws-042 is VantaTelemetry again. Disable it; deletion alone lets the Run key recreate it.\n\nYuki",
+			"attachments": []
+		},
+		{
+			"id": "m3",
+			"from": "Priya Nair",
+			"address": "priya.nair@vanta.security",
+			"subject": "Handle the employee record with care",
+			"when": "09:10",
+			"unread": true,
+			"body": "Containment is the deliverable. Do not open personal files unrelated to the case, and do not write the employee's name into the report body.\n\nPriya",
+			"attachments": []
+		},
+		{
+			"id": "m4",
+			"from": "Halden Legal",
+			"address": "legal@halden.example",
+			"subject": "Case reference H-2214",
+			"when": "Yesterday",
+			"unread": true,
+			"body": "Please preserve the workstation state. Our counsel will handle the employee conversation after containment.\n\nHalden Legal",
+			"attachments": []
+		},
+		{
+			"id": "m5",
+			"from": "Halden Facilities",
+			"address": "facilities@halden.example",
+			"subject": "Badge logs attached",
+			"when": "Yesterday",
+			"unread": true,
+			"body": "The badge export for the finance floor is in the client folder. The 07:40 entry matches the workstation sign-in.\n\nHalden Facilities",
+			"attachments": []
+		}
+	],
+	"chat": {
+		"acme-assessment": [
+			{
+				"from": "Nadia Rahman",
+				"when": "09:02",
+				"text": "Queue is yours. The USB mount and the archive are the same story."
+			},
+			{
+				"from": "Yuki Tanaka",
+				"when": "09:05",
+				"text": "VantaTelemetry is the persistence. Disable it, do not delete it."
+			},
+			{
+				"from": "You",
+				"when": "09:08",
+				"text": "Blocking the destination first, then isolating ws-042."
+			}
+		]
+	},
+	"employees": [
+		{
+			"name": "Nadia Rahman",
+			"role": "SOC Lead",
+			"team": "Security Operations",
+			"email": "nadia.rahman@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Priya Nair",
+			"role": "Engagement Lead",
+			"team": "Offensive Security",
+			"email": "priya.nair@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Yuki Tanaka",
+			"role": "Threat Intelligence Analyst",
+			"team": "Threat Intel",
+			"email": "yuki.tanaka@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Tom Whitfield",
+			"role": "IT Operations Lead",
+			"team": "IT Operations",
+			"email": "tom.whitfield@vanta.security",
+			"status": "Away"
+		},
+		{
+			"name": "Halden Legal",
+			"role": "Client counsel",
+			"team": "Client",
+			"email": "legal@halden.example",
+			"status": "Online"
+		}
+	],
+	"case": {
+		"title": "Quiet Exit",
+		"indicators": [
+			"halden",
+			"203.0.113.77",
+			"quiet exit",
+			"vantatelemetry"
+		]
+	},
+	"campaign": {
+		"lure_minutes": 120,
+		"click_minutes": 210,
+		"callback_ip": "203.0.113.77",
+		"callback_domain": "halden-files.example",
+		"clicked_host": "ws-042",
+		"lure": {
+			"from": "Halden HR",
+			"address": "hr@halden-files.example",
+			"subject": "Your benefits statement is ready",
+			"relay": "hal-dc-01",
+			"body": "Your annual benefits statement is ready to download.\n\nhttp://halden-files.example/benefits\n\nHalden HR"
+		}
+	},
+	"client_folder": "/Documents/Clients/Halden",
+	"files": [
+		{
+			"path": "/Documents/Clients/Halden/scope_of_work.txt",
+			"content": "CLIENT: Halden & Co\nENGAGEMENT: Insider Data Exfiltration (VANTA-2026-0485)\n\nAUTHORISED WINDOW\n  2026-12-10 09:00 -> 18:00 (local)\n\nIN SCOPE\n  - The office range 192.168.50.0/24\n  - Workstation ws-042 and the legal share it copied\n\nRULES\n  - Containment and preservation only.\n  - Do not open personal files unrelated to the case.\n  - Do not interview the employee; counsel handles that.\n\nCONTACT\n  - Client counsel: legal@halden.example\n  - VANTA lead: nadia.rahman@vanta.security\n"
+		},
+		{
+			"path": "/Documents/Clients/Halden/exfil_notes.md",
+			"content": "# Halden triage notes\n\n- 10:14 USB disk mounted on ws-042.\n- 10:21 legal.tar.zst created on the finance share.\n- 10:26 4.2 GB left for 203.0.113.77 over TLS.\n- A mailbox rule forwards finance mail to a personal address.\n- VantaTelemetry restarts the beacon every five minutes.\n"
+		},
+		{
+			"path": "/Documents/Clients/Halden/badge_log.csv",
+			"content": "time,door,card,result\n07:31,Finance floor,0442,Granted\n07:40,Finance floor,0442,Granted\n12:05,Finance floor,0442,Granted\n"
+		},
+		{
+			"path": "/Documents/Clients/Halden/usb_inventory.txt",
+			"content": "USB storage events · ws-042\n\n10:14:02  Disk 1 mounted  volume label BACKUP-8\n10:14:09  legal.tar.zst copied to Disk 1\n10:38:44  Disk 1 removed\n\nDevice serial recorded by the endpoint agent.\n"
+		}
+	],
+	"vulnerabilities": [
+		{
+			"id": "VANTA-301",
+			"host": "192.168.50.42",
+			"hostname": "ws-042",
+			"severity": "High",
+			"cvss": "7.8",
+			"port": 445.0,
+			"title": "Local administrator password shared across the office",
+			"description": "The finance workstation uses the same local administrator secret as the rest of the floor, so one account reaches every host.",
+			"evidence": "SAM export · local administrator hash matches hal-print-01",
+			"remediation": "Use LAPS or a managed local administrator password per host.",
+			"status": "Open"
+		},
+		{
+			"id": "VANTA-302",
+			"host": "192.168.50.20",
+			"hostname": "hal-fs-01",
+			"severity": "Medium",
+			"cvss": "6.2",
+			"port": 445.0,
+			"title": "Legal share writable by the finance group",
+			"description": "The finance group can write to the legal share, which is how the archive was staged.",
+			"evidence": "SMB share ACL · finance has write on \\\\hal-fs-01\\legal",
+			"remediation": "Make the legal share read-only outside Legal, with an approval path for copies.",
+			"status": "Open"
+		}
+	],
+	"vuln_probes": {
+		"VANTA-301": {
+			"label": "Reuse the local administrator secret on the print server",
+			"port": 445,
+			"trace": "SMB logon accepted · same local administrator hash as ws-042"
+		},
+		"VANTA-302": {
+			"label": "Write a test file to the legal share",
+			"port": 445,
+			"trace": "SMB write accepted · finance group has write access"
+		}
+	},
+	"vuln_evidence": {
+		"VANTA-301": [
+			"t4",
+			0
+		],
+		"VANTA-302": [
+			"t4",
+			0
+		]
+	},
+	"scan_extras": {
+		"192.168.50.42": [
+			{
+				"port": 5985,
+				"protocol": "tcp",
+				"state": "open",
+				"service": "winrm",
+				"version": "PowerShell Remoting · open"
+			}
+		],
+		"192.168.50.20": [
+			{
+				"port": 3268,
+				"protocol": "tcp",
+				"state": "open",
+				"service": "globalcat",
+				"version": "AD global catalog"
+			}
+		]
+	},
+	"incident": {
+		"beacon_host": "ws-042",
+		"persistence_task": "telemetry",
+		"steps": {
+			"alert": [
+				"t1",
+				0
+			],
+			"triage": [
+				"t1",
+				1
+			],
+			"block": [
+				"t2",
+				0
+			],
+			"isolate": [
+				"t3",
+				0
+			],
+			"persistence": [
+				"t3",
+				1
+			],
+			"case": [
+				"t4",
+				0
+			],
+			"handover": [
+				"t5",
+				0
+			]
+		}
+	},
+	"announcements": [
+		{
+			"title": "Halden case opened",
+			"author": "Security Operations",
+			"when": "Today 09:00",
+			"body": "Insider data exfiltration at Halden & Co. Containment and preservation only."
+		},
+		{
+			"title": "HR-sensitive case",
+			"author": "Delivery",
+			"when": "Today 09:12",
+			"body": "Do not open personal files or interview the employee. Counsel handles the conversation."
+		}
+	],
+	"performance": {
+		"completed": 6,
+		"on_time": 90,
+		"rating": "4.1 / 5.0",
+		"reviews": "Q4 review: meets expectations",
+		"streak": "1 insider case closed without a data-handling incident"
+	}
+}

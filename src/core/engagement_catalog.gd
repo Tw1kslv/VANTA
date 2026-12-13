@@ -16,6 +16,12 @@ const TOKENS := ["local_ip", "machine_name", "machine_host", "user_name", "usern
 
 static var _packs: Array = []
 static var _scenarios: Dictionary = {}
+# A custom pack lives in user://engagements and carries its scenario in the
+# same file, so an instructor can add a mission without rebuilding the game.
+static var _custom: Dictionary = {}
+static var _custom_scenarios: Dictionary = {}
+static var _custom_errors: Array = []
+static var _custom_loaded := false
 
 static func packs() -> Array:
 	if not _packs.is_empty():
@@ -29,6 +35,7 @@ static func packs() -> Array:
 		push_error("Engagement content is not a JSON array: " + path)
 		return []
 	_packs = parsed
+	_load_custom_dir()
 	return _packs
 
 static func default_id() -> String:
@@ -119,7 +126,76 @@ static func scenario_path(id: String) -> String:
 	return SCENARIO_DIR + "/" + id + ".json"
 
 static func has_scenario(id: String) -> bool:
+	if id != "" and _custom_scenarios.has(id):
+		return true
 	return id != "" and FileAccess.file_exists(scenario_path(id))
+
+# --- Custom packs ---------------------------------------------------------
+# The import reads one file, checks the fields the mission actually uses and
+# keeps the messages, so the menu can show why a pack was refused instead of
+# failing on a blank screen.
+static func custom_dir() -> String:
+	return "user://engagements"
+
+static func import_custom(path: String) -> Dictionary:
+	var errors: Array = []
+	if not FileAccess.file_exists(path):
+		return {"ok": false, "errors": ["No file at " + path]}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {"ok": false, "errors": ["The file is not a JSON object."]}
+	var data: Dictionary = parsed
+	var framing: Dictionary = data.get("pack", data)
+	for field in ["id", "name", "client", "title", "lead", "deadline", "scope", "brief"]:
+		if String(framing.get(field, "")).strip_edges() == "":
+			errors.append("Missing field: " + field)
+	var id := String(framing.get("id", ""))
+	if id == "" or id.contains(" "):
+		errors.append("The id must not be empty or contain spaces.")
+	if not pack(id).is_empty():
+		errors.append("A pack with the id " + id + " already exists.")
+	var victory := String(framing.get("victory", "report"))
+	if victory != "report" and victory != "incident":
+		errors.append("victory must be report or incident.")
+	if (framing.get("tracks", []) as Array).is_empty():
+		errors.append("The pack must name at least one career track.")
+	var scenario: Dictionary = data.get("scenario", data.get("engagement", {}))
+	if scenario.is_empty():
+		errors.append("A custom pack must carry a scenario object.")
+	else:
+		if (scenario.get("hosts", []) as Array).size() < 1:
+			errors.append("The scenario needs at least one host.")
+		if (scenario.get("tasks", []) as Array).is_empty():
+			errors.append("The scenario needs at least one task.")
+		if (scenario.get("mail", []) as Array).is_empty():
+			errors.append("The scenario needs at least one mail message.")
+	if not errors.is_empty():
+		_custom_errors = errors
+		return {"ok": false, "errors": errors}
+	var entry := framing.duplicate(true)
+	entry["custom"] = true
+	_custom[id] = entry
+	_custom_scenarios[id] = scenario.duplicate(true)
+	_packs.append(entry)
+	return {"ok": true, "errors": [], "id": id}
+
+static func custom_errors() -> Array:
+	return _custom_errors.duplicate()
+
+# Packs saved in user://engagements are loaded at startup, so a mission that
+# was imported yesterday is still in the list today.
+static func _load_custom_dir() -> void:
+	if _custom_loaded:
+		return
+	_custom_loaded = true
+	DirAccess.make_dir_recursive_absolute(custom_dir())
+	var dir := DirAccess.open(custom_dir())
+	if dir == null:
+		return
+	for file in dir.get_files():
+		if not file.ends_with(".json"):
+			continue
+		import_custom(custom_dir() + "/" + file)
 
 static func scenario(id: String) -> Dictionary:
 	var raw := _raw(id)
@@ -137,6 +213,8 @@ static func raw_value(id: String, key: String, fallback: Variant) -> Variant:
 	return raw[key] if raw.has(key) else fallback
 
 static func _raw(id: String) -> Dictionary:
+	if _custom_scenarios.has(id):
+		return _custom_scenarios[id]
 	if not has_scenario(id):
 		return {}
 	if not _scenarios.has(id):

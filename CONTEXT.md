@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-13 · Branch `main` · HEAD `886cd90` at the start of this batch
+Last updated: 2026-12-13 · Branch `main` · HEAD `ffaf0ca` at the start of this batch
 
 ---
 
@@ -64,25 +64,26 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
-- The 14-item improvement file is implemented, and so is the second one (§12):
-  **engagement packs are data-driven**, and
-  probes, case indicators, the client folder, the campaign timeline and hidden
-  scan ports now come from the pack file too. SSH accepts write verbs, scan
-  profiles change what a scan finds and who notices, the terminal decodes
-  base64/hex and audits password dumps, remote desktops show their operating
-  system, and team chat answers what the player said.
+- The third improvement list (§13, 2026-12-13) is implemented: packs can seed
+  their own files and web pages, there are **six packs over four different
+  client estates**, a web proxy inspector sits inside the Browser, segmented
+  networks need a jump host, a config fix over SSH remediates the finding, and
+  the launcher previews a pack and can import a community JSON file.
 - Verification at HEAD: `tests/ui_overhaul_check.tscn` **403 passes,
-  `FAILS=0`**; `tests/golden_path_check.tscn` **156 passes,
+  `FAILS=0`**; `tests/golden_path_check.tscn` **193 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
-  `ENGAGEMENTS=3`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
-  **`PERF_FAILS=0`** (save 4 ms). The locale and screenshot-diff checks were
+  `ENGAGEMENTS=6`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
+  **`PERF_FAILS=0`** (save 2 ms). The locale and screenshot-diff checks were
   **not re-run** in this batch.
-- **Both improvement files are now done.** Packs carry `tracks` and a
-  `victory` rule: the SOC Analyst and Threat Hunter tracks open on the new
-  incident pack (`VANTA-2026-0451`), which closes on containment — open alerts
-  cleared, beacon host isolated, persistence task disabled — instead of a
-  report. A delivered engagement hands over to the next pack of the player's
-  track.
+- **Six packs, four worlds.** `VANTA-2026-0417` and `0433` are the ACME
+  assessments; `0451` is the ACME incident; `0462` is Northgate Clinic
+  (ransomware triage, 172.16.10.0/24), `0478` is Meridian Pay (API key leak,
+  10.50.4.0/24 with a segmented staging range) and `0485` is Halden & Co
+  (insider exfiltration, 192.168.50.0/24). The clinic and insider packs close
+  on containment; Meridian closes on its report.
+- Packs carry `tracks` and a `victory` rule: the SOC Analyst and Threat Hunter
+  tracks open on `VANTA-2026-0451`, and a delivered engagement hands over to
+  the next pack of the player's track.
 - The seven defects from the local playthrough are fixed in code (§13). The
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
@@ -197,7 +198,7 @@ Opening an app calls `OSState.note_app_opened`, which feeds onboarding.
 
 `src/core/learning_catalog.gd` loads `content/*.json` and exposes `lessons()`,
 `glossary()`, `commands()`, `apps()`. Missing or malformed content is a hard
-error, never a silent fallback. Current content: **6 lessons, 21 steps, 3
+error, never a silent fallback. Current content: **6 lessons, 21 steps, 6
 engagement packs, 25 interface strings**.
 
 - `content/lessons.json` — lesson text, hints, steps and `check` ids.
@@ -209,10 +210,14 @@ engagement packs, 25 interface strings**.
   `hosts`, `alerts`, `vulnerabilities`, `packets`, `employees`,
   `announcements`, `tasks`, `mail`, `chat`, `performance`, plus the values
   that used to be ACME literals: `client_folder`, `case` (title and
-  indicators), `vuln_probes`, `vuln_evidence`, `campaign` (lure mail and
+  indicators), `vuln_probes`, `vuln_evidence`,   `campaign` (lure mail and
   timeline), `scan_extras` (high ports a full scan finds) and, for an incident
   pack, `incident` (beacon host, persistence task, and the `steps` map from a
-  containment action to one objective). Every section is
+  containment action to one objective). A pack can also carry `files` (seeded
+  into its client folder or `/Downloads`), `web_sites` and `web_pages`
+  (merged into the simulated internet), `segments` (a range reached only
+  through a named jump host) and, for a report pack, `seed_evidence` (the work
+  the day already contains). Every section is
   optional; a missing section falls back to the seeded build in `os_state.gd`,
   so a partial file still lands in a playable machine. Player values are
   tokens — `{local_ip}`, `{machine_name}`, `{machine_host}`, `{user_name}`,
@@ -248,7 +253,18 @@ engagement packs, 25 interface strings**.
 - **Network and remote hosts.** Hosts with role, OS, ports, power state; SSH and
   Remote Desktop create a *separate* remote session with its own accounts, log,
   wallpaper and filesystem. Remote sessions are built lazily and back-filled for
-  older saves.
+  older saves. `route_problem(from, to)` reads the pack's `segments`, so a
+  range with a `via` jump host answers only from that host; the terminal asks
+  before every SSH connect, and `ssh` inside a remote shell pivots.
+- **Live remediation.** `check_remote_remediation()` runs on every remote
+  write: removing `changeme` from `tomcat-users.xml`, setting
+  `<useSecurity>true</useSecurity>` in a Jenkins `config.xml`, rotating the
+  deploy `.env` or turning off password SSH sets the matching finding to
+  `Remediated`, logs an event and reviews it. The scanner shows the status, so
+  the fix is a state change rather than a checklist tick.
+- **Web proxy inspector.** The Browser's Inspect button shows the request and
+  response headers, cookies and body for the current page and replays a request
+  with a changed header, which writes a proxy event and a packet.
 - **Work surfaces.** Mail, team chat, company portal, task board (due dates),
   SOC alert queue, evidence locker, notes, report submission and review.
 - **Career.** Rank/XP, delivered work, study credit, role paths, competency
@@ -328,9 +344,11 @@ engagement packs, 25 interface strings**.
   save before loading the target mode.
 - Learning Mode auto-opens the guide; Sandbox Mode skips career/report
   consequences and supports snapshot export/import.
-- An engagement pack only supplies framing: client, title, lead, deadline,
-  scope and brief. Machines, mail, evidence and rules are shared, so a second
-  pack is one JSON file, not a second simulation.
+- An engagement pack supplies framing (client, title, lead, deadline, scope,
+  brief, tracks, victory) and its scenario file supplies the machine. Six packs
+  now cover four client estates; each one is data, not a second simulation.
+  The launcher shows a preview card (track, client, difficulty, shift length)
+  and imports a community pack from `user://engagements` after checking it.
 - `engagement_seed` shifts task due dates deterministically from the player
   name, so replays vary without contradicting authored evidence text.
 - **The day advances on request.** `begin_next_day()` increments `shift_day`,
@@ -391,6 +409,19 @@ engagement packs, 25 interface strings**.
 - **Deleting a persistent task is not remediation.** The malicious task comes
   back from the Run key, and the app says so; that teaches the difference
   between a task and its launch mechanism.
+- **A pack owns its world, including its files and web pages.** Moving the
+  documents out of `_build_filesystem()` is what makes a second client real;
+  a clinic folder that opens with ACME's scope would break the premise faster
+  than a missing host.
+- **Segmentation is checked at the terminal, not hidden in the UI.** The player
+  can still see the staging host in a scan; the route is what stops them, and
+  the message names the jump host so the next step is learnable.
+- **Remediation is a state change.** A config edit that the scanner ignores
+  would teach that fixing is a report line. The status is written where the
+  finding lives, and a fix over SSH is enough.
+- **The proxy is part of the Browser.** A second app would split the request
+  from the page it belongs to; a toggle keeps the pair together and keeps the
+  app count down.
 - **A capture is a file plus an evidence row.** The PNG goes to
   `user://captures` and the row cites the absolute path, so the report can be
   checked against something that exists.
@@ -408,7 +439,7 @@ GODOT=~/bin/Godot_v4.7.2-stable_linux.x86_64
 
 # Content validator (fast)
 "$GODOT" --headless --path . res://tools/validate_content.tscn
-# expect: CONTENT_FAILS=0 ... ENGAGEMENTS=2 STRINGS=25 WARNINGS=0
+# expect: CONTENT_FAILS=0 ... ENGAGEMENTS=6 STRINGS=25 WARNINGS=0
 
 # End-to-end career path (fast-ish)
 "$GODOT" --headless --path . res://tests/golden_path_check.tscn
@@ -510,9 +541,18 @@ manual screenshot job.
   findings live in the pack files, but `os_state.gd` still carries a full ACME
   build for a missing or partial file. That keeps a session playable and also
   means the seeded literals must be kept in step when the schema changes.
-- **One estate, two engagements.** Both packs share the same hosts and
-  findings; only the framing, mail and chat differ. The loader supports
-  different worlds, but a pack with different hosts has not been authored yet.
+- **Four estates, six engagements.** ACME still has two assessment packs and
+  one incident pack over the same estate. Northgate, Meridian and Halden now
+  carry their own hosts, findings, files, mail and, for Meridian, a segmented
+  staging range and two web pages. None of the three new worlds has been seen
+  on screen or played by hand.
+- **The new packs have not been viewed or played.** The clinic, fintech and
+  insider scenarios are covered by the validator and the golden path only. The
+  new Browser inspector, the scanner's `Remediated` row, the launcher preview
+  card and the custom-pack dialog have not been viewed in a capture round.
+- **Custom packs are not loadable by a URL.** The import reads a JSON file from
+  `user://engagements`; there is no file picker outside the user data folder and
+  no live re-validation after the first refusal message.
 - **Explorer has single-item selection.** Ctrl+C / Ctrl+X / Ctrl+V and the
   context menu act on the last clicked item; rubber-band multi-select is not
   implemented, so "multi-file" means repeated copy/paste, not a multi-selection.
@@ -576,9 +616,9 @@ manual screenshot job.
 
 ## 12. Where the next work would go (not started)
 
-Candidates only; nothing here is promised or in progress. Both improvement
-lists are done as of 2026-12-13, including the career-track packs and the
-blue-team victory condition.
+Candidates only; nothing here is promised or in progress. All three improvement
+lists are done as of 2026-12-13, including the career-track packs, the
+blue-team victory condition and the three new worlds.
 
 1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
@@ -592,10 +632,16 @@ blue-team victory condition.
 8. **Author a third scenario as content only**, to prove the loader on a pack
    that was never a GDScript build. It should also carry a different host
    estate, not a copy of the ACME one.
-9. **Add a second incident pack and more track coverage.** The blue and threat
-   tracks share one incident pack today; a delivered one falls through to an
-   assessment pack. A second incident scenario, and a red-team-flavoured pack,
-   would give every track a real rotation.
+9. ~~Add a second incident pack and more track coverage.~~ Done: Northgate and
+   Halden are incident packs, Meridian is a report pack, and every track has a
+   rotation.
+11. **View and play the three new worlds.** The clinic, fintech and insider
+    packs need a capture round and a hand-played shift; the pivot and the live
+    remediation have only been exercised by the golden path.
+12. **Give each incident pack its own persistence.** Both incident packs share
+    the `telemetry` scheduled task and binary name, because the task list is
+    still seeded rather than pack data. A pack key for the task row would let a
+    clinic ransomware job look different from the ACME beacon.
 10. **Give the password audit a real shadow file.** `crack` reads MD5/SHA-1/
     SHA-256 `user:hash` dumps; the remote hosts still write `x` in
     `/etc/shadow`, so the Linux path is a database-dump puzzle only.
@@ -652,6 +698,46 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-13 — Three new worlds, a proxy and a fix that sticks**
+Worked the third improvement file: content expansion, technical depth, and
+launcher quality of life.
+
+1. **Packs own their files and pages.** `files`, `web_sites` and `web_pages`
+   are scenario keys. The ACME working papers moved out of `_build_filesystem()`
+   into the three ACME scenario files, so a clinic client folder no longer
+   contains ACME's scope document. `_merge_pack_web()` adds a pack's sites and
+   blocks to the simulated internet.
+2. **Three new worlds.** `VANTA-2026-0462` (Northgate Clinic ransomware triage,
+   172.16.10.0/24, incident), `VANTA-2026-0478` (Meridian Pay API key leak,
+   10.50.4.0/24 with a 10.50.99.0/24 staging range, report) and
+   `VANTA-2026-0485` (Halden & Co insider exfiltration, 192.168.50.0/24,
+   incident). Each has its own hosts, findings, probes, mail, chat, alerts,
+   files, client folder and, for Meridian, web pages and a segmentation rule.
+3. **Network segmentation.** `route_problem()` and `ip_in_cidr()` read a pack's
+   `segments`; the terminal refuses an unroutable SSH target with the jump host
+   named, and `ssh` from a remote shell pivots from that host.
+4. **Live remediation.** `check_remote_remediation()` runs on every remote
+   write. Removing the default Tomcat account or enabling Jenkins security
+   marks the finding `Remediated`, logs it and reviews it; the scanner counts
+   open findings instead of all rows.
+5. **Browser inspector.** An Inspect button shows request/response headers,
+   cookies and body and replays a request with a changed header.
+6. **Launcher.** The New Session screen shows a pack preview (track, client,
+   difficulty, shift length) and imports a JSON pack from `user://engagements`
+   with field checks and a readable refusal. `seed_evidence` lets a report pack
+   open with its own prior work instead of ACME's.
+7. **Content proof.** The validator checks pack file paths, page shape and
+   segment jump hosts. The golden path opens Meridian and Northgate, proves the
+   staging route, validates and confirms a staged finding, remediates VANTA-001
+   over SSH and refuses an empty custom pack.
+
+Checks run at HEAD: validator `CONTENT_FAILS=0 ENGAGEMENTS=6 STRINGS=25
+WARNINGS=0`; golden **193 passes, `GOLDEN_FAILS=0`**; harness **403 passes,
+`FAILS=0`** with no script errors; perf **`PERF_FAILS=0`** (save 2 ms).
+**Unverified:** none of the three new worlds, the inspector, the preview card
+or the import dialog was viewed or played by hand; the locale and
+screenshot-diff checks were not re-run.
 
 **2026-12-13 — Career-track packs and an incident victory**
 Finished the last section of the second improvement file.

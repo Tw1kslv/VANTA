@@ -79,13 +79,13 @@ func _toolbar() -> Control:
 	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
 	row.add_child(Ui.pill("Scope: " + String(OSState.project["id"]), DIM))
-	row.add_child(Ui.pill("ACME delivery hosts", Ui.ACCENT))
+	row.add_child(Ui.pill(String(OSState.project.get("client", "Delivery hosts")) + " hosts", Ui.ACCENT))
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(fill)
 	row.add_child(Ui.label("Last scan: " + _last_scan, 10, DIM))
-	var scan := CyberUi.action_button("  Rescan ACME hosts  ", Color("#ff9f6e"))
+	var scan := CyberUi.action_button("  Rescan hosts  ", Color("#ff9f6e"))
 	scan.pressed.connect(_scan)
 	row.add_child(scan)
 	return p
@@ -118,7 +118,11 @@ func _list_card() -> Control:
 	var title := Ui.label("Findings", 12, Ui.TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	head.add_child(Ui.pill(str(OSState.vulnerabilities.size()) + " open", Color("#ff9f6e")))
+	var open := 0
+	for raw in OSState.vulnerabilities:
+		if String((raw as Dictionary).get("status", "")) != "Remediated":
+			open += 1
+	head.add_child(Ui.pill(str(open) + " open", Color("#ff9f6e")))
 	v.add_child(_table_header())
 	for i in range(OSState.vulnerabilities.size()):
 		v.add_child(_finding_row(i))

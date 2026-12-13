@@ -15,6 +15,8 @@ var _prefs_mode := "normal"
 var _mode_pick := ""
 var _engagement_pick := ""
 var _error := ""
+var _pack_preview: VBoxContainer = null
+var _import_note := ""
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
@@ -228,6 +230,23 @@ func _page_new() -> void:
 	eng.selected = chosen
 	eng.item_selected.connect(_on_engagement_picked)
 	eng_row.add_child(eng)
+	# The preview card answers the question the dropdown cannot: what kind of
+	# day is this, and how long will it take?
+	_pack_preview = VBoxContainer.new()
+	_pack_preview.add_theme_constant_override("separation", 4)
+	body.add_child(_pack_preview)
+	_fill_pack_preview()
+	var import_row := HBoxContainer.new()
+	import_row.add_theme_constant_override("separation", 8)
+	body.add_child(import_row)
+	var import_button := Ui.flat_button("Load custom engagement JSON", 11)
+	import_button.pressed.connect(_open_import_dialog)
+	import_row.add_child(import_button)
+	if _import_note != "":
+		var note := Ui.label(_import_note, 10, Ui.OK if _import_note.begins_with("Loaded") else Ui.DANGER)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.custom_minimum_size = Vector2(250, 0)
+		import_row.add_child(note)
 	body.add_child(Ui.gap(6))
 	var start := _action_button(Loc.t("menu.start", "Start session"))
 	start.pressed.connect(_on_start_session)
@@ -377,6 +396,79 @@ func _on_engagement_picked(index: int) -> void:
 	var list := EngagementCatalog.packs()
 	if index >= 0 and index < list.size():
 		_engagement_pick = String((list[index] as Dictionary).get("id", ""))
+	_fill_pack_preview()
+
+func _fill_pack_preview() -> void:
+	if _pack_preview == null:
+		return
+	for c in _pack_preview.get_children():
+		_pack_preview.remove_child(c)
+		c.queue_free()
+	var pack := EngagementCatalog.pack(_engagement_pick)
+	if pack.is_empty():
+		return
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", Ui.box(Color("#151923"), 9, Ui.STROKE))
+	_pack_preview.add_child(card)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.add_theme_constant_override("margin_top", 9)
+	m.add_theme_constant_override("margin_bottom", 9)
+	card.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	m.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	v.add_child(head)
+	var title := Ui.label(String(pack.get("client", pack.get("name", ""))), 12, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(Ui.pill(String(pack.get("difficulty", "Intermediate")), Ui.WARN))
+	var tracks: Array = pack.get("tracks", [])
+	var blue := tracks.has("blue") or tracks.has("threat")
+	var red := tracks.has("pentest") or tracks.has("redteam")
+	var badge := "Mixed track"
+	if blue and not red:
+		badge = "Blue team"
+	elif red and not blue:
+		badge = "Offensive"
+	var which := "Incident response" if String(pack.get("victory", "report")) == "incident" else "Assessment report"
+	v.add_child(Ui.label(badge + " · " + which, 10, Ui.ACCENT))
+	v.add_child(Ui.label("Lead " + String(pack.get("lead", "")) + " · about " + str(int(pack.get("shift_hours", 8))) + " hours", 10, Ui.TEXT_DIM))
+	var brief := Ui.label(String(pack.get("brief", "")), 10, Ui.TEXT_FAINT)
+	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	brief.custom_minimum_size = Vector2(392, 0)
+	v.add_child(brief)
+
+func _open_import_dialog() -> void:
+	DirAccess.make_dir_recursive_absolute(EngagementCatalog.custom_dir())
+	var dialog := FileDialog.new()
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialog.access = FileDialog.ACCESS_USERDATA
+	dialog.use_native_dialog = false
+	dialog.filters = PackedStringArray(["*.json ; Engagement pack"])
+	dialog.current_dir = EngagementCatalog.custom_dir()
+	dialog.title = "Load custom engagement JSON"
+	dialog.size = Vector2i(720, 460)
+	add_child(dialog)
+	dialog.file_selected.connect(_on_import_file)
+	dialog.popup_centered()
+
+func _on_import_file(path: String) -> void:
+	var result := EngagementCatalog.import_custom(path)
+	if not bool(result.get("ok", false)):
+		var errors: Array = result.get("errors", [])
+		if errors.is_empty():
+			_import_note = "Refused."
+		else:
+			_import_note = "Refused: " + String(errors[0])
+		show_page("new")
+		return
+	_engagement_pick = String(result.get("id", ""))
+	_import_note = "Loaded " + _engagement_pick + "."
+	show_page("new")
 
 func _on_start_session() -> void:
 	var name_text := "Alex Johnson"

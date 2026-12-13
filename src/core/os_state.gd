@@ -791,6 +791,82 @@ func contain(kind: String, target: String) -> String:
 		return name + " isolated from the network."
 	return "Unknown containment action."
 
+# --- Network segmentation ------------------------------------------------
+# A pack can put a range behind a jump host. The route is checked by the
+# terminal, so "the staging database" is a path the player builds, not a list
+# row they can click from the desk.
+func route_problem(from_ip: String, to_ip: String) -> String:
+	for raw in (pack_value("segments", []) as Array):
+		var segment: Dictionary = raw
+		var cidr := String(segment.get("cidr", ""))
+		if cidr == "" or not ip_in_cidr(to_ip, cidr):
+			continue
+		if ip_in_cidr(from_ip, cidr):
+			return ""
+		var host := host_by_ip(from_ip)
+		var via: Array = segment.get("via", [])
+		var name := String(host.get("hostname", ""))
+		if not via.is_empty() and (via.has(name) or via.has(from_ip)):
+			return ""
+		if via.is_empty():
+			return "no route to host " + to_ip + " (" + cidr + " is a separate segment)"
+		return "no route to host " + to_ip + " (" + cidr + " is reached through " + ", ".join(PackedStringArray(via)) + ")"
+	return ""
+
+func ip_in_cidr(ip: String, cidr: String) -> bool:
+	var parts := cidr.split("/")
+	var base := parts[0].strip_edges()
+	var bits := int(parts[1]) if parts.size() > 1 else 32
+	var a := ip.split(".")
+	var b := base.split(".")
+	if a.size() != 4 or b.size() != 4:
+		return false
+	var ip_num := 0
+	var base_num := 0
+	for i in range(4):
+		ip_num = ip_num * 256 + int(a[i])
+		base_num = base_num * 256 + int(b[i])
+	var mask := 0 if bits <= 0 else (0xFFFFFFFF << (32 - bits)) & 0xFFFFFFFF
+	return (ip_num & mask) == (base_num & mask)
+
+# --- Live remediation ----------------------------------------------------
+# A config change on a host changes the finding. The scanner reads the status,
+# so the fix a player writes over SSH is the same fix the report sees.
+func remediate_vuln(id: String) -> bool:
+	var finding := vuln_by_id(id)
+	if finding.is_empty() or String(finding.get("status", "")) == "Remediated":
+		return false
+	finding["status"] = "Remediated"
+	log_event("Vulnerability", 3002, "Information", String(finding.get("hostname", "")), "Finding " + id + " remediated on the host: " + String(finding.get("title", "")) + ".", false)
+	notify("Finding remediated · " + String(finding.get("title", id)))
+	evidence_changed.emit()
+	if not reviewed_vulns.has(id):
+		review_vuln(id)
+	return true
+
+# The file a player just wrote is checked against the finding it fixes. The
+# rules are generic, so a pack only has to name the exposure in its title.
+func check_remote_remediation(ip: String, path: String, content: String) -> void:
+	var file := path.get_file().to_lower()
+	for raw in vulnerabilities:
+		var finding: Dictionary = raw
+		if String(finding.get("host", "")) != ip:
+			continue
+		if String(finding.get("status", "")) == "Remediated":
+			continue
+		var title := String(finding.get("title", "")).to_lower()
+		var fixed := false
+		if file == "tomcat-users.xml" and (title.contains("tomcat") or title.contains("default credential") or title.contains("credential")):
+			fixed = not content.contains("changeme")
+		elif file == "config.xml" and title.contains("jenkins"):
+			fixed = content.contains("<useSecurity>true</useSecurity>")
+		elif file == "sshd_config" and (title.contains("password") or title.contains("deploy key") or title.contains("ssh")):
+			fixed = content.contains("PasswordAuthentication no")
+		elif file == ".env" and title.contains("key"):
+			fixed = not content.contains("DEPLOY_KEY")
+		if fixed:
+			remediate_vuln(String(finding.get("id", "")))
+
 # Each finding has one probe that a scanner cannot fake: a port has to answer,
 # the host has to be reachable, and containment has to be lifted first.
 const VULN_PROBES := {
@@ -1510,209 +1586,7 @@ func _build_filesystem() -> void:
 	_add_folder(_root, "Recycle Bin")
 	var docs := resolve("/Documents")
 	var clients := _add_folder(docs, "Clients")
-	var acme := _add_folder(clients, client_folder_name())
-	_add_file(acme, "scope_of_work.txt", """CLIENT: ACME Corporation
-ENGAGEMENT: External Network Security Assessment
-REFERENCE: VANTA-2026-0417
-
-AUTHORIZED TESTING WINDOW
-  2026-12-08 09:00  ->  2026-12-11 18:00 (local)
-
-IN SCOPE
-  - Public-facing web applications owned by ACME
-  - External IP ranges listed in appendix_a.txt
-
-OUT OF SCOPE
-  - Third-party hosting providers
-  - Denial of service testing of any kind
-  - Social engineering of ACME staff
-
-CONTACT
-  - Client lead: priya.nair@acme.example
-  - Escalation: soc@vanta.security
-
-All testing must stay inside the simulation. Stop and report if a
-system is outside the agreed scope.
-""")
-	_add_file(acme, "network_scan.txt", """VANTA network scan :: 2026-12-09 14:22
-target subnet 10.20.4.0/24
-
-PORT     STATE   SERVICE    VERSION
-22/tcp   open    ssh        OpenSSH 9.6
-80/tcp   open    http       nginx 1.26.2
-443/tcp  open    https      nginx 1.26.2
-445/tcp  filtered smb        -
-3306/tcp open    mysql      8.4.3
-8080/tcp open    http-alt   Apache Tomcat 10.1
-
-notes
-  - 10.20.4.31 exposes an admin panel on 8080
-  - 10.20.4.44 responds to 443 with a default certificate
-""")
-	_add_file(acme, "credentials_backup.csv", """user,service,password,notes
-svc_backup,ssh,Winter-Sunrise-42,service account
-j.hale,vpn,Hale2026!,last rotation 41 days ago
-admin,tomcat,changeme,default credentials left in place
-""")
-	# A short dump from a database backup. Two accounts reused weak secrets, so
-	# the Password Audit in the terminal has a real puzzle to solve.
-	_add_file(acme, "password_dump.txt", """# app_users export · sha256
-svc_backup:378baecdec4a1b018896d920e1466e6317ba7772a5581d37fbd2cb80651ce75b
-j.hale:3d59bca33f2c7653195bef145f7fd011022c8c43a619f7f5e65fa6026addf0c4
-admin:057ba03d6c44104863dc7361fe4578965d1887360f90a0895882e58a6248fc86
-service_api:5a98d08f78c284e976ee0e30548d13b8037fd4727f7d14b1cebbf08530529e00
-""")
-	_add_file(acme, "observations.md", """# ACME assessment - working notes
-
-- 10.20.4.31 admin console is reachable from the assessment desk
-- Tomcat manager page still uses a default password
-- Certificate on 10.20.4.44 expires in 12 days
-- Jenkins on 10.20.4.35 answers without authentication
-- Legacy FTP on 10.20.8.15 still accepts anonymous uploads
-- Next step: confirm whether the admin console is in scope
-
-Reminder: collect a screenshot and the request/response pair as evidence.
-""")
-	_add_file(acme, "appendix_a.txt", """APPENDIX A - AUTHORISED EXTERNAL ADDRESS RANGES
-
-Corporate LAN (10.20.4.0/24)
-  10.20.4.1    gateway
-  10.20.4.10   domain controller
-  10.20.4.12   file server
-  10.20.4.17   analyst workstation
-  10.20.4.21   print server
-  10.20.4.31   application server
-  10.20.4.33   database server
-  10.20.4.35   build server
-  10.20.4.36   documentation wiki
-  10.20.4.44   certificate host
-
-Client DMZ (10.20.8.0/24)
-  10.20.8.5    dmz firewall
-  10.20.8.10   web server
-  10.20.8.15   legacy FTP share
-  10.20.8.20   mail server
-
-OUT OF SCOPE
-The VPN pool (10.20.12.0/24) and all third-party hosting are excluded.
-Testing outside this appendix is a scope breach and is logged.
-""")
-	_add_file(acme, "meeting_notes.md", """# ACME kickoff - 2026-12-08 09:15
-
-Present: Priya Nair (VANTA lead), Alex Johnson (tester), Marta Ellison (ACME CTO)
-
-- Testing window is 08 Dec 09:00 to 11 Dec 18:00. No DoS, no social engineering.
-- Marta confirmed the build server and wiki are both operated by ACME, not a hosting provider.
-- ACME asked for the certificate finding to be written as a business risk, not just a CVSS score.
-- Evidence goes into the shared client folder; nothing leaves the workstation unhashed.
-""")
-	_add_file(acme, "previous_findings.txt", """VANTA - prior ACME engagement summary (2025-06)
-
-F-01  Tomcat manager exposed with default credentials ............ Critical
-F-02  Self-signed certificate on the staging host ................. Medium
-F-03  SMB signing optional on the file server ..................... Low
-
-Notes from the last delivery:
-  - F-01 was reported twice; ACME closed it as accepted risk.
-  - The build server was added to scope for this engagement because the
-    platform team now treats deployments as part of the public tier.
-  - Request captured last time: 'GET /manager/html' returned 401 then 200
-    after Basic authentication with admin:changeme.
-""")
-	_add_file(acme, "dns_zone.txt", """; vanta.local zone export - 2026-12-08
-$TTL 300
-@   IN SOA dc-01.vanta.local. hostmaster.vanta.local. ( 2026120801 3600 900 604800 300 )
-    IN NS  dc-01.vanta.local.
-dc-01           IN A 10.20.4.10
-fs-01            IN A 10.20.4.12
-acme-app-01      IN A 10.20.4.31
-acme-db-01       IN A 10.20.4.33
-acme-ci-01       IN A 10.20.4.35
-acme-wiki-01     IN A 10.20.4.36
-acme-cert-01     IN A 10.20.4.44
-acme-web-01      IN A 10.20.8.10
-acme-mail-01     IN A 10.20.8.20
-ftp              IN CNAME acme-ftp-01.vanta.local.
-staging          IN CNAME acme-cert-01.vanta.local.
-""")
-	_add_file(acme, "scope_of_work.pdf", """Scope of Work - ACME Corporation
-
-# 1. Parties
-This agreement is between VANTA Security ("the assessor") and ACME Corporation ("the client"), represented by Marta Ellison, Chief Technology Officer.
-
-# 2. Objective
-A controlled penetration test of the external estate and the build platform, carried out to validate the findings raised in the June 2025 engagement.
-
-- Confirm which services are exposed to the internet
-- Validate the suspected default credentials on the Tomcat manager
-- Record reproducible evidence for every finding
-
-# 3. Testing window
-Active testing runs from 08 December 2026 09:00 to 11 December 2026 18:00 (local time). Work outside this window requires written approval from the client lead.
-
-# 4. Rules of engagement
-Denial of service, social engineering and any form of persistence are excluded. Data must not be modified or removed. The assessor stops and contacts the client if a production outage is suspected.
-
-- Scan rates stay conservative during business hours
-- Only the addresses in Appendix A are in scope
-- Credentials found in the environment are recorded, never reused
-
-# 5. Deliverables
-A written report with an executive summary, prioritised findings, evidence references and remediation guidance, delivered within five working days of the closing meeting.
-
-# 6. Signatures
-Signed for VANTA Security: Priya Nair, Engagement Lead.
-Signed for ACME Corporation: Marta Ellison, Chief Technology Officer.
-""")
-	_add_file(acme, "authorisation_letter.pdf", """Letter of Authorisation - ACME Corporation
-
-# Permission to test
-ACME Corporation authorises VANTA Security to perform security testing against the systems listed in Appendix A of the signed scope of work.
-
-The named tester for this engagement is Alex Johnson. Access to the build server (acme-ci-01, 10.20.4.35) and the documentation wiki (acme-wiki-01, 10.20.4.36) is included for the duration of the window.
-
-# Terms
-All activity is logged by the client's monitoring platform. The tester must carry this letter while on site and must notify the security team before any test that could affect availability.
-
-- No testing against the VPN pool (10.20.12.0/24)
-- No third party or hosted services
-- Findings are confidential to ACME until the report is accepted
-
-Contact: Marta Ellison, cto@acme.example, +44 20 7946 0108.
-""")
-	_add_file(acme, "engagement_brief.html", """<!doctype html>
-<html><head><title>ACME engagement brief</title>
-<style>body{font-family:Segoe UI} h1{color:#222}</style></head>
-<body>
-<h1>ACME engagement brief</h1>
-<p>This page is the internal summary the delivery team keeps next to the signed scope. It is stored locally, so it opens from the file system rather than from a server.</p>
-<h2>What is in scope</h2>
-<ul>
-<li>The external web tier at acme-web-01 (10.20.8.10)</li>
-<li>The build server acme-ci-01 (10.20.4.35)</li>
-<li>The documentation wiki acme-wiki-01 (10.20.4.36)</li>
-</ul>
-<h2>What is out of scope</h2>
-<ul>
-<li>The VPN pool 10.20.12.0/24</li>
-<li>Any hosted or third party service</li>
-<li>Anything that could interrupt production</li>
-</ul>
-<h2>Contacts</h2>
-<p>Priya Nair is the VANTA engagement lead. Marta Ellison is the client sponsor and the only person who can widen the scope during the window.</p>
-<p>Evidence goes into the client folder under evidence/, hashed before it is attached to the report.</p>
-</body></html>
-""")
-	var evidence_dir := _add_folder(acme, "evidence")
-	_add_file(evidence_dir, "README.txt", """Evidence handling for the ACME assessment
-
-1. Save captures and exports here, named by tool and timestamp.
-2. Hash every file with the Hash Calculator before it is attached.
-3. Keep the original untouched; work on a copy in the lab.
-4. Record the request/response pair for every web finding.
-
-The final report links back to the files in this folder.
-""")
+	_seed_pack_files(clients)
 	_add_file(resolve("/Desktop"), "assessment_checklist.md", """# Engagement checklist
 
 - [x] Review authorized scope
@@ -2105,6 +1979,10 @@ func _add_file(parent: Dictionary, name: String, content: String) -> Dictionary:
 func _child_path(parent: Dictionary, name: String) -> String:
 	var base: String = parent["path"]
 	return (base if base == "/" else base + "/") + name
+
+func child_by_name(parent: Dictionary, name: String) -> Dictionary:
+	var kids: Dictionary = parent.get("children", {})
+	return kids.get(name.to_lower(), {})
 
 func _build_processes() -> void:
 	# parent and service make the list a tree: a service owns its process, and
@@ -4069,6 +3947,15 @@ func _seed_mission() -> void:
 	# hand the player work they never did.
 	if is_incident():
 		return
+	# A report pack can bring the evidence it opens with, so a fintech day does
+	# not start by naming ACME. Without the list the assessment seed is used.
+	var seeded: Array = pack_value("seed_evidence", [])
+	if not seeded.is_empty():
+		for raw in seeded:
+			var row: Array = raw
+			if row.size() >= 7:
+				_record(String(row[0]), int(row[1]), String(row[2]), String(row[3]), String(row[4]), String(row[5]), String(row[6]))
+		return
 	_record("t1", 0, "file", "scope_of_work.txt", "Signed scope and testing window read from the client folder.", "File Explorer", "Dec 8 09:31")
 	_record("t1", 1, "log", "Testing window", "Window 2026-12-08 09:00 to 2026-12-11 18:00 noted before active testing.", "Assessment notes", "Dec 8 09:34")
 	_record("t1", 2, "notes", "Out-of-scope systems", "Third-party hosting, denial of service and social engineering confirmed out of scope.", "Assessment notes", "Dec 8 09:36")
@@ -5391,6 +5278,83 @@ func _lnk(label: String, to: String) -> Dictionary:
 func _add_page(key: String, site: String, path: String, title: String, tag: String, blocks: Array, links: Array = [], study: String = "") -> void:
 	web_pages[key] = {"site": site, "path": path, "title": title, "tag": tag, "blocks": blocks, "links": links, "study": study}
 
+
+# A pack owns the files its client folder holds. Moving them out of this
+# function is what lets a clinic or a fintech sit in the same machine without
+# reading ACME's scope document. A pack with no file list falls back to a short
+# generic note, so a partial scenario still has something to open.
+func _seed_pack_files(clients: Dictionary) -> void:
+	var root := _add_folder(clients, client_folder_name())
+	var files: Array = pack_value("files", [])
+	if files.is_empty():
+		_add_file(root, "scope_of_work.txt", "CLIENT: " + String(mission.get("client", "the client")) + "\nENGAGEMENT: " + String(mission.get("title", "Assessment")) + "\n\nThis folder holds the working papers for the engagement. The full scope arrives with the pack.\n")
+		return
+	for raw in files:
+		var entry: Dictionary = raw
+		var path := String(entry.get("path", ""))
+		if path == "":
+			continue
+		var folder_path := parent_path(path)
+		var folder := _ensure_folder(folder_path)
+		if folder.is_empty():
+			continue
+		var name := path.get_file()
+		var existing := child_by_name(folder, name)
+		if existing.is_empty():
+			_add_file(folder, name, String(entry.get("content", "")))
+		else:
+			existing["content"] = String(entry.get("content", ""))
+
+# A pack can add its own sites and pages to the simulated internet. The block
+# and link shapes match the ones the builder already draws, so a clinic portal
+# is content, not a second web renderer.
+func _merge_pack_web() -> void:
+	for raw in (pack_value("web_sites", []) as Array):
+		var site: Dictionary = raw
+		if String(site.get("id", "")) == "" or not web_site(String(site["id"])).is_empty():
+			continue
+		if not site.has("tint"):
+			site["tint"] = Color("#8b9dff")
+		web_sites.append(site)
+	for raw in (pack_value("web_pages", []) as Array):
+		var page: Dictionary = raw
+		var key := String(page.get("key", ""))
+		if key == "":
+			continue
+		var blocks: Array = []
+		for raw_block in (page.get("blocks", []) as Array):
+			var block: Dictionary = raw_block
+			match String(block.get("t", "p")):
+				"h", "h2":
+					blocks.append(_blk_h(String(block.get("text", ""))))
+				"li":
+					blocks.append(_blk_li(String(block.get("text", ""))))
+				"kv":
+					blocks.append(_blk_kv(String(block.get("k", "")), String(block.get("v", ""))))
+				"code":
+					blocks.append(_blk_code(String(block.get("text", ""))))
+				_:
+					blocks.append(_blk_p(String(block.get("text", ""))))
+		var links: Array = []
+		for raw_link in (page.get("links", []) as Array):
+			var link: Dictionary = raw_link
+			links.append(_lnk(String(link.get("label", "")), String(link.get("to", ""))))
+		_add_page(key, String(page.get("site", "")), String(page.get("path", "/")), String(page.get("title", "Page")), String(page.get("tag", "Page")), blocks, links)
+
+
+# Create every folder on a virtual path, so a pack can seed /Downloads or a
+# nested evidence directory without the builder knowing the path.
+func _ensure_folder(path: String) -> Dictionary:
+	var node := _root
+	for part in path.trim_prefix("/").split("/", false):
+		var next := child_by_name(node, String(part))
+		if next.is_empty():
+			next = _add_folder(node, String(part))
+		if String(next.get("type", "")) != "folder":
+			return {}
+		node = next
+	return node
+
 func _build_web() -> void:
 	if _web_ready:
 		return
@@ -5639,6 +5603,8 @@ func _build_web() -> void:
 		_blk_kv("Deadline", "24 hours"),
 		_blk_p("This page is not part of acme.example. The domain, urgency and request for payment details match the Luminous Mantle pattern described by ThreatLens. Close the page and report the mail."),
 	], [_lnk("Back to the mail", "invoices/secure/pay")])
+
+	_merge_pack_web()
 
 func _add_console_pages() -> void:
 	# The admin consoles are interactive in the Browser: the page here only offers the address, title and framing.
@@ -6852,8 +6818,10 @@ func remote_write_file(ip: String, path: String, content: String) -> bool:
 		if existing["type"] != "file":
 			return false
 		existing["content"] = content
+		check_remote_remediation(ip, path, content)
 		return true
 	_add_file(parent, name, content)
+	check_remote_remediation(ip, path, content)
 	return true
 
 # Remote remediation needs the same verbs as the local shell: a player who can

@@ -1,0 +1,847 @@
+{
+	"networks": [
+		{
+			"cidr": "10.50.4.0/24",
+			"name": "Meridian corporate",
+			"gateway": "10.50.4.1",
+			"vlan": 204,
+			"purpose": "Developer workstations, source control and the app tier"
+		},
+		{
+			"cidr": "10.50.99.0/24",
+			"name": "Meridian staging",
+			"gateway": "10.50.99.1",
+			"vlan": 299,
+			"purpose": "Staging database, reachable only from the app tier"
+		},
+		{
+			"cidr": "10.20.4.0/24",
+			"name": "VANTA desk",
+			"gateway": "10.20.4.1",
+			"vlan": 40,
+			"purpose": "Analyst workstation"
+		}
+	],
+	"hosts": [
+		{
+			"ip": "10.50.4.1",
+			"hostname": "mer-gw-01",
+			"fqdn": "mer-gw-01.{domain}",
+			"role": "Network gateway",
+			"os": "VANTA Gateway OS 3.2",
+			"subnet": "10.50.4.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 443.0,
+					"protocol": "tcp",
+					"service": "https",
+					"state": "open",
+					"version": "VANTA gateway console"
+				}
+			],
+			"users": [
+				"admin"
+			],
+			"files": [],
+			"notes": "Routes the corporate and staging segments."
+		},
+		{
+			"ip": "10.50.4.10",
+			"hostname": "mer-devhub-01",
+			"fqdn": "mer-devhub-01.{domain}",
+			"role": "Source control",
+			"os": "Ubuntu 24.04 LTS",
+			"subnet": "10.50.4.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 3000.0,
+					"protocol": "tcp",
+					"service": "http",
+					"state": "open",
+					"version": "Gitea 1.22"
+				}
+			],
+			"users": [
+				"git"
+			],
+			"files": [],
+			"notes": "Self-hosted Git. One public mirror repository still contains the deployment .env."
+		},
+		{
+			"ip": "10.50.4.20",
+			"hostname": "mer-app-01",
+			"fqdn": "mer-app-01.{domain}",
+			"role": "Application server",
+			"os": "Ubuntu 24.04 LTS",
+			"subnet": "10.50.4.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 8080.0,
+					"protocol": "tcp",
+					"service": "http",
+					"state": "open",
+					"version": "Meridian API 2.8"
+				}
+			],
+			"users": [
+				"deploy",
+				"svc_api"
+			],
+			"files": [],
+			"notes": "Public payment API. Its deploy account can reach the staging database."
+		},
+		{
+			"ip": "10.50.4.30",
+			"hostname": "mer-ci-01",
+			"fqdn": "mer-ci-01.{domain}",
+			"role": "Build server",
+			"os": "Ubuntu 22.04 LTS",
+			"subnet": "10.50.4.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 8.9p1"
+				},
+				{
+					"port": 8080.0,
+					"protocol": "tcp",
+					"service": "http",
+					"state": "open",
+					"version": "Jenkins 2.452"
+				}
+			],
+			"users": [
+				"jenkins"
+			],
+			"files": [],
+			"notes": "Builds and deploys the API. The pipeline stores the deploy key as a plain file."
+		},
+		{
+			"ip": "10.50.4.40",
+			"hostname": "mer-desk-05",
+			"fqdn": "mer-desk-05.{domain}",
+			"role": "Developer workstation",
+			"os": "Windows 11 Pro",
+			"subnet": "10.50.4.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				},
+				{
+					"port": 3389.0,
+					"protocol": "tcp",
+					"service": "rdp",
+					"state": "filtered",
+					"version": "Windows RDP"
+				}
+			],
+			"users": [
+				"m.torres"
+			],
+			"files": [],
+			"notes": "A developer laptop with a cloned repository and an old .env in Documents."
+		},
+		{
+			"ip": "10.50.99.10",
+			"hostname": "mer-stage-db-01",
+			"fqdn": "mer-stage-db-01.{domain}",
+			"role": "Staging database",
+			"os": "Ubuntu 24.04 LTS",
+			"subnet": "10.50.99.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 5432.0,
+					"protocol": "tcp",
+					"service": "postgresql",
+					"state": "open",
+					"version": "PostgreSQL 16.1"
+				}
+			],
+			"users": [
+				"deploy"
+			],
+			"files": [],
+			"notes": "Staging PostgreSQL. The firewall allows only mer-app-01, so a direct connection from the desk fails."
+		},
+		{
+			"ip": "{local_ip}",
+			"hostname": "{machine_host}",
+			"fqdn": "{machine_host}.{domain}",
+			"role": "Analyst workstation",
+			"os": "Windows 11 Enterprise",
+			"subnet": "10.20.4.0/24",
+			"state": "online",
+			"latency": 1.0,
+			"ttl": 64.0,
+			"ports": [
+				{
+					"port": 135.0,
+					"protocol": "tcp",
+					"service": "rpc",
+					"state": "open",
+					"version": "Windows RPC"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				}
+			],
+			"users": [
+				"{username}"
+			],
+			"files": [],
+			"notes": "Your enrolled workstation."
+		}
+	],
+	"alerts": [
+		{
+			"id": "AL-01",
+			"time": "10:22:18",
+			"title": "Deploy Key Used from an Unknown Host",
+			"severity": "High",
+			"source": "10.50.4.40",
+			"destination": "10.50.99.10",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-02",
+			"time": "10:14:02",
+			"title": "Public Repository Contains a .env File",
+			"severity": "High",
+			"source": "10.50.4.10",
+			"destination": "198.51.100.61",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-03",
+			"time": "09:58:44",
+			"title": "Staging Database Login from the Corporate Range",
+			"severity": "Medium",
+			"source": "10.50.4.20",
+			"destination": "10.50.99.10",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-04",
+			"time": "09:41:10",
+			"title": "Anonymous Jenkins Script Call",
+			"severity": "Medium",
+			"source": "10.50.4.40",
+			"destination": "10.50.4.30",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-05",
+			"time": "09:12:55",
+			"title": "Certificate on the API Host Expires in 9 Days",
+			"severity": "Low",
+			"source": "10.50.4.20",
+			"destination": "10.50.4.20",
+			"status": "New",
+			"owner": ""
+		}
+	],
+	"tasks": [
+		{
+			"id": "t1",
+			"title": "Review the Meridian scope",
+			"status": "Completed",
+			"priority": "High",
+			"due": "Dec 11",
+			"detail": "Meridian Pay asked for the exposed repository and the staging path. Read the scope and the rules before testing.",
+			"objectives": [
+				"Read scope_of_work.txt",
+				"Note the authorised testing window",
+				"Confirm out-of-scope systems"
+			]
+		},
+		{
+			"id": "t2",
+			"title": "Map the public footprint",
+			"status": "Completed",
+			"priority": "High",
+			"due": "Dec 11",
+			"detail": "Find what Meridian publishes before you touch a host.",
+			"objectives": [
+				"Enumerate Meridian domains",
+				"Record public infrastructure",
+				"Save findings to the client folder"
+			]
+		},
+		{
+			"id": "t3",
+			"title": "Discover the estate",
+			"status": "In progress",
+			"priority": "High",
+			"due": "Dec 11",
+			"detail": "The client gave two ranges. Map what answers.",
+			"objectives": [
+				"Scan 10.50.4.0/24",
+				"Record open ports",
+				"Store the scan output as evidence"
+			]
+		},
+		{
+			"id": "t4",
+			"title": "Analyse the exposed services",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 12",
+			"detail": "The Git server, the build server and the API all answer. Work out what each one exposes.",
+			"objectives": [
+				"Identify versions",
+				"Flag exposed admin interfaces",
+				"Note default certificates"
+			]
+		},
+		{
+			"id": "t5",
+			"title": "Investigate the key leak",
+			"status": "Pending",
+			"priority": "Critical",
+			"due": "Dec 12",
+			"detail": "A deploy key in a public repository is the path. Prove where it reaches.",
+			"objectives": [
+				"Review the exposed .env",
+				"Confirm the staging impact",
+				"Capture the leaked traffic",
+				"Correlate the Meridian case across four tools"
+			]
+		},
+		{
+			"id": "t6",
+			"title": "Collect evidence",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 12",
+			"detail": "Hash what you collected and keep the request pair.",
+			"objectives": [
+				"Hash a collected artifact",
+				"Filter the captured logs",
+				"Export the evidence summary"
+			]
+		},
+		{
+			"id": "t7",
+			"title": "Submit the final report",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 12",
+			"detail": "The report closes the assessment. Write the summary and document every finding.",
+			"objectives": [
+				"Write executive summary",
+				"Document each finding",
+				"Submit to Priya Nair"
+			]
+		}
+	],
+	"seed_evidence": [
+		[
+			"t1",
+			0,
+			"file",
+			"scope_of_work.txt",
+			"Meridian scope and testing window read from the client folder.",
+			"File Explorer",
+			"Dec 11 09:20"
+		],
+		[
+			"t1",
+			1,
+			"log",
+			"Testing window",
+			"Window 2026-12-11 09:00 to 2026-12-12 18:00 noted before active testing.",
+			"Assessment notes",
+			"Dec 11 09:26"
+		],
+		[
+			"t1",
+			2,
+			"notes",
+			"Out-of-scope systems",
+			"Production payments and all third-party hosting are out of scope.",
+			"Assessment notes",
+			"Dec 11 09:31"
+		],
+		[
+			"t2",
+			0,
+			"notes",
+			"Meridian domains",
+			"meridianpay.example and the public DevHub mirror enumerated.",
+			"OSINT",
+			"Dec 11 10:02"
+		],
+		[
+			"t2",
+			1,
+			"log",
+			"Public infrastructure",
+			"Public address ranges recorded from the client asset list.",
+			"OSINT",
+			"Dec 11 10:18"
+		],
+		[
+			"t2",
+			2,
+			"file",
+			"observations.md",
+			"First observations written to /Documents/Clients/Meridian/observations.md.",
+			"File Explorer",
+			"Dec 11 10:44"
+		],
+		[
+			"t3",
+			0,
+			"file",
+			"network_scan.txt",
+			"Subnet 10.50.4.0/24 discovered in the previous pass.",
+			"Client folder",
+			"Dec 12 09:12"
+		],
+		[
+			"t3",
+			1,
+			"log",
+			"Open services",
+			"Open ports recorded for the Meridian hosts.",
+			"Client folder",
+			"Dec 12 09:20"
+		]
+	],
+	"mail": [
+		{
+			"id": "m1",
+			"from": "Priya Nair",
+			"address": "priya.nair@vanta.security",
+			"subject": "Meridian Pay — API key leak assessment",
+			"when": "09:00",
+			"unread": true,
+			"body": "Alex,\n\nMeridian Pay pushed a development .env to a public mirror. The deploy key in it may reach the staging database, which sits on its own segment.\n\nConfirm the exposure and the impact. Do not touch production payments.\n\nPriya",
+			"attachments": []
+		},
+		{
+			"id": "m2",
+			"from": "Marcus Bell",
+			"address": "marcus.bell@vanta.security",
+			"subject": "Staging is segmented",
+			"when": "09:08",
+			"unread": true,
+			"body": "The staging range is not routed from the desk. You will need the app host as a jump point, or the deploy key over SSH from a host that can reach it.\n\nMarcus",
+			"attachments": []
+		},
+		{
+			"id": "m3",
+			"from": "Yuki Tanaka",
+			"address": "yuki.tanaka@vanta.security",
+			"subject": "Key rotation is not done yet",
+			"when": "09:15",
+			"unread": true,
+			"body": "Meridian has not rotated the key, so the exposure is live. Record the request pair and the staging login before they close it.\n\nYuki",
+			"attachments": []
+		},
+		{
+			"id": "m4",
+			"from": "Meridian Platform",
+			"address": "platform@meridianpay.example",
+			"subject": "Repo mirror is public by design",
+			"when": "Yesterday",
+			"unread": true,
+			"body": "The mirror is public so partners can read the API examples. Secrets are removed before each publish, or so the team believed.\n\nMeridian Platform",
+			"attachments": []
+		},
+		{
+			"id": "m5",
+			"from": "Tom Whitfield",
+			"address": "tom.whitfield@vanta.security",
+			"subject": "Desk VPN to Meridian is up",
+			"when": "09:05",
+			"unread": true,
+			"body": "The tunnel to 10.50.4.0/24 is open. Tell me if you need a route to 10.50.99.0/24; that one is client-controlled.\n\nTom",
+			"attachments": []
+		}
+	],
+	"chat": {
+		"acme-assessment": [
+			{
+				"from": "Priya Nair",
+				"when": "09:03",
+				"text": "Start with the public mirror. A key in a repository is worth more than a scanner row."
+			},
+			{
+				"from": "Marcus Bell",
+				"when": "09:07",
+				"text": "The staging DB only accepts the app host. Pivot there."
+			},
+			{
+				"from": "You",
+				"when": "09:10",
+				"text": "Reading the mirror first. Then I will prove the key reaches staging."
+			}
+		]
+	},
+	"employees": [
+		{
+			"name": "Nadia Rahman",
+			"role": "SOC Lead",
+			"team": "Security Operations",
+			"email": "nadia.rahman@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Priya Nair",
+			"role": "Engagement Lead",
+			"team": "Offensive Security",
+			"email": "priya.nair@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Yuki Tanaka",
+			"role": "Threat Intelligence Analyst",
+			"team": "Threat Intel",
+			"email": "yuki.tanaka@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Tom Whitfield",
+			"role": "IT Operations Lead",
+			"team": "IT Operations",
+			"email": "tom.whitfield@vanta.security",
+			"status": "Away"
+		},
+		{
+			"name": "Maya Torres",
+			"role": "Developer (Meridian)",
+			"team": "Client Engineering",
+			"email": "m.torres@meridianpay.example",
+			"status": "Online"
+		}
+	],
+	"case": {
+		"title": "Meridian Key Leak",
+		"indicators": [
+			"meridian",
+			"deploy_key",
+			"mer-stage-db",
+			"devhub"
+		]
+	},
+	"campaign": {
+		"lure_minutes": 120,
+		"click_minutes": 210,
+		"callback_ip": "198.51.100.61",
+		"callback_domain": "meridian-payroll.example",
+		"clicked_host": "mer-desk-05",
+		"lure": {
+			"from": "Meridian Payroll",
+			"address": "payroll@meridian-payroll.example",
+			"subject": "Payroll portal migration — confirm your account",
+			"relay": "mer-devhub-01",
+			"body": "Payroll moved to a new portal. Confirm your account today.\n\nhttp://meridian-payroll.example/confirm\n\nMeridian Payroll"
+		}
+	},
+	"client_folder": "/Documents/Clients/Meridian",
+	"files": [
+		{
+			"path": "/Documents/Clients/Meridian/scope_of_work.txt",
+			"content": "CLIENT: Meridian Pay\nENGAGEMENT: API Key Leak Assessment (VANTA-2026-0478)\n\nAUTHORISED WINDOW\n  2026-12-11 09:00 -> 2026-12-12 18:00 (local)\n\nIN SCOPE\n  - The corporate range 10.50.4.0/24\n  - The staging range 10.50.99.0/24, read-only\n  - The public DevHub mirror owned by Meridian\n\nOUT OF SCOPE\n  - Production payments and card data\n  - Third-party hosting providers\n\nCONTACT\n  - Client platform: platform@meridianpay.example\n  - VANTA lead: priya.nair@vanta.security\n"
+		},
+		{
+			"path": "/Documents/Clients/Meridian/observations.md",
+			"content": "# Meridian working notes\n\n- The public mirror keeps a .env with DEPLOY_KEY.\n- mer-ci-01 runs Jenkins with security disabled.\n- mer-app-01 is the only host allowed into 10.50.99.0/24.\n- Staging database answers on 5432 once you are on the app host.\n"
+		},
+		{
+			"path": "/Documents/Clients/Meridian/network_scan.txt",
+			"content": "VANTA network scan :: 2026-12-12 09:14\ntarget subnet 10.50.4.0/24\n\n22/tcp   open  ssh       OpenSSH 8.9-9.6\n3000/tcp open  http      Gitea 1.22\n8080/tcp open  http      Meridian API 2.8 / Jenkins 2.452\n\nnotes\n  - 10.50.99.0/24 is not routed from the desk\n  - 10.50.4.20 is the documented jump point\n"
+		},
+		{
+			"path": "/Documents/Clients/Meridian/leaked_env.txt",
+			"content": "# Found in the public mirror: deploy/.env.example\nDEPLOY_HOST=10.50.4.20\nDEPLOY_USER=deploy\nDEPLOY_KEY=~/.ssh/meridian_deploy\nSTAGING_DB=10.50.99.10\n\n# The key is committed next to the example file in the mirror.\n"
+		}
+	],
+	"vulnerabilities": [
+		{
+			"id": "VANTA-201",
+			"host": "10.50.4.10",
+			"hostname": "mer-devhub-01",
+			"severity": "Critical",
+			"cvss": "9.1",
+			"port": 3000.0,
+			"title": "Deployment key committed to a public repository",
+			"description": "The public mirror holds the deploy key and the staging address, so anyone who reads the repository can reuse them.",
+			"evidence": ".env and meridian_deploy committed under deploy/ in the public mirror",
+			"remediation": "Rotate the key, purge it from history, and add a secret scan to the publish step.",
+			"status": "Open"
+		},
+		{
+			"id": "VANTA-202",
+			"host": "10.50.4.30",
+			"hostname": "mer-ci-01",
+			"severity": "High",
+			"cvss": "8.8",
+			"port": 8080.0,
+			"title": "Jenkins controller without authentication",
+			"description": "The build controller runs with security disabled and stores the deploy key on disk.",
+			"evidence": "config.xml · useSecurity=false and an Unsecured strategy",
+			"remediation": "Enable authentication and matrix authorisation, and move the key into a managed secret store.",
+			"status": "Open"
+		},
+		{
+			"id": "VANTA-203",
+			"host": "10.50.99.10",
+			"hostname": "mer-stage-db-01",
+			"severity": "High",
+			"cvss": "8.2",
+			"port": 5432.0,
+			"title": "Staging database trusts the deploy account from the app tier",
+			"description": "The staging database accepts the deploy account from mer-app-01, so the leaked key reaches live staging data.",
+			"evidence": "PostgreSQL 16.1 · pg_hba allows deploy from 10.50.4.20",
+			"remediation": "Scope the account to the staging schema and rotate the credential with the deploy key.",
+			"status": "Open"
+		},
+		{
+			"id": "VANTA-204",
+			"host": "10.50.4.20",
+			"hostname": "mer-app-01",
+			"severity": "Medium",
+			"cvss": "5.9",
+			"port": 22.0,
+			"title": "Shared deploy account with no per-host key",
+			"description": "The same deploy key opens SSH on the app host and the staging database.",
+			"evidence": "authorized_keys on mer-app-01 lists the same key as mer-stage-db-01",
+			"remediation": "Issue one key per host and per environment, with a short expiry.",
+			"status": "Open"
+		}
+	],
+	"vuln_probes": {
+		"VANTA-201": {
+			"label": "Read the public mirror's deploy/.env",
+			"port": 3000,
+			"trace": "GET /meridian/api-mirror/src/branch/main/deploy/.env · 200 OK · DEPLOY_KEY present"
+		},
+		"VANTA-202": {
+			"label": "Open /scriptText on the Jenkins controller",
+			"port": 8080,
+			"trace": "GET /scriptText · 200 OK · Groovy console reached anonymously"
+		},
+		"VANTA-203": {
+			"label": "Reach the staging database from the app host",
+			"port": 5432,
+			"trace": "PostgreSQL 16.1 · pg_hba accepts deploy from 10.50.4.20"
+		},
+		"VANTA-204": {
+			"label": "Reuse the deploy key over SSH on the app host",
+			"port": 22,
+			"trace": "SSH auth accepted for deploy · key fingerprint matches the public mirror"
+		}
+	},
+	"vuln_evidence": {
+		"VANTA-201": [
+			"t4",
+			1
+		],
+		"VANTA-202": [
+			"t4",
+			1
+		],
+		"VANTA-203": [
+			"t5",
+			1
+		],
+		"VANTA-204": [
+			"t5",
+			0
+		]
+	},
+	"scan_extras": {
+		"10.50.4.20": [
+			{
+				"port": 9000,
+				"protocol": "tcp",
+				"state": "open",
+				"service": "http-alt",
+				"version": "Meridian admin API · no auth"
+			}
+		],
+		"10.50.99.10": [
+			{
+				"port": 6379,
+				"protocol": "tcp",
+				"state": "open",
+				"service": "redis",
+				"version": "Redis 7.2 · no auth"
+			}
+		]
+	},
+	"web_sites": [
+		{
+			"id": "meridian",
+			"name": "Meridian Pay",
+			"url": "meridianpay.example",
+			"icon": "browser",
+			"tint": "#8cc0ff",
+			"tag": "Public website",
+			"home": "meridian/home",
+			"note": "Client website and developer docs."
+		}
+	],
+	"web_pages": [
+		{
+			"key": "meridian/home",
+			"site": "meridian",
+			"path": "/",
+			"title": "Meridian Pay — payments API",
+			"tag": "Public website",
+			"blocks": [
+				{
+					"t": "h",
+					"text": "Payments infrastructure for growing platforms"
+				},
+				{
+					"t": "p",
+					"text": "Meridian Pay runs card payments, payouts and reconciliation for 2,400 merchants."
+				},
+				{
+					"t": "kv",
+					"k": "Head office",
+					"v": "Leeds, United Kingdom"
+				},
+				{
+					"t": "kv",
+					"k": "Security contact",
+					"v": "security@meridianpay.example"
+				},
+				{
+					"t": "li",
+					"text": "API documentation and partner examples"
+				},
+				{
+					"t": "li",
+					"text": "Status page and change calendar"
+				}
+			],
+			"links": [
+				{
+					"label": "Developer docs",
+					"to": "meridian/docs"
+				}
+			]
+		},
+		{
+			"key": "meridian/docs",
+			"site": "meridian",
+			"path": "/docs",
+			"title": "Developer documentation",
+			"tag": "Developer docs",
+			"blocks": [
+				{
+					"t": "h",
+					"text": "Deploying the API"
+				},
+				{
+					"t": "p",
+					"text": "The API is deployed from the build pipeline to the application host. Partner examples are published from the public mirror."
+				},
+				{
+					"t": "code",
+					"text": "scp target/api.war deploy@mer-app-01:/opt/api/\nssh deploy@mer-stage-db-01"
+				}
+			],
+			"links": [
+				{
+					"label": "Back to home",
+					"to": "meridian/home"
+				}
+			]
+		}
+	],
+	"announcements": [
+		{
+			"title": "Meridian engagement opened",
+			"author": "Delivery",
+			"when": "Today 09:00",
+			"body": "The Meridian Pay key leak assessment is live until 12 December. Read the scope first."
+		},
+		{
+			"title": "Staging range is client controlled",
+			"author": "IT Operations",
+			"when": "Today 09:15",
+			"body": "Do not ask for a route to 10.50.99.0/24. Use the application host."
+		}
+	],
+	"performance": {
+		"completed": 8,
+		"on_time": 92,
+		"rating": "4.3 / 5.0",
+		"reviews": "Q4 review: meets expectations",
+		"streak": "4 assessments delivered without a scope breach"
+	},
+	"segments": [
+		{
+			"cidr": "10.50.99.0/24",
+			"via": [
+				"mer-app-01"
+			]
+		}
+	]
+}

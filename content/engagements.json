@@ -8,8 +8,13 @@
     "deadline": "2026-12-11 18:00",
     "scope": "Public-facing web applications and the external address ranges listed in appendix_a.txt.",
     "brief": "Deliver the ACME external assessment end to end. Every objective is backed by evidence collected with the workstation tools, then assembled into the final report.",
-    "tracks": ["pentest", "redteam"],
-    "victory": "report"
+    "tracks": [
+      "pentest",
+      "redteam"
+    ],
+    "victory": "report",
+    "difficulty": "Intermediate",
+    "shift_hours": 8
   },
   {
     "id": "VANTA-2026-0433",
@@ -20,8 +25,14 @@
     "deadline": "2026-12-16 12:00",
     "scope": "Exposed services on 10.20.4.0/24, with the build pipeline and the engineering wiki treated as priority targets.",
     "brief": "ACME asked for a second pair of eyes on what the internal range actually exposes. Work from the analyst workstation, keep every claim tied to evidence, and hand the report to Marcus.",
-    "tracks": ["pentest", "redteam", "threat"],
-    "victory": "report"
+    "tracks": [
+      "pentest",
+      "redteam",
+      "threat"
+    ],
+    "victory": "report",
+    "difficulty": "Intermediate",
+    "shift_hours": 8
   },
   {
     "id": "VANTA-2026-0451",
@@ -32,7 +43,63 @@
     "deadline": "2026-12-09 18:00",
     "scope": "The open SOC queue and the ACME hosts named in it. Containment only; do not change client data.",
     "brief": "You take the day shift on the SOC queue. Triage what the night shift left, contain the Luminous Mantle beacon and close the incident. This engagement ends on containment, not on a report.",
-    "tracks": ["blue", "threat"],
-    "victory": "incident"
+    "tracks": [
+      "blue",
+      "threat"
+    ],
+    "victory": "incident",
+    "difficulty": "Intermediate",
+    "shift_hours": 8
+  },
+  {
+    "id": "VANTA-2026-0462",
+    "name": "Ransomware Triage — Northgate Clinic",
+    "client": "Northgate Clinic",
+    "title": "Ransomware Triage — Northgate Clinic",
+    "lead": "Nadia Rahman",
+    "deadline": "2026-12-10 18:00",
+    "scope": "The clinic LAN 172.16.10.0/24 and the patient-admin share. Containment only; do not change clinical data.",
+    "brief": "A clinic file share is encrypting files. Trace the lateral movement from the reception workstation, cut the callback and close the incident on containment.",
+    "tracks": [
+      "blue",
+      "threat"
+    ],
+    "victory": "incident",
+    "difficulty": "Intermediate",
+    "shift_hours": 8
+  },
+  {
+    "id": "VANTA-2026-0478",
+    "name": "API Key Leak — Meridian Pay",
+    "client": "Meridian Pay",
+    "title": "API Key Leak — Meridian Pay",
+    "lead": "Priya Nair",
+    "deadline": "2026-12-12 18:00",
+    "scope": "The corporate range 10.50.4.0/24 and the staging range 10.50.99.0/24, with the public DevHub mirror.",
+    "brief": "A deploy key sits in a public repository. Follow it through the staging segment, prove the impact and deliver the assessment report.",
+    "tracks": [
+      "pentest",
+      "redteam"
+    ],
+    "victory": "report",
+    "difficulty": "Advanced",
+    "shift_hours": 8
+  },
+  {
+    "id": "VANTA-2026-0485",
+    "name": "Insider Data Exfiltration — Halden & Co",
+    "client": "Halden & Co",
+    "title": "Insider Data Exfiltration — Halden & Co",
+    "lead": "Nadia Rahman",
+    "deadline": "2026-12-10 18:00",
+    "scope": "The office range 192.168.50.0/24 and workstation ws-042. Containment and preservation only.",
+    "brief": "A finance workstation built an archive, mounted a USB disk and sent 4.2 GB out. Correlate the events, contain the host and close the case.",
+    "tracks": [
+      "threat",
+      "blue"
+    ],
+    "victory": "incident",
+    "difficulty": "Intermediate",
+    "shift_hours": 8
   }
 ]

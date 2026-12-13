@@ -323,5 +323,69 @@ func _ready() -> void:
 	_check(OSState.objective_done("t5", 0), "containment writes the handover")
 	_check(OSState.mission_complete(), "the incident closes on containment")
 	_check(OSState.engagement_won(), "a contained incident counts as delivered")
+
+	# A second world: the fintech pack must land its own files, hosts, pages
+	# and segmentation, with no ACME document in the client folder.
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.start_session({"name": "Rae Okafor", "role": "Penetration Tester", "mode": "normal", "engagement": "VANTA-2026-0478"})
+	_check(OSState.engagement_id == "VANTA-2026-0478", "a named pack opens that pack")
+	_check(OSState.client_folder() == "/Documents/Clients/Meridian", "the fintech pack moves the client folder")
+	var mer_scope := OSState.read_file("/Documents/Clients/Meridian/scope_of_work.txt")
+	_check(mer_scope.contains("Meridian Pay"), "the client folder holds the pack's own scope document")
+	_check(not mer_scope.contains("ACME"), "the fintech scope does not carry ACME's text")
+	_check(OSState.hosts.size() >= 7, "the fintech pack brings its own estate")
+	_check(OSState.tasks.size() == 7, "the report pack carries seven tasks")
+	_check(OSState.vulnerabilities.size() == 4, "the fintech pack carries its own findings")
+	_check(not OSState.web_page("meridian/home").is_empty(), "the pack adds its own web page")
+	_check(not OSState.web_site("meridian").is_empty(), "the pack adds its own site")
+	_check(OSState.ip_in_cidr("10.50.99.10", "10.50.99.0/24"), "a /24 match is exact")
+	_check(not OSState.ip_in_cidr("10.50.4.10", "10.50.99.0/24"), "a neighbour range does not match")
+	_check(OSState.route_problem("10.20.4.17", "10.50.99.10") != "", "the staging range is not routed from the desk")
+	_check(OSState.route_problem("10.50.4.20", "10.50.99.10") == "", "the app host is the way into staging")
+	var probe := OSState.validate_vuln("VANTA-203")
+	_check(bool(probe.get("ok", false)), "a staged finding validates from the app host")
+	_check(bool(OSState.confirm_vuln("VANTA-203").get("ok", false)), "a validated staged finding is confirmed")
+
+	# A second report world and a fix written over SSH: the scanner reads the
+	# remediated status, not a second progress track.
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.start_session({"name": "Rae Okafor", "role": "Penetration Tester", "mode": "normal", "engagement": "VANTA-2026-0417"})
+	_check(OSState.read_file("/Documents/Clients/ACME/scope_of_work.txt").contains("VANTA-2026-0417"), "the assessment pack still opens its own files")
+	OSState.remote_write_file("10.20.4.31", "/opt/tomcat/conf/tomcat-users.xml", "<tomcat-users>\n</tomcat-users>\n")
+	_check(String(OSState.vuln_by_id("VANTA-001").get("status", "")) == "Remediated", "removing the default account remediates the finding")
+	_check(OSState.reviewed_vulns.has("VANTA-001"), "the remediated finding is reviewed")
+
+	# Healthcare incident: a third estate, its own client folder and a
+	# containment win that does not depend on ACME host names.
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.start_session({"name": "Rae Okafor", "role": "SOC Analyst", "mode": "normal", "engagement": "VANTA-2026-0462"})
+	_check(OSState.is_incident(), "the clinic pack is an incident")
+	_check(OSState.client_folder() == "/Documents/Clients/Northgate", "the clinic pack moves the client folder")
+	_check(not OSState.resolve("/Documents/Clients/Northgate/ransomware_notes.md").is_empty(), "the clinic file set is seeded")
+	_check(OSState.hosts.size() >= 7, "the clinic pack brings its own estate")
+	OSState.triage_alert("AL-01", "Closed")
+	OSState.triage_alert("AL-02", "Closed")
+	OSState.triage_alert("AL-03", "Closed")
+	OSState.triage_alert("AL-04", "Closed")
+	OSState.triage_alert("AL-05", "Closed")
+	OSState.contain("ip", "45.155.205.233")
+	OSState.contain("host", "recv-03")
+	OSState.toggle_scheduled_task("telemetry", false)
+	_check(OSState.incident_contained(), "the clinic incident closes on its own host")
+
+	# A community pack is checked before it joins the list.
+	DirAccess.make_dir_recursive_absolute(EngagementCatalog.custom_dir())
+	var bad_path := EngagementCatalog.custom_dir() + "/bad_test.json"
+	var handle := FileAccess.open(bad_path, FileAccess.WRITE)
+	if handle != null:
+		handle.store_string("{}")
+		handle.close()
+	var refused := EngagementCatalog.import_custom(bad_path)
+	_check(not bool(refused.get("ok", true)), "an empty custom pack is refused")
+	_check(not (refused.get("errors", []) as Array).is_empty(), "the refusal explains itself")
+	DirAccess.remove_absolute(bad_path)
 	print("GOLDEN_FAILS=%d" % fails)
 	get_tree().quit(0 if fails == 0 else 1)

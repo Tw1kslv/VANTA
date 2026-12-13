@@ -29,6 +29,11 @@ var _visited: Array = []
 var _downloads: Array = []
 var _console_note := ""
 var _console_output := ""
+# The inspector is the raw view of the request the browser made. It is part of
+# the browser rather than a separate app, so a page and its request pair sit
+# side by side.
+var _inspector := false
+var _reply_header := "X-VANTA-Assessment: authorised"
 var _tomcat_user := ""
 var _tomcat_secret := ""
 
@@ -112,6 +117,11 @@ func _nav_bar() -> Control:
 	_address.add_theme_stylebox_override("focus", Ui.box(Color(1, 1, 1, 0.09), 8, Ui.ACCENT))
 	_address.text_submitted.connect(_on_address)
 	row.add_child(_address)
+	var inspect := CyberUi.action_button("Inspect", Color("#ffc65c"))
+	inspect.custom_minimum_size = Vector2(70, 30)
+	inspect.tooltip_text = "Show the raw request and response for this page"
+	inspect.pressed.connect(_toggle_inspector)
+	row.add_child(inspect)
 	var go := CyberUi.action_button("Go", Ui.ACCENT)
 	go.custom_minimum_size = Vector2(58, 30)
 	go.pressed.connect(_submit_address)
@@ -290,6 +300,9 @@ func _render() -> void:
 	for c in _page_box.get_children():
 		_page_box.remove_child(c)
 		c.queue_free()
+	if _inspector:
+		_render_inspector()
+		return
 	if _page_key.begins_with(FILE_PREFIX):
 		_render_local(_page_key.trim_prefix(FILE_PREFIX))
 		return
@@ -667,9 +680,72 @@ func _page_exists(key: String) -> bool:
 		return not OSState.resolve(key.trim_prefix(FILE_PREFIX)).is_empty()
 	return not OSState.web_page(key).is_empty()
 
+func _toggle_inspector() -> void:
+	_inspector = not _inspector
+	_render()
+
+# The body of the inspector: request line, headers, cookies, the response the
+# simulated site returns, and a header the player can change and replay.
+func _render_inspector() -> void:
+	var page := OSState.web_page(_page_key)
+	var site := OSState.web_site(String(page.get("site", "")))
+	var host := String(site.get("url", "local"))
+	var path := String(page.get("path", "/"))
+	var url := "http://" + host + path
+	_address.text = url
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_page_box.add_child(head)
+	var title := Ui.label("Request inspector", 20, Ui.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(Ui.pill("Proxy", Color("#ffc65c")))
+	_page_box.add_child(CyberUi.mono_label(url, 9, DIM))
+	var request := CyberUi.card(LINE)
+	var rv := CyberUi.inner(request, 12)
+	rv.add_child(Ui.label("Request", 10, DIM))
+	rv.add_child(CyberUi.mono_label("GET " + path + " HTTP/1.1\nHost: " + host + "\nUser-Agent: VANTA-Edge/120\nAccept: text/html,application/xhtml+xml\nAccept-Language: en-GB\nCookie: vanta_session=" + OSState.session_user() + "; theme=" + ("hc" if OSState.high_contrast else "dark") + "\n" + _reply_header + "\n", 10, Color("#9fe3c0")))
+	_page_box.add_child(request)
+	var response := CyberUi.card(LINE)
+	var sv := CyberUi.inner(response, 12)
+	sv.add_child(Ui.label("Response", 10, DIM))
+	var body := ""
+	for block in page.get("blocks", []):
+		body += String((block as Dictionary).get("text", (block as Dictionary).get("v", ""))) + "\n"
+	if body == "":
+		body = "(no body)"
+	sv.add_child(CyberUi.mono_label("HTTP/1.1 200 OK\nServer: " + host + "\nContent-Type: text/html; charset=utf-8\nContent-Length: " + str(body.length()) + "\nSet-Cookie: vanta_session=active; HttpOnly\nX-Frame-Options: DENY\n\n" + body.substr(0, 700), 10, Color("#9fe3c0")))
+	_page_box.add_child(response)
+	var replay := CyberUi.card(LINE)
+	var pv := CyberUi.inner(replay, 12)
+	pv.add_child(Ui.label("Replay with a changed header", 10, DIM))
+	var field := LineEdit.new()
+	field.text = _reply_header
+	field.custom_minimum_size = Vector2(0, 30)
+	field.add_theme_font_override("font", Ui.mono())
+	field.add_theme_font_size_override("font_size", 10)
+	pv.add_child(field)
+	var send := CyberUi.action_button("Send request", Color("#ffc65c"))
+	send.pressed.connect(_replay.bind(field, url))
+	pv.add_child(send)
+	_page_box.add_child(replay)
+
+# Replaying writes a real request to the capture, so the packets and the proxy
+# log agree about what the player sent.
+func _replay(field: LineEdit, url: String):
+	_reply_header = field.text.strip_edges()
+	var page := OSState.web_page(_page_key)
+	var site := OSState.web_site(String(page.get("site", "")))
+	var host := String(site.get("url", ""))
+	OSState.record_traffic(OSState.local_ip, host, "HTTP", "GET " + String(page.get("path", "/")) + " · " + _reply_header, 0, 80)
+	OSState.log_event("Proxy", 7002, "Information", OSState.machine_name, "Replayed a request to " + url + " with the header " + _reply_header + ".")
+	OSState.notify("Request sent · the header is in the proxy log.")
+	_render()
+
 func _navigate(key: String) -> void:
 	if key == "" or key == _page_key:
 		return
+	_inspector = false
 	_console_note = ""
 	_console_output = ""
 	if _page_exists(_page_key):
