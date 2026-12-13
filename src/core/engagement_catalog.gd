@@ -73,6 +73,42 @@ static func label(id: String) -> String:
 	var entry := pack(id)
 	return String(entry.get("name", entry.get("title", id)))
 
+# --- Career tracks -------------------------------------------------------
+# A pack names the career tracks it belongs to. The tracks are how the same
+# machine serves four jobs: a SOC analyst should not open on a pentest report.
+static func tracks(id: String) -> Array:
+	var entry := pack(id)
+	var list: Array = entry.get("tracks", [])
+	return list
+
+static func packs_for_track(track: String) -> Array:
+	var out: Array = []
+	for raw in packs():
+		var entry: Dictionary = raw
+		if (entry.get("tracks", []) as Array).has(track):
+			out.append(entry)
+	return out
+
+# The pack a new engagement opens on for a track. `avoid` lets the hand-over
+# skip the pack the player just delivered, so the next day is different work.
+static func pack_for_track(track: String, avoid: String = "") -> String:
+	for raw in packs_for_track(track):
+		var id := String((raw as Dictionary).get("id", ""))
+		if id != "" and id != avoid:
+			return id
+	# A track with a single pack must still move on after it is delivered,
+	# so any other pack beats opening the same day again.
+	for raw in packs():
+		var other := String((raw as Dictionary).get("id", ""))
+		if other != "" and other != avoid:
+			return other
+	return default_id()
+
+# How the engagement is won. A report pack closes when the report is filed; an
+# incident pack closes on containment, with no document to hand over.
+static func victory(id: String) -> String:
+	return String(pack(id).get("victory", "report"))
+
 # --- Scenario data -------------------------------------------------------
 # `content/engagements/<id>.json` holds the hosts, alerts, findings, packets,
 # people, mail, tasks and chat for one pack. The file is optional: a pack

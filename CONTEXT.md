@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-12 · Branch `main` · HEAD `3b2ebfd` at the start of this batch
+Last updated: 2026-12-13 · Branch `main` · HEAD `886cd90` at the start of this batch
 
 ---
 
@@ -64,22 +64,25 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
-- The 14-item improvement file is implemented, and the second improvement
-  file is partly implemented (§12): **engagement packs are data-driven**, and
+- The 14-item improvement file is implemented, and so is the second one (§12):
+  **engagement packs are data-driven**, and
   probes, case indicators, the client folder, the campaign timeline and hidden
   scan ports now come from the pack file too. SSH accepts write verbs, scan
   profiles change what a scan finds and who notices, the terminal decodes
   base64/hex and audits password dumps, remote desktops show their operating
   system, and team chat answers what the player said.
 - Verification at HEAD: `tests/ui_overhaul_check.tscn` **403 passes,
-  `FAILS=0`**; `tests/golden_path_check.tscn` **126 passes,
+  `FAILS=0`**; `tests/golden_path_check.tscn` **156 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
-  `ENGAGEMENTS=2`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
-  **`PERF_FAILS=0`** (save 5 ms). The locale and screenshot-diff checks were
+  `ENGAGEMENTS=3`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
+  **`PERF_FAILS=0`** (save 4 ms). The locale and screenshot-diff checks were
   **not re-run** in this batch.
-- **Not done from the second improvement file:** career-track mission packs
-  and a blue-team victory condition (§12). The career tracks are still all
-  pentest-style report work.
+- **Both improvement files are now done.** Packs carry `tracks` and a
+  `victory` rule: the SOC Analyst and Threat Hunter tracks open on the new
+  incident pack (`VANTA-2026-0451`), which closes on containment — open alerts
+  cleared, beacon host isolated, persistence task disabled — instead of a
+  report. A delivered engagement hands over to the next pack of the player's
+  track.
 - The seven defects from the local playthrough are fixed in code (§13). The
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
@@ -194,18 +197,22 @@ Opening an app calls `OSState.note_app_opened`, which feeds onboarding.
 
 `src/core/learning_catalog.gd` loads `content/*.json` and exposes `lessons()`,
 `glossary()`, `commands()`, `apps()`. Missing or malformed content is a hard
-error, never a silent fallback. Current content: **6 lessons, 21 steps, 2
+error, never a silent fallback. Current content: **6 lessons, 21 steps, 3
 engagement packs, 25 interface strings**.
 
 - `content/lessons.json` — lesson text, hints, steps and `check` ids.
 - `content/engagements.json` — pack framing (client, title, lead, deadline,
-  scope, brief). `EngagementCatalog` resolves/validates the id.
+  scope, brief) plus `tracks` (which career tracks may open it) and `victory`
+  (`report` or `incident`). `EngagementCatalog` resolves/validates the id and
+  picks a pack for a track (`packs_for_track`, `pack_for_track`).
 - `content/engagements/<id>.json` — the pack's **scenario**: `networks`,
   `hosts`, `alerts`, `vulnerabilities`, `packets`, `employees`,
   `announcements`, `tasks`, `mail`, `chat`, `performance`, plus the values
   that used to be ACME literals: `client_folder`, `case` (title and
   indicators), `vuln_probes`, `vuln_evidence`, `campaign` (lure mail and
-  timeline) and `scan_extras` (high ports a full scan finds). Every section is
+  timeline), `scan_extras` (high ports a full scan finds) and, for an incident
+  pack, `incident` (beacon host, persistence task, and the `steps` map from a
+  containment action to one objective). Every section is
   optional; a missing section falls back to the seeded build in `os_state.gd`,
   so a partial file still lands in a playable machine. Player values are
   tokens — `{local_ip}`, `{machine_name}`, `{machine_host}`, `{user_name}`,
@@ -484,9 +491,11 @@ manual screenshot job.
   the aggressive-scan alert, the remote desktop system panel, the terminal
   `base64`/`hex`/`crack` output and the state-aware chat replies are covered by
   headless checks only. No capture round was run in this batch.
-- **The career tracks still share one mission shape.** Every track plays the
-  same pentest-style report engagement; no blue-team pack or containment
-  victory condition exists yet (§12).
+- **The incident pack has not been seen or played by hand.** The SOC Analyst
+  path, the five incident tasks, the containment hand-over and the refusal of
+  the report path are covered by the golden path only. No capture round was run
+  in this batch, so the incident Task Board, its mail and its chat have never
+  been displayed.
 
 ### Still open for whoever gets there first
 
@@ -567,9 +576,9 @@ manual screenshot job.
 
 ## 12. Where the next work would go (not started)
 
-Candidates only; nothing here is promised or in progress. The first
-improvement list (2026-12-12) is done. The second list is done except for its
-third section: career-track mission packs and a blue-team victory condition.
+Candidates only; nothing here is promised or in progress. Both improvement
+lists are done as of 2026-12-13, including the career-track packs and the
+blue-team victory condition.
 
 1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
@@ -583,11 +592,10 @@ third section: career-track mission packs and a blue-team victory condition.
 8. **Author a third scenario as content only**, to prove the loader on a pack
    that was never a GDScript build. It should also carry a different host
    estate, not a copy of the ACME one.
-9. **Tag packs by career track and add a blue-team victory.** Put `tracks` in
-   `content/engagements.json`, pick the pack from the chosen track, and let a
-   pack win on containment (`victory: incident`: open alerts closed, the
-   beacon host isolated, the persistence task removed) instead of a pentest
-   report. This is the unfinished part of the second improvement list.
+9. **Add a second incident pack and more track coverage.** The blue and threat
+   tracks share one incident pack today; a delivered one falls through to an
+   assessment pack. A second incident scenario, and a red-team-flavoured pack,
+   would give every track a real rotation.
 10. **Give the password audit a real shadow file.** `crack` reads MD5/SHA-1/
     SHA-256 `user:hash` dumps; the remote hosts still write `x` in
     `/etc/shadow`, so the Linux path is a database-dump puzzle only.
@@ -644,6 +652,38 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-13 — Career-track packs and an incident victory**
+Finished the last section of the second improvement file.
+
+1. **Packs carry a track and a victory rule.** `content/engagements.json` gained
+   `tracks` and `victory`. `EngagementCatalog` gained `tracks()`,
+   `packs_for_track()`, `pack_for_track()` and `victory()`. The career track
+   now picks the pack when a session starts, and a delivered engagement hands
+   over to the next pack of the track.
+2. **A third pack plays the incident, not the report.** `VANTA-2026-0451`
+   (SOC Incident Response — Luminous Mantle, lead Dana Okafor, tracks blue and
+   threat, `victory: "incident"`) carries a five-task queue, five alerts, its
+   own mail and chat, and a complete scenario file for the validator.
+3. **Containment is the win condition.** `OSState` gained `pack_victory()`,
+   `is_incident()`, `incident_plan()`, `incident_contained()`, `open_alert_count()`,
+   `scheduled_task_enabled()` and `_incident_step()`. A pack's `incident.steps`
+   map ties each containment action (read the queue, triage, block, isolate,
+   disable persistence, correlate the case, hand over) to one objective. The
+   handover is written only when the queue is clear, the beacon host is
+   isolated and the persistence task is disabled; it then records the delivery
+   and mails the lead. `report_submit()` refuses an incident pack, and the
+   career requirement reads `engagement_won()`.
+4. **Checks.** Validator also enforces `tracks`, `victory`, the beacon host,
+   the real persistence task and every step's task and objective. The golden
+   path now starts a SOC Analyst session, clears the incident end to end and
+   asserts the report path is refused.
+
+Checks run at HEAD: validator `CONTENT_FAILS=0 ENGAGEMENTS=3 STRINGS=25
+WARNINGS=0`; golden 156 passes `GOLDEN_FAILS=0`; harness 403 passes `FAILS=0`
+with no script errors; perf `PERF_FAILS=0` (save 4 ms). **Unverified:** the new
+pack was never displayed or played by hand; the locale and screenshot-diff
+checks were not re-run.
 
 **2026-12-12 — The rest of the second improvement list (partly)**
 Worked the new improvement file in order. Two of its three sections are in;

@@ -1,0 +1,734 @@
+{
+	"alerts": [
+		{
+			"id": "AL-01",
+			"time": "10:36:12",
+			"title": "Beacon Callback Blocked on acme-app-01",
+			"severity": "Critical",
+			"source": "10.20.4.31",
+			"destination": "185.220.101.45",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-02",
+			"time": "10:34:55",
+			"title": "PowerShell Launched by Office Child Process",
+			"severity": "High",
+			"source": "10.20.4.31",
+			"destination": "{local_ip}",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-03",
+			"time": "10:21:40",
+			"title": "Brute Force Login Attempt",
+			"severity": "High",
+			"source": "203.0.113.45",
+			"destination": "10.20.4.31",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-04",
+			"time": "10:12:08",
+			"title": "Phishing URL Detected in Finance Mailbox",
+			"severity": "Medium",
+			"source": "198.51.100.25",
+			"destination": "10.20.4.12",
+			"status": "New",
+			"owner": ""
+		},
+		{
+			"id": "AL-05",
+			"time": "10:04:31",
+			"title": "Scheduled Task Created Outside Change Window",
+			"severity": "High",
+			"source": "10.20.4.31",
+			"destination": "10.20.4.31",
+			"status": "New",
+			"owner": ""
+		}
+	],
+	"announcements": [
+		{
+			"title": "SOC shift handover at 09:00",
+			"author": "Security Operations",
+			"when": "Today 09:00",
+			"body": "The night shift left five alerts open. The day shift owns containment until 17:00."
+		},
+		{
+			"title": "Incident response engagement opened",
+			"author": "Priya Nair",
+			"when": "Today 09:10",
+			"body": "The ACME incident response engagement is now assigned. It closes on containment, not on a report."
+		},
+		{
+			"title": "New EDR agent rollout complete",
+			"author": "IT Operations",
+			"when": "Yesterday 17:40",
+			"body": "All analyst workstations run VANTA Endpoint Sensor 4.2. Report false positives through the SOC channel."
+		},
+		{
+			"title": "Reminder: evidence handling policy",
+			"author": "Compliance",
+			"when": "Monday 11:05",
+			"body": "Screenshots and logs collected during an incident belong in the client folder under /Documents/Clients."
+		}
+	],
+	"chat": {
+		"acme-assessment": [
+			{
+				"from": "Dana Okafor",
+				"when": "09:02",
+				"text": "Queue is yours. Five open alerts, the beacon on acme-app-01 is the critical one."
+			},
+			{
+				"from": "Yuki Tanaka",
+				"when": "09:05",
+				"text": "The scheduled task VantaTelemetry is the persistence. Disable it, do not delete it."
+			},
+			{
+				"from": "You",
+				"when": "09:07",
+				"text": "Reading the queue now. I will block the callback address first."
+			}
+		],
+		"soc-general": [
+			{
+				"from": "Dana Okafor",
+				"when": "07:12",
+				"text": "Night shift left five alerts open. Nothing was contained."
+			},
+			{
+				"from": "Yuki Tanaka",
+				"when": "07:40",
+				"text": "The invoice lure matches the Luminous Mantle pattern. Do not browse it from an enrolled host."
+			}
+		],
+		"engagement-review": [
+			{
+				"from": "Priya Nair",
+				"when": "09:13",
+				"text": "Containment is today's deliverable. The containment log is what I read."
+			},
+			{
+				"from": "Marcus Bell",
+				"when": "09:18",
+				"text": "Once the host is isolated, check whether the credential reuse lets it back in."
+			}
+		]
+	},
+	"client_folder": "/Documents/Clients/ACME",
+	"case": {
+		"title": "Luminous Mantle",
+		"indicators": [
+			"luminous",
+			"185.220.101.45",
+			"update-checker",
+			"invoice"
+		]
+	},
+	"campaign": {
+		"lure_minutes": 120,
+		"click_minutes": 210,
+		"callback_ip": "185.220.101.45",
+		"callback_domain": "update-checker.example",
+		"clicked_host": "acme-app-01",
+		"lure": {
+			"from": "ACME Billing",
+			"address": "billing@acme-invoices.example",
+			"subject": "Invoice #88213 is overdue — action required",
+			"relay": "acme-mail-01",
+			"body": "A second reminder about invoice #88213 (£2,480.00). Confirm the payment details within 24 hours or the account is suspended.\n\nhttp://acme-invoices.example/secure/pay\n\nACME Billing"
+		}
+	},
+	"employees": [
+		{
+			"name": "Dana Okafor",
+			"role": "SOC Analyst",
+			"team": "Security Operations",
+			"email": "dana.okafor@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Priya Nair",
+			"role": "Engagement Lead",
+			"team": "Offensive Security",
+			"email": "priya.nair@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Marcus Bell",
+			"role": "Senior Penetration Tester",
+			"team": "Offensive Security",
+			"email": "marcus.bell@vanta.security",
+			"status": "In a meeting"
+		},
+		{
+			"name": "Yuki Tanaka",
+			"role": "Threat Intelligence Analyst",
+			"team": "Threat Intel",
+			"email": "yuki.tanaka@vanta.security",
+			"status": "Online"
+		},
+		{
+			"name": "Tom Whitfield",
+			"role": "IT Operations Lead",
+			"team": "IT Operations",
+			"email": "tom.whitfield@vanta.security",
+			"status": "Away"
+		},
+		{
+			"name": "Iris Chen",
+			"role": "Platform Lead (ACME)",
+			"team": "Client Engineering",
+			"email": "iris.chen@acme.example",
+			"status": "In a meeting"
+		}
+	],
+	"hosts": [
+		{
+			"files": [],
+			"fqdn": "gw-core-01.{domain}",
+			"hostname": "gw-core-01",
+			"ip": "10.20.4.1",
+			"latency": 1.0,
+			"notes": "Routes traffic between VLANs and enforces the firewall policy.",
+			"os": "VANTA Gateway OS 3.2",
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 443.0,
+					"protocol": "tcp",
+					"service": "https",
+					"state": "open",
+					"version": "VANTA gateway console"
+				}
+			],
+			"role": "Network gateway",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"admin"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "dc-01.{domain}",
+			"hostname": "dc-01",
+			"ip": "10.20.4.10",
+			"latency": 1.0,
+			"notes": "Authoritative domain controller for {domain}. Managed by IT Operations.",
+			"os": "Windows Server 2022",
+			"ports": [
+				{
+					"port": 53.0,
+					"protocol": "tcp",
+					"service": "dns",
+					"state": "open",
+					"version": "Microsoft DNS 10.0"
+				},
+				{
+					"port": 88.0,
+					"protocol": "tcp",
+					"service": "kerberos",
+					"state": "open",
+					"version": "Windows Kerberos"
+				},
+				{
+					"port": 389.0,
+					"protocol": "tcp",
+					"service": "ldap",
+					"state": "open",
+					"version": "Active Directory"
+				},
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				}
+			],
+			"role": "Domain controller",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 128.0,
+			"users": [
+				"Administrator"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "fs-01.{domain}",
+			"hostname": "fs-01",
+			"ip": "10.20.4.12",
+			"latency": 1.0,
+			"notes": "File server holding the finance shares the lure targeted.",
+			"os": "Windows Server 2022",
+			"ports": [
+				{
+					"port": 445.0,
+					"protocol": "tcp",
+					"service": "smb",
+					"state": "open",
+					"version": "Windows SMB 10.0"
+				},
+				{
+					"port": 3389.0,
+					"protocol": "tcp",
+					"service": "rdp",
+					"state": "open",
+					"version": "Windows RDP"
+				}
+			],
+			"role": "File server",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 128.0,
+			"users": [
+				"svc_fs"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "acme-app-01.{domain}",
+			"hostname": "acme-app-01",
+			"ip": "10.20.4.31",
+			"latency": 1.0,
+			"notes": "Application host. Its EDR agent reported the beacon to the SOC queue.",
+			"os": "Ubuntu Server 24.04",
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 8080.0,
+					"protocol": "tcp",
+					"service": "http",
+					"state": "open",
+					"version": "Apache Tomcat 10.1"
+				},
+				{
+					"port": 8443.0,
+					"protocol": "tcp",
+					"service": "https",
+					"state": "open",
+					"version": "Tomcat TLS connector"
+				}
+			],
+			"role": "Application server",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"svc_app",
+				"admin"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "acme-db-01.{domain}",
+			"hostname": "acme-db-01",
+			"ip": "10.20.4.33",
+			"latency": 1.0,
+			"notes": "Database tier behind the application host.",
+			"os": "Ubuntu Server 24.04",
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 3306.0,
+					"protocol": "tcp",
+					"service": "mysql",
+					"state": "open",
+					"version": "MySQL 8.0"
+				}
+			],
+			"role": "Database server",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"svc_backup"
+			]
+		},
+		{
+			"files": [],
+			"fqdn": "acme-ci-01.{domain}",
+			"hostname": "acme-ci-01",
+			"ip": "10.20.4.35",
+			"latency": 1.0,
+			"notes": "Build controller that deploys to the application host.",
+			"os": "Ubuntu Server 24.04",
+			"ports": [
+				{
+					"port": 22.0,
+					"protocol": "tcp",
+					"service": "ssh",
+					"state": "open",
+					"version": "OpenSSH 9.6"
+				},
+				{
+					"port": 8080.0,
+					"protocol": "tcp",
+					"service": "http",
+					"state": "open",
+					"version": "Jenkins 2.452"
+				}
+			],
+			"role": "Build server",
+			"state": "online",
+			"subnet": "10.20.4.0/24",
+			"ttl": 64.0,
+			"users": [
+				"jenkins"
+			]
+		}
+	],
+	"incident": {
+		"beacon_host": "acme-app-01",
+		"persistence_task": "telemetry",
+		"steps": {
+			"alert": [
+				"t1",
+				0
+			],
+			"triage": [
+				"t1",
+				1
+			],
+			"block": [
+				"t2",
+				0
+			],
+			"isolate": [
+				"t3",
+				0
+			],
+			"persistence": [
+				"t3",
+				1
+			],
+			"case": [
+				"t4",
+				0
+			],
+			"handover": [
+				"t5",
+				0
+			]
+		}
+	},
+	"mail": [
+		{
+			"id": "m1",
+			"from": "Dana Okafor",
+			"address": "dana.okafor@vanta.security",
+			"subject": "SOC handover — Luminous Mantle queue is open",
+			"when": "09:00",
+			"unread": true,
+			"body": "Alex,\n\nI am handing the queue over with five alerts open. The critical one is a beacon from acme-app-01 to 185.220.101.45. The invoice lure in the finance mailbox is the same campaign, so treat the two as one incident.\n\nThe client asked for containment first and a write-up later. Do not change client data.\n\nDana",
+			"attachments": [
+				{
+					"name": "shift_handover.txt",
+					"path": "/Documents/Clients/ACME/shift_handover.txt"
+				}
+			]
+		},
+		{
+			"id": "m2",
+			"from": "Yuki Tanaka",
+			"address": "yuki.tanaka@vanta.security",
+			"subject": "Threat intel: Luminous Mantle indicators",
+			"when": "08:41",
+			"unread": true,
+			"body": "The campaign uses invoice lures and calls back to 185.220.101.45 and update-checker.example. It writes a scheduled task named VantaTelemetry that relaunches the beacon every five minutes. Disable the task; deleting it alone lets the Run key recreate it.\n\nYuki",
+			"attachments": []
+		},
+		{
+			"id": "m3",
+			"from": "Priya Nair",
+			"address": "priya.nair@vanta.security",
+			"subject": "Containment is the deliverable today",
+			"when": "09:12",
+			"unread": false,
+			"body": "Alex,\n\nFor this engagement the deliverable is a contained incident, not a report. Clear the queue, isolate the host and remove the persistence. I will read the containment log, not a PDF.\n\nPriya",
+			"attachments": []
+		},
+		{
+			"id": "m4",
+			"from": "Tom Whitfield",
+			"address": "tom.whitfield@vanta.security",
+			"subject": "Maintenance window moves to 17:30",
+			"when": "Yesterday",
+			"unread": false,
+			"body": "The patching window moved to 17:30 today. If you need a host offline for containment, tell me before 17:00 so I do not patch it twice.\n\nTom\nIT Operations",
+			"attachments": []
+		},
+		{
+			"id": "m5",
+			"from": "ACME Billing",
+			"address": "billing@acme-invoices.example",
+			"subject": "Invoice #88213 is overdue — action required",
+			"when": "Yesterday",
+			"unread": false,
+			"body": "A second reminder about invoice #88213 (£2,480.00). Confirm the payment details within 24 hours or the account is suspended.\n\nhttp://acme-invoices.example/secure/pay\n\nACME Billing",
+			"attachments": []
+		}
+	],
+	"networks": [
+		{
+			"cidr": "10.20.4.0/24",
+			"gateway": "10.20.4.1",
+			"name": "Corporate LAN",
+			"purpose": "Analyst workstations and internal servers",
+			"vlan": 40.0
+		},
+		{
+			"cidr": "10.20.8.0/24",
+			"gateway": "10.20.8.1",
+			"name": "Client DMZ",
+			"purpose": "Public-facing services for the ACME estate",
+			"vlan": 80.0
+		}
+	],
+	"packets": [
+		{
+			"no": 1.0,
+			"time": "0.000000",
+			"src": "{local_ip}",
+			"src_port": 51234.0,
+			"dst": "10.20.4.10",
+			"dst_port": 53.0,
+			"protocol": "DNS",
+			"info": "Standard query 0x1a2b A acme.example",
+			"length": 74.0,
+			"flags": "0x0100",
+			"ttl": 64.0,
+			"src_mac": "02:00:0a:14:04:11",
+			"dst_mac": "02:00:0a:14:00:0a"
+		},
+		{
+			"no": 2.0,
+			"time": "0.412331",
+			"src": "10.20.4.31",
+			"src_port": 49712.0,
+			"dst": "185.220.101.45",
+			"dst_port": 443.0,
+			"protocol": "TLS",
+			"info": "Client Hello (SNI: update-checker.example) · beacon every 60 s",
+			"length": 74.0,
+			"flags": "0x0018",
+			"ttl": 64.0,
+			"src_mac": "02:00:0a:14:04:11",
+			"dst_mac": "02:00:0a:14:00:0a"
+		},
+		{
+			"no": 3.0,
+			"time": "1.903118",
+			"src": "185.220.101.45",
+			"src_port": 443.0,
+			"dst": "10.20.4.31",
+			"dst_port": 49712.0,
+			"protocol": "TLS",
+			"info": "Application Data · 1480 bytes in, 96 bytes out",
+			"length": 74.0,
+			"flags": "0x0018",
+			"ttl": 64.0,
+			"src_mac": "02:00:0a:14:04:11",
+			"dst_mac": "02:00:0a:14:00:0a"
+		},
+		{
+			"no": 4.0,
+			"time": "2.518004",
+			"src": "{local_ip}",
+			"src_port": 51344.0,
+			"dst": "10.20.4.1",
+			"dst_port": 443.0,
+			"protocol": "TCP",
+			"info": "443 → 51344 [ACK] Seq=1 Ack=1",
+			"length": 74.0,
+			"flags": "0x0018",
+			"ttl": 64.0,
+			"src_mac": "02:00:0a:14:04:11",
+			"dst_mac": "02:00:0a:14:00:0a"
+		}
+	],
+	"performance": {
+		"completed": 9.0,
+		"on_time": 94.0,
+		"rating": "4.4 / 5.0",
+		"reviews": "Q3 review: meets expectations",
+		"streak": "3 shifts handed over without an open critical"
+	},
+	"scan_extras": {
+		"10.20.4.31": [
+			{
+				"port": 8009,
+				"protocol": "tcp",
+				"state": "open",
+				"service": "ajp13",
+				"version": "Apache Tomcat AJP 10.1 · hidden from polite scans"
+			}
+		],
+		"10.20.4.33": [
+			{
+				"port": 6379,
+				"protocol": "tcp",
+				"state": "open",
+				"service": "redis",
+				"version": "Redis 7.2 · no auth"
+			}
+		]
+	},
+	"tasks": [
+		{
+			"id": "t1",
+			"title": "Take the shift handover",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 9",
+			"detail": "Dana handed over an open SOC queue at 09:00. Read the queue before you touch any control.",
+			"objectives": [
+				"Read the open alert queue",
+				"Close an alert you have triaged"
+			]
+		},
+		{
+			"id": "t2",
+			"title": "Cut the attacker's access",
+			"status": "Pending",
+			"priority": "Critical",
+			"due": "Dec 9",
+			"detail": "The beacons leave for 185.220.101.45. Block it at the firewall before the next check-in.",
+			"objectives": [
+				"Block the attacker address"
+			]
+		},
+		{
+			"id": "t3",
+			"title": "Contain the compromised host",
+			"status": "Pending",
+			"priority": "Critical",
+			"due": "Dec 9",
+			"detail": "acme-app-01 is beaconing. Isolate it, then remove the persistence the attacker left behind.",
+			"objectives": [
+				"Isolate acme-app-01",
+				"Remove the beacon persistence"
+			]
+		},
+		{
+			"id": "t4",
+			"title": "Correlate the activity",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 9",
+			"detail": "Prove the alert, the log line, the packet and the artefact belong to one incident.",
+			"objectives": [
+				"Correlate the indicators across four tools"
+			]
+		},
+		{
+			"id": "t5",
+			"title": "Close the incident",
+			"status": "Pending",
+			"priority": "High",
+			"due": "Dec 9",
+			"detail": "The incident closes on containment: the queue is clear, the host is isolated and the persistence is gone.",
+			"objectives": [
+				"Record the containment in the incident notes"
+			]
+		}
+	],
+	"vuln_evidence": {
+		"VANTA-001": [
+			"t4",
+			0
+		],
+		"VANTA-002": [
+			"t4",
+			0
+		],
+		"VANTA-003": [
+			"t4",
+			0
+		]
+	},
+	"vuln_probes": {
+		"VANTA-001": {
+			"label": "Sign in to the Tomcat manager as admin:changeme",
+			"port": 8080,
+			"trace": "POST /manager/html · 200 OK · Basic YWRtaW46Y2hhbmdlbWU= accepted"
+		},
+		"VANTA-002": {
+			"label": "Reuse svc_backup's password over SSH and MySQL",
+			"port": 22,
+			"trace": "SSH auth accepted for svc_backup · same secret accepted by MySQL"
+		},
+		"VANTA-003": {
+			"label": "Open /scriptText on the Jenkins controller",
+			"port": 8080,
+			"trace": "GET /scriptText · 200 OK · Groovy console reached anonymously"
+		}
+	},
+	"vulnerabilities": [
+		{
+			"id": "VANTA-001",
+			"host": "10.20.4.31",
+			"hostname": "acme-app-01",
+			"severity": "Critical",
+			"cvss": "9.8",
+			"port": 8080.0,
+			"title": "Default Tomcat manager credentials",
+			"description": "The Tomcat manager on the compromised host still accepts the default admin:changeme login, which is how the beacon was deployed.",
+			"evidence": "admin:changeme in /opt/tomcat/conf/tomcat-users.xml (manager-gui role)",
+			"remediation": "Replace the default credentials, remove manager-gui from service accounts, and restrict /manager to the administrative network.",
+			"status": "Open"
+		},
+		{
+			"id": "VANTA-002",
+			"host": "10.20.4.31",
+			"hostname": "acme-app-01",
+			"severity": "High",
+			"cvss": "8.1",
+			"port": 22.0,
+			"title": "Service account password reused across hosts",
+			"description": "svc_backup uses the same password over SSH and MySQL, so containing one host does not close the credential exposure.",
+			"evidence": "svc_backup / Winter-Sunrise-42 appears in the SSH and database configuration",
+			"remediation": "Rotate the service password, scope the account to one service, and store the secret in a managed vault.",
+			"status": "Open"
+		},
+		{
+			"id": "VANTA-003",
+			"host": "10.20.4.35",
+			"hostname": "acme-ci-01",
+			"severity": "High",
+			"cvss": "8.8",
+			"port": 8080.0,
+			"title": "Unauthenticated Jenkins script console",
+			"description": "The build controller runs with security disabled, so anyone on the LAN can run commands as the jenkins account that deploys to the application host.",
+			"evidence": "config.xml on acme-ci-01 sets useSecurity=false and an Unsecured authorization strategy",
+			"remediation": "Enable authentication and matrix authorisation, remove anonymous script access, and scope the deploy account.",
+			"status": "Open"
+		}
+	]
+}

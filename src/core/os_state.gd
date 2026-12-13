@@ -744,6 +744,8 @@ func triage_alert(id: String, status: String, owner: String = "") -> bool:
 		alert["owner"] = session_user()
 	log_event("SOC", 9002, "Warning" if status == "Blocked" else "Information", machine_name, "Alert " + id + " (" + String(alert["title"]) + ") moved to " + status + ".")
 	if status == "Closed" or status == "Blocked":
+		_incident_step("triage")
+	if status == "Closed" or status == "Blocked":
 		push_notification("Alert " + status.to_lower(), String(alert["title"]) + " · " + String(alert["source"]) + " → " + String(alert["destination"]), "SOC Sentinel")
 	return true
 
@@ -772,6 +774,7 @@ func contain(kind: String, target: String) -> String:
 					triage_alert(String(a["id"]), "Blocked")
 		containment_log.append({"kind": "ip", "target": value, "when": sim_clock_text(), "by": session_user()})
 		evidence_changed.emit()
+		_incident_step("block")
 		return value + " blocked at dmz-fw-01."
 	if kind == "host":
 		var host := host_by_name(value)
@@ -784,6 +787,7 @@ func contain(kind: String, target: String) -> String:
 		log_event("EDR", 1117, "Critical", machine_name, "Network isolation applied to " + name + " (" + String(host["ip"]) + ") by " + session_user() + ". Only the management channel stays open.", true)
 		containment_log.append({"kind": "host", "target": name, "when": sim_clock_text(), "by": session_user()})
 		evidence_changed.emit()
+		_incident_step("isolate")
 		return name + " isolated from the network."
 	return "Unknown containment action."
 
@@ -982,6 +986,8 @@ func toggle_scheduled_task(id: String, enabled: bool) -> String:
 			continue
 		task["enabled"] = enabled
 		log_event("TaskScheduler", 4702 if enabled else 4699, "Warning" if bool(task["malicious"]) else "Information", machine_name, "Scheduled task " + String(task["name"]) + " (" + String(task["binary"]) + ") was " + ("enabled" if enabled else "disabled") + ".", bool(task["malicious"]) and enabled)
+		if not enabled and String(task["id"]) == String(incident_plan().get("persistence_task", "")):
+			_incident_step("persistence")
 		return String(task["name"]) + (" enabled." if enabled else " disabled.")
 	return "No scheduled task with that id."
 
@@ -4058,6 +4064,11 @@ func _build_mission() -> void:
 	_seed_mission()
 
 func _seed_mission() -> void:
+	# An incident pack opens on a live queue, not on a finished assessment: its
+	# objectives are earned by containment, so seeded pentest evidence would
+	# hand the player work they never did.
+	if is_incident():
+		return
 	_record("t1", 0, "file", "scope_of_work.txt", "Signed scope and testing window read from the client folder.", "File Explorer", "Dec 8 09:31")
 	_record("t1", 1, "log", "Testing window", "Window 2026-12-08 09:00 to 2026-12-11 18:00 noted before active testing.", "Assessment notes", "Dec 8 09:34")
 	_record("t1", 2, "notes", "Out-of-scope systems", "Third-party hosting, denial of service and social engineering confirmed out of scope.", "Assessment notes", "Dec 8 09:36")
@@ -4129,10 +4140,115 @@ func mission_progress() -> float:
 
 func mission_complete() -> bool:
 	_build_mission()
+	# An incident pack is won by containment, so the queue, the host and the
+	# persistence must agree before the last task can close.
+	if is_incident() and not incident_contained():
+		return false
 	for t in tasks:
 		if String(t["status"]) != "Completed":
 			return false
 	return true
+
+func engagement_won() -> bool:
+	return _report_submitted or mission_complete()
+
+# --- Incident packs ------------------------------------------------------
+# A pack with `victory: "incident"` closes on containment instead of a report.
+# Its scenario names the beacon host, the persistence task and one objective
+# per containment step, so the same state actions teach either job.
+func pack_victory() -> String:
+	return EngagementCatalog.victory(engagement_id)
+
+func is_incident() -> bool:
+	return pack_victory() == "incident"
+
+func incident_plan() -> Dictionary:
+	return pack_value("incident", {})
+
+func scheduled_task_enabled(id: String) -> bool:
+	_build_schedule()
+	for raw in scheduled_tasks:
+		var task: Dictionary = raw
+		if String(task["id"]) == id:
+			return bool(task["enabled"])
+	return false
+
+func open_alert_count() -> int:
+	_build_cyber()
+	var count := 0
+	for a in alerts:
+		var status := String(a["status"])
+		if status == "New" or status == "Investigating":
+			count += 1
+	return count
+
+func incident_contained() -> bool:
+	if not is_incident():
+		return false
+	if open_alert_count() > 0:
+		return false
+	var plan := incident_plan()
+	var host := String(plan.get("beacon_host", "")).to_lower()
+	if host == "" or not is_host_isolated(host):
+		return false
+	var persistence := String(plan.get("persistence_task", ""))
+	if persistence != "" and scheduled_task_enabled(persistence):
+		return false
+	return true
+
+func incident_step_title(step: String) -> String:
+	match step:
+		"alert":
+			return "Alert queue read"
+		"triage":
+			return "Alert triaged"
+		"block":
+			return "Attacker address blocked"
+		"isolate":
+			return "Host isolated from the network"
+		"persistence":
+			return "Beacon persistence removed"
+		"case":
+			return "Indicators correlated across four tools"
+		"handover":
+			return "Incident handover recorded"
+	return step
+
+# The pack decides which objective each containment step completes. A step
+# with no objective in the pack is ignored, so a report pack is unaffected.
+func _incident_step(step: String) -> void:
+	if not is_incident():
+		return
+	_build_mission()
+	var plan: Dictionary = incident_plan().get("steps", {})
+	if not plan.has(step):
+		return
+	var slot: Array = plan[step]
+	if slot.size() < 2:
+		return
+	var task_id := String(slot[0])
+	var index := int(slot[1])
+	var key := "%s:%d" % [task_id, index]
+	if not objectives.has(key) or bool(objectives[key]["done"]):
+		return
+	_record(task_id, index, "log", incident_step_title(step), "The " + incident_step_title(step).to_lower() + " during the " + case_title() + " incident.", "SOC Sentinel", "just now")
+	evidence_changed.emit()
+	career_changed.emit()
+	if step == "handover":
+		performance["completed"] = int(performance.get("completed", 0)) + 1
+		career["delivered"] = int(career.get("delivered", 0)) + 1
+		career_reviews.insert(0, {"date": "just now", "title": "Incident contained · " + String(mission.get("id", "")), "detail": "Closed the " + case_title() + " incident on containment with " + str(evidence.size()) + " pieces of evidence."})
+		mail.append({"id": "m-incident-close", "from": String(mission.get("lead", "Dana Okafor")), "address": "dana.okafor@vanta.security", "subject": "Incident contained — thank you", "when": "now", "unread": true, "body": "Alex,\n\nThe queue is clear, the host is isolated and the persistence is gone. The containment log carries the timestamps, so I can hand it to the client as it stands.\n\nTake the rest of the shift, then I will line up the next engagement.\n\nDana", "attachments": []})
+		notify("Incident contained. The engagement closes on the containment log.")
+	else:
+		_advance_incident()
+
+# Containment is three separate facts, so the handover is written only once the
+# queue, the host and the persistence all agree.
+func _advance_incident() -> void:
+	if not is_incident() or not incident_contained():
+		return
+	_incident_step("handover")
 
 func evidence_for(task_id: String) -> Array:
 	_build_mission()
@@ -4301,7 +4417,10 @@ func note_case_step(step: String) -> void:
 		return
 	case_steps[step] = true
 	if case_complete():
-		_record("t5", 3, "finding", case_title() + " case correlated", "The alert, the log line, the packet and the artefact hash all point at one indicator.", "SOC Sentinel", "just now")
+		if is_incident():
+			_incident_step("case")
+		elif objectives.has("t5:3"):
+			_record("t5", 3, "finding", case_title() + " case correlated", "The alert, the log line, the packet and the artefact hash all point at one indicator.", "SOC Sentinel", "just now")
 		notify("Case closed: the " + case_title() + " indicators agree across four tools.")
 		evidence_changed.emit()
 		career_changed.emit()
@@ -4384,8 +4503,10 @@ func begin_next_day() -> bool:
 	shift_minutes = 0.0
 	_shift_accum = 0.0
 	_shift_warned = false
-	if _report_submitted:
-		var next := EngagementCatalog.next_id(engagement_id)
+	if engagement_won():
+		# The next engagement follows the player's career track, so a SOC
+		# analyst is not handed another pentest report.
+		var next := EngagementCatalog.pack_for_track(String(career.get("path", "pentest")), engagement_id)
 		if next != "" and next != engagement_id:
 			engagement_id = next
 			engagement_seed = absi(engagement_seed) + 1
@@ -4643,6 +4764,9 @@ func report_document_findings() -> bool:
 
 func report_submit() -> bool:
 	_build_mission()
+	if is_incident():
+		notify("This engagement closes on containment, not on a report. Clear the queue, isolate the beacon host and remove the persistence.")
+		return false
 	if _report_submitted:
 		notify("The report was already submitted.")
 		return true
@@ -5080,7 +5204,7 @@ func career_requirements() -> Array:
 	if rank >= ladder.size() - 1:
 		return out
 	var min_score := 60 if rank <= 1 else 70
-	out.append({"text": "Deliver the current engagement", "met": _report_submitted})
+	out.append({"text": "Close the current engagement", "met": engagement_won()})
 	out.append({"text": "Earn at least 1 certification", "met": certification_count() >= 1})
 	out.append({"text": "Career score of " + str(min_score) + " or higher (" + str(career_score()) + ")", "met": career_score() >= min_score})
 	out.append({"text": "Review at least 3 findings", "met": reviewed_vulns.size() >= 3})
@@ -6061,6 +6185,7 @@ func note_app_opened(app_id: String) -> void:
 	# of the four tools that have to agree before the finding is recorded.
 	if app_id == "soc":
 		note_case_step("alert")
+		_incident_step("alert")
 	launched_apps.append(app_id)
 	while launched_apps.size() > 40:
 		launched_apps.pop_front()
@@ -7271,13 +7396,20 @@ func start_session(profile: Dictionary = {}) -> void:
 	game_mode = normalize_mode(String(profile.get("mode", game_mode)))
 	_reset_session()
 	_apply_profile(profile)
-	engagement_id = EngagementCatalog.resolve_id(String(profile.get("engagement", "")))
+	# The career track picks the pack: a SOC analyst opens on the incident pack,
+	# a tester on the assessment packs. A named engagement always wins.
+	var track := String(ROLES.get(profile_role, "pentest"))
+	var requested := String(profile.get("engagement", ""))
+	if requested != "":
+		engagement_id = EngagementCatalog.resolve_id(requested)
+	else:
+		engagement_id = EngagementCatalog.pack_for_track(track)
 	# A seed turns the same engagement into a slightly different one without
 	# changing the machine: the player can replay a pack they already know.
 	engagement_seed = int(profile.get("seed", absi(user_name.hash()) % 3))
 	resumed = false
 	_build_session_defaults()
-	career["path"] = String(ROLES.get(profile_role, "pentest"))
+	career["path"] = track
 	user_role = career_title()
 	session_ready = true
 	_last_saved = ""

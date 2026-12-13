@@ -83,6 +83,7 @@ func _ready() -> void:
 	# reads, or a second engagement would silently fall back to ACME's defaults.
 	var packs := EngagementCatalog.packs()
 	_check(packs.size() >= 2, "content/engagements.json holds at least two packs")
+	var known_tracks: Array = ["pentest", "redteam", "blue", "threat"]
 	var pack_ids: Array = []
 	for raw_pack in packs:
 		var pack: Dictionary = raw_pack
@@ -92,6 +93,14 @@ func _ready() -> void:
 		pack_ids.append(pid)
 		for field in ["name", "client", "title", "lead", "deadline", "scope", "brief"]:
 			_check(String(pack.get(field, "")).strip_edges() != "", "%s pack has %s" % [pid, field])
+		# A pack without tracks could never be picked by a career track, and an
+		# unknown victory would leave the engagement with no closing rule.
+		var pack_tracks: Array = pack.get("tracks", [])
+		_check(not pack_tracks.is_empty(), pid + " pack names its career tracks")
+		for raw_track in pack_tracks:
+			_check(known_tracks.has(String(raw_track)), "%s pack uses a known career track: %s" % [pid, str(raw_track)])
+		var pack_victory := String(pack.get("victory", ""))
+		_check(pack_victory == "report" or pack_victory == "incident", pid + " pack has a known victory: " + pack_victory)
 	# A pack's scenario drives the machine. A finding on a host that the pack
 	# does not carry can never be validated, and a task with no objectives
 	# would block the report, so both are hard failures.
@@ -156,6 +165,37 @@ func _ready() -> void:
 		_check(not scan_extras.is_empty(), pack_id + " scenario hides high ports for the full scan")
 		for extra_ip in scan_extras.keys():
 			_check(known_ips.has(String(extra_ip)), "%s hidden ports sit on a host in the pack: %s" % [pack_id, String(extra_ip)])
+		# An incident pack closes on containment, so its target host, its
+		# persistence task and its step map must all exist.
+		if EngagementCatalog.victory(pack_id) == "incident":
+			var incident: Dictionary = data.get("incident", {})
+			var beacon := String(incident.get("beacon_host", ""))
+			var has_beacon := known_ips.has(beacon)
+			for raw_host in host_list:
+				if String((raw_host as Dictionary).get("hostname", "")) == beacon:
+					has_beacon = true
+			_check(has_beacon, pack_id + " names a beacon host in the pack: " + beacon)
+			var persistence := String(incident.get("persistence_task", ""))
+			var has_persistence := false
+			for raw_sched in OSState.scheduled_task_rows():
+				if String((raw_sched as Dictionary).get("id", "")) == persistence:
+					has_persistence = true
+			_check(has_persistence, pack_id + " names a real persistence task: " + persistence)
+			var task_ids: Dictionary = {}
+			for raw_task_entry in task_list:
+				task_ids[String((raw_task_entry as Dictionary).get("id", ""))] = true
+			var steps: Dictionary = incident.get("steps", {})
+			_check(not steps.is_empty(), pack_id + " carries its incident steps")
+			for raw_step in steps.keys():
+				var slot: Array = steps[raw_step]
+				_check(slot.size() == 2, "%s incident step %s points at one objective" % [pack_id, String(raw_step)])
+				if slot.size() == 2:
+					_check(task_ids.has(String(slot[0])), "%s incident step %s names a task in the pack" % [pack_id, String(raw_step)])
+					var objective_count := -1
+					for raw_task_entry in task_list:
+						if String((raw_task_entry as Dictionary).get("id", "")) == String(slot[0]):
+							objective_count = ((raw_task_entry as Dictionary).get("objectives", []) as Array).size()
+					_check(objective_count >= 0 and int(slot[1]) < objective_count, "%s incident step %s names a real objective" % [pack_id, String(raw_step)])
 	# The interface string table is translation readiness: the key set the
 	# interface relies on must be present before anyone translates it.
 	var missing_keys := Loc.missing(Loc.REQUIRED)

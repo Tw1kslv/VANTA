@@ -7,7 +7,9 @@
     "lead": "Priya Nair",
     "deadline": "2026-12-11 18:00",
     "scope": "Public-facing web applications and the external address ranges listed in appendix_a.txt.",
-    "brief": "Deliver the ACME external assessment end to end. Every objective is backed by evidence collected with the workstation tools, then assembled into the final report."
+    "brief": "Deliver the ACME external assessment end to end. Every objective is backed by evidence collected with the workstation tools, then assembled into the final report.",
+    "tracks": ["pentest", "redteam"],
+    "victory": "report"
   },
   {
     "id": "VANTA-2026-0433",
@@ -17,6 +19,20 @@
     "lead": "Marcus Bell",
     "deadline": "2026-12-16 12:00",
     "scope": "Exposed services on 10.20.4.0/24, with the build pipeline and the engineering wiki treated as priority targets.",
-    "brief": "ACME asked for a second pair of eyes on what the internal range actually exposes. Work from the analyst workstation, keep every claim tied to evidence, and hand the report to Marcus."
+    "brief": "ACME asked for a second pair of eyes on what the internal range actually exposes. Work from the analyst workstation, keep every claim tied to evidence, and hand the report to Marcus.",
+    "tracks": ["pentest", "redteam", "threat"],
+    "victory": "report"
+  },
+  {
+    "id": "VANTA-2026-0451",
+    "name": "SOC Incident Response — Luminous Mantle",
+    "client": "ACME Corporation",
+    "title": "SOC Incident Response — Luminous Mantle",
+    "lead": "Dana Okafor",
+    "deadline": "2026-12-09 18:00",
+    "scope": "The open SOC queue and the ACME hosts named in it. Containment only; do not change client data.",
+    "brief": "You take the day shift on the SOC queue. Triage what the night shift left, contain the Luminous Mantle beacon and close the incident. This engagement ends on containment, not on a report.",
+    "tracks": ["blue", "threat"],
+    "victory": "incident"
   }
 ]
