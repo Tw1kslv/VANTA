@@ -1319,6 +1319,7 @@ func _build_apps() -> void:
 		{"id": "career", "name": "Career", "icon": "user", "tint": Color("#ffd98a"), "size": Vector2i(1060, 720)},
 		{"id": "browser", "name": "Browser", "icon": "browser", "tint": Color("#62c8ff"), "size": Vector2i(1120, 720)},
 		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#8b9dff"), "size": Vector2i(1180, 760)},
+		{"id": "casefile", "name": "Case File", "icon": "shield", "tint": Color("#8b9dff"), "size": Vector2i(1140, 720)},
 		{"id": "notes", "name": "Notes", "icon": "notes", "tint": Color("#ffd98a"), "size": Vector2i(940, 640)},
 		{"id": "calc", "name": "Calculator", "icon": "calc", "tint": Color("#aeb5c6"), "size": Vector2i(372, 600), "min": Vector2i(340, 480)},
 		{"id": "photos", "name": "Photos", "icon": "image", "tint": Color("#ff9ad5"), "size": Vector2i(1020, 680)},
@@ -4326,6 +4327,215 @@ func case_progress() -> Dictionary:
 func case_complete() -> bool:
 	return bool(case_progress()["complete"])
 
+# --- Case File -----------------------------------------------------------
+# The Case File reads the session; it does not keep a second machine. The
+# timeline is assembled from the log, the queue, the evidence, the capture and
+# the mailbox the tools already write, and a hypothesis is the only new state:
+# an analyst's claim, with the evidence that supports it.
+const HYPOTHESIS_STATES := ["Open", "Confirmed", "Rejected"]
+var casefile_notes: Array = []
+var _casefile_seq := 0
+
+func case_overview() -> Dictionary:
+	_build_mission()
+	_build_cyber()
+	var severity := "Low"
+	var rank := {"Low": 0, "Medium": 1, "High": 2, "Critical": 3}
+	for raw in alerts:
+		var a: Dictionary = raw
+		var level := String(a.get("severity", "Low"))
+		if rank.has(level) and int(rank[level]) > int(rank[severity]):
+			severity = level
+	var status := "Open"
+	if _report_submitted:
+		status = "Delivered"
+	elif case_complete():
+		status = "Correlated"
+	var host_rows: Array = []
+	for raw in hosts:
+		var h: Dictionary = raw
+		if host_rows.size() >= 8:
+			break
+		host_rows.append({"name": String(h.get("hostname", "")), "ip": String(h.get("ip", "")), "role": String(h.get("role", ""))})
+	var account_rows: Array = []
+	for raw in accounts:
+		var acc: Dictionary = raw
+		if bool(acc.get("enabled", false)) and account_rows.size() < 8:
+			account_rows.append(String(acc["name"]))
+	return {
+		"id": String(mission.get("id", "")),
+		"client": String(project.get("client", "")),
+		"title": case_title(),
+		"analyst": session_user(),
+		"severity": severity,
+		"status": status,
+		"scope": String(project.get("scope", "")),
+		"brief": String(mission.get("brief", "")),
+		"lead": String(mission.get("lead", "")),
+		"deadline": String(mission.get("deadline", "")),
+		"hosts": host_rows,
+		"accounts": account_rows,
+		"indicators": case_indicators().duplicate(),
+	}
+
+func _timeline_minutes(stamp: String) -> int:
+	var marker := stamp.find(":")
+	if marker < 2:
+		return -1
+	var hours := stamp.substr(marker - 2, 2)
+	var minutes := stamp.substr(marker + 1, 2)
+	if not hours.is_valid_int() or not minutes.is_valid_int():
+		return -1
+	return int(hours) * 60 + int(minutes)
+
+func _timeline_row(when: String, source: String, title: String, detail: String, seq: int, order: int = -1) -> Dictionary:
+	var rank := order
+	if rank < 0:
+		rank = _timeline_minutes(when)
+	if rank < 0:
+		rank = SHIFT_START_MIN + int(shift_minutes)
+	return {"when": when, "source": source, "title": title, "detail": detail, "order": rank, "seq": seq}
+
+func _timeline_before(a: Dictionary, b: Dictionary) -> bool:
+	if int(a["order"]) == int(b["order"]):
+		return int(a["seq"]) > int(b["seq"])
+	return int(a["order"]) > int(b["order"])
+
+# Newest first, so the most recent fact sits at the top of the view.
+func case_timeline(source_filter: String = "All", limit: int = 120) -> Array:
+	_build_mission()
+	_build_cyber()
+	var rows: Array = []
+	var seq := 0
+	if source_filter == "All" or source_filter == "Event log":
+		for raw in event_log:
+			var e: Dictionary = raw
+			seq += 1
+			rows.append(_timeline_row(String(e.get("time", "")), "Event log", String(e.get("source", "")) + " · " + str(int(e.get("event_id", 0))), String(e.get("message", "")) + " · " + String(e.get("computer", "")), seq))
+	if source_filter == "All" or source_filter == "Alert":
+		for raw in alerts:
+			var a: Dictionary = raw
+			seq += 1
+			rows.append(_timeline_row(String(a.get("time", "")), "Alert", String(a.get("title", "")), String(a.get("severity", "")) + " · " + String(a.get("source", "")) + " → " + String(a.get("destination", "")) + " · " + String(a.get("status", "")), seq))
+	if source_filter == "All" or source_filter == "Evidence":
+		for raw in evidence:
+			var ev: Dictionary = raw
+			seq += 1
+			rows.append(_timeline_row(String(ev.get("when", "")), "Evidence", String(ev.get("id", "")) + " · " + String(ev.get("title", "")), String(ev.get("source", "")) + " · " + String(ev.get("detail", "")), seq))
+	if source_filter == "All" or source_filter == "Packet":
+		for raw in packet_capture:
+			var p: Dictionary = raw
+			seq += 1
+			var seconds := float(p.get("time", "0"))
+			rows.append(_timeline_row(_traffic_clock(seconds), "Packet", String(p.get("protocol", "")) + " " + String(p.get("src", "")) + " → " + String(p.get("dst", "")), String(p.get("info", "")), seq, SHIFT_START_MIN + int(seconds / 60.0)))
+	if source_filter == "All" or source_filter == "Mail":
+		for raw in mail:
+			var m: Dictionary = raw
+			seq += 1
+			rows.append(_timeline_row(String(m.get("when", "")), "Mail", String(m.get("subject", "")), "From " + String(m.get("from", "")) + " · " + String(m.get("address", "")), seq))
+	rows.sort_custom(_timeline_before)
+	if rows.size() > limit:
+		rows = rows.slice(0, limit)
+	return rows
+
+func _traffic_clock(seconds: float) -> String:
+	var total := SHIFT_START_MIN * 60 + int(seconds)
+	var hour := (total / 3600) % 24
+	var minute := (total / 60) % 60
+	return "%02d:%02d" % [hour, minute]
+
+func case_evidence_register() -> Array:
+	_build_mission()
+	var hashes: Array = []
+	for raw in evidence:
+		var e: Dictionary = raw
+		if String(e.get("kind", "")) == "hash":
+			hashes.append(String(e.get("title", "")).to_lower())
+	var out: Array = []
+	for raw in evidence:
+		var row: Dictionary = raw
+		var title := String(row.get("title", ""))
+		var needle := title.to_lower()
+		var integrity := "Unhashed"
+		for raw_hash in hashes:
+			var mark := String(raw_hash)
+			if mark.length() >= 4 and (needle.contains(mark) or mark.contains(needle)):
+				integrity = "Hashed"
+				break
+		out.append({
+			"id": String(row.get("id", "")),
+			"kind": String(row.get("kind", "")),
+			"title": title,
+			"detail": String(row.get("detail", "")),
+			"source": String(row.get("source", "")),
+			"when": String(row.get("when", "")),
+			"task": String(row.get("task", "")),
+			"case": String(mission.get("id", "")),
+			"integrity": integrity,
+		})
+	return out
+
+func case_hypotheses() -> Array:
+	return casefile_notes.duplicate(true)
+
+func case_add_hypothesis(text: String) -> Dictionary:
+	var clean := text.strip_edges()
+	if clean == "":
+		return {}
+	if clean.length() > 160:
+		clean = clean.substr(0, 160)
+	_casefile_seq += 1
+	var row := {
+		"id": "H-%02d" % _casefile_seq,
+		"text": clean,
+		"status": "Open",
+		"evidence": [],
+		"when": sim_clock_text(),
+		"by": session_user(),
+	}
+	casefile_notes.push_front(row)
+	while casefile_notes.size() > 40:
+		casefile_notes.pop_back()
+	return row
+
+func case_set_hypothesis(id: String, next: String) -> bool:
+	if not HYPOTHESIS_STATES.has(next):
+		return false
+	for raw in casefile_notes:
+		var row: Dictionary = raw
+		if String(row["id"]) != id:
+			continue
+		if String(row["status"]) == next:
+			return false
+		row["status"] = next
+		row["when"] = sim_clock_text()
+		return true
+	return false
+
+func case_link_evidence(id: String, evidence_id: String) -> bool:
+	var exists := false
+	for raw in evidence:
+		if String((raw as Dictionary).get("id", "")) == evidence_id:
+			exists = true
+			break
+	if not exists:
+		return false
+	for raw in casefile_notes:
+		var row: Dictionary = raw
+		if String(row["id"]) != id:
+			continue
+		var linked: Array = row["evidence"]
+		if linked.has(evidence_id):
+			return false
+		linked.append(evidence_id)
+		return true
+	return false
+
+func case_latest_evidence_id() -> String:
+	if evidence.is_empty():
+		return ""
+	return String((evidence[evidence.size() - 1] as Dictionary).get("id", ""))
+
 # --- Report review -------------------------------------------------------
 # Submission used to prove only that the boxes were ticked. The review reads
 # the delivered work and returns a score, so the last step of the engagement
@@ -6669,7 +6879,7 @@ func sandbox_identity() -> Dictionary:
 const SAVE_FILE := "session.save"
 # Saves move forward, never sideways: a file written by an older build is
 # upgraded key by key, and only a file from a newer build is refused.
-const SAVE_VERSION := 7
+const SAVE_VERSION := 8
 const SAVE_MIN_VERSION := 3
 const MIN_BRIGHTNESS := 15
 const SHIFT_START_MIN := 9 * 60
@@ -7463,6 +7673,8 @@ func _reset_session() -> void:
 	_report_review = {}
 	terminal_history = []
 	case_steps = {}
+	casefile_notes = []
+	_casefile_seq = 0
 	alert_status = {}
 	alert_owner = {}
 	blocked_ips = []
@@ -7752,6 +7964,10 @@ func _migrate_step(data: Dictionary, from: int) -> void:
 			data["firewall"] = []
 		if typeof(data.get("schedule")) != TYPE_ARRAY:
 			data["schedule"] = []
+	if from < 8:
+		# v8 added the Case File's hypotheses. An older save opens with none.
+		if typeof(data.get("casefile")) != TYPE_DICTIONARY:
+			data["casefile"] = {"notes": [], "seq": 0}
 
 func _payload() -> Dictionary:
 	return {
@@ -7778,6 +7994,7 @@ func _payload() -> Dictionary:
 		"report_bundle": _report_bundle,
 		"report_review": _report_review.duplicate(true),
 		"case": case_steps.duplicate(true),
+		"casefile": {"notes": casefile_notes.duplicate(true), "seq": _casefile_seq},
 		"terminal": {"history": terminal_history.duplicate()},
 		"soc": {"status": alert_status.duplicate(true), "owner": alert_owner.duplicate(true), "blocked": blocked_ips.duplicate(), "isolated": isolated_hosts.duplicate(), "log": containment_log.duplicate(true), "checks": vuln_checks.duplicate(true)},
 		"firewall": firewall_rules.duplicate(true),
@@ -7922,6 +8139,12 @@ func _apply_saved(data: Dictionary) -> void:
 	var case_data = data.get("case")
 	if typeof(case_data) == TYPE_DICTIONARY:
 		case_steps = (case_data as Dictionary).duplicate(true)
+	var casefile_data = data.get("casefile")
+	if typeof(casefile_data) == TYPE_DICTIONARY:
+		var saved_notes = (casefile_data as Dictionary).get("notes")
+		if typeof(saved_notes) == TYPE_ARRAY:
+			casefile_notes = (saved_notes as Array).duplicate(true)
+		_casefile_seq = int((casefile_data as Dictionary).get("seq", casefile_notes.size()))
 	var terminal_data = data.get("terminal")
 	if typeof(terminal_data) == TYPE_DICTIONARY:
 		var saved_history = (terminal_data as Dictionary).get("history")

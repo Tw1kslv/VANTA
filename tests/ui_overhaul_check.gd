@@ -1380,7 +1380,7 @@ func _ready() -> void:
 	# --- Every registered application builds ---------------------------------
 	# `learning` is opened in Learning Mode below, which is the only mode that
 	# grants it.
-	var app_ids: Array = ["explorer", "soc", "settings", "notes", "calc", "photos", "archive", "terminal", "taskmgr", "compmgmt", "rdp", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes", "report", "career", "pdf", "browser", "viewer"]
+	var app_ids: Array = ["explorer", "soc", "casefile", "settings", "notes", "calc", "photos", "archive", "terminal", "taskmgr", "compmgmt", "rdp", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes", "report", "career", "pdf", "browser", "viewer"]
 	var dead_apps: Array = []
 	for raw_id in app_ids:
 		var app_id := String(raw_id)
@@ -1425,6 +1425,49 @@ func _ready() -> void:
 				await _click_now(main, Vector2(rect.end.x - 24.0, rect.get_center().y))
 				_check(String(board.content._selected) == String((fresh[0] as Button).get_meta("task_id")), "a click on the row's right-hand side selects it too")
 		main.windows.close(board)
+
+	# --- Case File: four views, a hypothesis written from the view ----------
+	var casefile = main.windows.open("casefile")
+	for i in range(4):
+		await get_tree().process_frame
+	_check(casefile != null and casefile.content != null, "the case file opens")
+	if casefile != null and casefile.content != null:
+		var app = casefile.content
+		var tabs: Array = []
+		for node in app.find_children("*", "Button", true, false):
+			var b := node as Button
+			if b.has_meta("tab"):
+				tabs.append(String(b.get_meta("tab")))
+		_check(tabs.size() == 4, "the case file has four views")
+		var timeline_tab: Button = app._tab_button("timeline")
+		await _click_now(main, timeline_tab.get_global_rect().get_center())
+		_check(String(app._tab) == "timeline", "the timeline tab opens")
+		var timeline_labels := 0
+		for node in app.find_children("*", "Label", true, false):
+			if String((node as Label).text).contains("EVENTS"):
+				timeline_labels += 1
+		_check(timeline_labels == 1, "the timeline reports its rows")
+		var hypotheses_tab: Button = app._tab_button("hypotheses")
+		await _click_now(main, hypotheses_tab.get_global_rect().get_center())
+		_check(String(app._tab) == "hypotheses", "the hypotheses tab opens")
+		_check(app._note_input != null and app._add_button != null, "the hypotheses view offers an input and an Add button")
+		if app._note_input != null and app._add_button != null:
+			var before_notes := OSState.case_hypotheses().size()
+			app._note_input.text = "The beacon followed the invoice lure"
+			await _click_now(main, app._add_button.get_global_rect().get_center())
+			for i in range(2):
+				await get_tree().process_frame
+			_check(OSState.case_hypotheses().size() == before_notes + 1, "Add records a hypothesis from the view")
+			var confirm: Button = app._hypothesis_action("Confirmed")
+			_check(confirm != null, "a hypothesis offers its status actions")
+			if confirm != null:
+				await _click_now(main, confirm.get_global_rect().get_center())
+				for i in range(2):
+					await get_tree().process_frame
+				var notes := OSState.case_hypotheses()
+				_check(not notes.is_empty() and String(notes[0]["status"]) == "Confirmed", "Confirm changes the saved hypothesis")
+		main.windows.close(casefile)
+	await get_tree().process_frame
 
 	# --- The first-day card can be dismissed --------------------------------
 	OSState.reopen_induction()

@@ -9,7 +9,7 @@ extends Node
 #   godot --headless --path . res://tests/locale_stress_check.tscn
 
 const APPS := [
-	"explorer", "settings", "report", "taskboard", "netscan", "terminal",
+	"casefile", "explorer", "settings", "report", "taskboard", "netscan", "terminal",
 	"soc", "career", "mail", "logs", "vulnscan", "hashes",
 ]
 

@@ -36,6 +36,12 @@
     "when": "You are triaging rather than administering."
   },
   {
+    "id": "casefile",
+    "name": "Case File",
+    "use": "One place for the case: the overview, a merged timeline of what the tools recorded, the evidence register and your hypotheses.",
+    "when": "You need to connect the facts instead of reading one list at a time."
+  },
+  {
     "id": "netscan",
     "name": "Network Scanner",
     "use": "Discover hosts and services on a subnet, including open ports and versions.",

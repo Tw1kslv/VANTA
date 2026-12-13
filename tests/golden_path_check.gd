@@ -61,6 +61,51 @@ func _ready() -> void:
 	_check(OSState.case_complete(), "four tools close the case")
 	_check(OSState.objective_done("t5", 3), "the case writes its objective")
 	_check(OSState.onboarding_step_done("evidence"), "onboarding notices evidence")
+
+	# --- Case File ----------------------------------------------------------
+	# The overview, the timeline and the register read the session; only the
+	# hypotheses are new state, and they are saved with it.
+	var case_rows := OSState.case_timeline()
+	_check(case_rows.size() > 4, "the case timeline merges the session's sources")
+	var ordered := true
+	var last_order := 99999
+	var seen_sources: Dictionary = {}
+	for raw in case_rows:
+		var row: Dictionary = raw
+		if int(row["order"]) > last_order:
+			ordered = false
+		last_order = int(row["order"])
+		seen_sources[String(row["source"])] = true
+	_check(ordered, "the timeline runs newest first")
+	_check(seen_sources.size() >= 2, "the timeline joins more than one source")
+	var alert_only := OSState.case_timeline("Alert")
+	var alert_ok := not alert_only.is_empty()
+	for raw in alert_only:
+		if String((raw as Dictionary)["source"]) != "Alert":
+			alert_ok = false
+	_check(alert_ok, "the timeline filters by source")
+	var register := OSState.case_evidence_register()
+	_check(not register.is_empty(), "the evidence register lists the session's evidence")
+	var register_ok := true
+	for raw in register:
+		var row: Dictionary = raw
+		if String(row["id"]) == "" or String(row["case"]) == "" or String(row["integrity"]) == "":
+			register_ok = false
+	_check(register_ok, "every evidence row carries an id, a case and an integrity state")
+	var overview := OSState.case_overview()
+	_check(String(overview["id"]) != "" and String(overview["client"]) != "", "the case overview names the case and the client")
+	_check(not (overview["hosts"] as Array).is_empty(), "the case overview lists the estate")
+	_check(OSState.case_add_hypothesis("  ").is_empty(), "an empty hypothesis is refused")
+	var hypothesis := OSState.case_add_hypothesis("The beacon came from the invoice lure")
+	_check(not hypothesis.is_empty(), "a hypothesis can be recorded")
+	_check(String(hypothesis["status"]) == "Open", "a new hypothesis starts open")
+	var hypothesis_id := String(hypothesis["id"])
+	_check(not OSState.case_set_hypothesis(hypothesis_id, "Maybe"), "an unknown hypothesis status is refused")
+	_check(OSState.case_set_hypothesis(hypothesis_id, "Confirmed"), "a hypothesis can be confirmed")
+	var latest_evidence := OSState.case_latest_evidence_id()
+	_check(latest_evidence != "", "the register can name the latest evidence")
+	_check(OSState.case_link_evidence(hypothesis_id, latest_evidence), "evidence can be linked to a hypothesis")
+	_check(not OSState.case_link_evidence(hypothesis_id, "EV-999"), "unknown evidence is not linked")
 	_check(OSState.report_submit(), "the report submits end to end")
 	_check(bool(OSState._report_submitted), "submitted report is recorded")
 	_check(OSState.evidence.size() > 0, "the engagement produced evidence")
@@ -99,6 +144,12 @@ func _ready() -> void:
 	_check(OSState.evidence.size() == saved_evidence, "evidence survives a reload")
 	_check(OSState.career_score() == saved_score, "career score survives a reload")
 	_check(OSState.resumed, "a loaded session is marked as resumed")
+	var reloaded_notes := OSState.case_hypotheses()
+	_check(reloaded_notes.size() == 1, "hypotheses survive a reload")
+	if not reloaded_notes.is_empty():
+		var reloaded: Dictionary = reloaded_notes[0]
+		_check(String(reloaded["status"]) == "Confirmed", "a hypothesis keeps its status")
+		_check((reloaded["evidence"] as Array).has(latest_evidence), "a hypothesis keeps the evidence it cites")
 
 	# Format 7: triage, containment and validation are part of the session.
 	var queued: Dictionary = OSState.alert_rows("New", "")[0]
@@ -109,9 +160,21 @@ func _ready() -> void:
 	_check(OSState.save_game(), "the SOC surface saves")
 	OSState.session_ready = false
 	_check(OSState.load_game(), "a format 7 save loads")
-	_check(int(OSState._payload()["version"]) == 7, "the save format is 7")
+	_check(int(OSState._payload()["version"]) == 8, "the save format is 8")
 	_check(OSState.is_ip_blocked("198.51.100.77"), "a blocked address survives a reload")
 	_check(String(OSState.alert_by_id(queued_id)["status"]) == "Investigating", "triage survives a reload")
+
+	# Format 8 adds the Case File's hypotheses. A format 7 save opens with none,
+	# and keeps everything it already had.
+	var v7: Dictionary = OSState._payload()
+	v7["version"] = 7
+	v7.erase("casefile")
+	_write_save("normal", v7)
+	OSState.session_ready = false
+	_check(OSState.load_game(), "a format 7 save opens")
+	_check(OSState.save_upgraded_from == 7, "the format 7 upgrade is reported")
+	_check(OSState.case_hypotheses().is_empty(), "an upgraded save starts with no hypotheses")
+	_check(OSState.is_ip_blocked("198.51.100.77"), "an upgraded save keeps its containment")
 
 	# The campaign runs on the clock, not on a script.
 	var campaign_minutes := OSState.shift_minutes

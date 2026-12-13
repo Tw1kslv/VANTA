@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-13 · Branch `main` · HEAD `68d6d56`, this plan commit follows it
+Last updated: 2026-12-13 · Branch `main` · HEAD `3eca49d`, the Case File batch follows it
 
 ---
 
@@ -64,17 +64,23 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
+- **Phase 1 of the fourth list is in.** The Case File app (`casefile`) shows
+  the case overview, one merged timeline (event log, alerts, evidence, packets,
+  mail) with a source filter, the evidence register with an integrity state,
+  and saved hypotheses that cite evidence. The relationship graph waits for
+  phase 2. Save format is now **8**.
 - The third improvement list (§13, 2026-12-13) is implemented: packs can seed
   their own files and web pages, there are **six packs over four different
   client estates**, a web proxy inspector sits inside the Browser, segmented
   networks need a jump host, a config fix over SSH remediates the finding, and
   the launcher previews a pack and can import a community JSON file.
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **403 passes,
-  `FAILS=0`**; `tests/golden_path_check.tscn` **193 passes,
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **412 passes,
+  `FAILS=0`**; `tests/golden_path_check.tscn` **216 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
   `ENGAGEMENTS=6`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
-  **`PERF_FAILS=0`** (save 2 ms). The locale and screenshot-diff checks were
-  **not re-run** in this batch.
+  **`PERF_FAILS=0`** (save 6 ms); `tests/locale_stress_check.tscn` was run with
+  the new app in its list and passed **`LOCALE_FAILS=0`**. The screenshot-diff
+  check was **not run**, and the app has not been seen on screen.
 - **Six packs, four worlds.** `VANTA-2026-0417` and `0433` are the ACME
   assessments; `0451` is the ACME incident; `0462` is Northgate Clinic
   (ransomware triage, 172.16.10.0/24), `0478` is Meridian Pay (API key leak,
@@ -88,8 +94,8 @@ Source plans (read for intent, not as a task list):
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
   shift summary. They have not been seen on a real GPU at another window size.
-- Save format is **7**. Triage, containment, finding validation, firewall
-  rules, scheduled tasks and the campaign are saved. The report is scored, the
+- Save format is **8**. Triage, containment, finding validation, firewall
+  rules, scheduled tasks, the campaign and the Case File's hypotheses are saved. The report is scored, the
   day advances only on request, and the case chain, terminal history and report
   review are saved.
 - Local playthrough 2026-12-08 (Windows host, 1920×1080, driven through
@@ -186,12 +192,13 @@ screenshots/           captured stills (live/ is gitignored)
 Computer Management now also carries the Firewall and Task Scheduler pages,
 and the Terminal and Text Viewer are multi-session (tabs) and writable.
 
-Registered by id in `window_layer.gd::_make_content` (26 ids) and described to
-players in `content/apps.json` (15 entries; the rest are document viewers and
-system surfaces). Current ids: `explorer`, `soc`, `settings`, `notes`,
-`calc`, `photos`, `archive`, `terminal`, `taskmgr`, `compmgmt`, `rdp`,
-`learning`, `mail`, `portal`, `taskboard`, `chat`, `netscan`, `packets`,
-`vulnscan`, `logs`, `hashes`, `report`, `career`, `pdf`, `browser`, `viewer`.
+Registered by id in `window_layer.gd::_make_content` (27 ids) and described to
+players in `content/apps.json` (16 entries; the rest are document viewers and
+system surfaces). Current ids: `explorer`, `soc`, `casefile`, `settings`,
+`notes`, `calc`, `photos`, `archive`, `terminal`, `taskmgr`, `compmgmt`,
+`rdp`, `learning`, `mail`, `portal`, `taskboard`, `chat`, `netscan`,
+`packets`, `vulnscan`, `logs`, `hashes`, `report`, `career`, `pdf`,
+`browser`, `viewer`.
 Opening an app calls `OSState.note_app_opened`, which feeds onboarding.
 
 ### Content pipeline
@@ -278,6 +285,13 @@ engagement packs, 25 interface strings**.
   agree: the alert queue, a log filter, a packet filter and a hash of the
   artefact. `case_steps` records each step, and the fourth writes objective
   `t5:3`. The report app shows `Case n of 4 tools`.
+- **Case File.** `case_overview()`, `case_timeline(source)`, `case_evidence_register()`
+  and `case_hypotheses()` read the session. Only the hypotheses are new state:
+  `case_add_hypothesis()`, `case_set_hypothesis()` (Open / Confirmed /
+  Rejected) and `case_link_evidence()`. The timeline joins the event log, the
+  SOC queue, the evidence rows, the capture and the mailbox, sorts newest
+  first, and filters by source. A register row is `Hashed` when a hash
+  evidence cites its title. No relationship graph yet (phase 2).
 - **SOC queue.** `alert_status` / `alert_owner` applied to the seeded alerts by
   id (`AL-01`…). `triage_alert()` moves an alert and writes a log event;
   `contain("ip"|"host", …)` blocks an address at dmz-fw-01 or isolates a host,
@@ -311,10 +325,11 @@ engagement packs, 25 interface strings**.
 - One save per mode: `user://session.save` (normal), `session.learning.save`,
   `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
   A sandbox experiment can never overwrite the live engagement.
-- `SAVE_VERSION = 7`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
+- `SAVE_VERSION = 8`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
   version at a time, adding the keys each build expects (objectives, reviewed,
   settings, learning assessments, onboarding, engagement, report review, case
-  steps, terminal history, then `soc`, `firewall`, `schedule` and `campaign`)
+  steps, terminal history, then `soc`, `firewall`, `schedule`, `campaign` and
+  the Case File's `casefile` block)
   and keeping unknown keys. A file newer than the build is refused.
 - `tests/fixtures/save_v3.txt` and `save_v4.txt` are checked-in old-format
   saves, generated by `tools/make_save_fixtures.tscn` and loaded by the golden
@@ -422,6 +437,11 @@ engagement packs, 25 interface strings**.
 - **The proxy is part of the Browser.** A second app would split the request
   from the page it belongs to; a toggle keeps the pair together and keeps the
   app count down.
+- **The Case File reads; it does not copy.** The overview, timeline and
+  register are assembled from the state the tools already write, so a new
+  source is a new loop, not a second store. Only a hypothesis is authored, and
+  it is saved with the case id it belongs to; the graph waits for the
+  topology model in phase 2 instead of inventing edges from names.
 - **A capture is a file plus an evidence row.** The PNG goes to
   `user://captures` and the row cites the absolute path, so the report can be
   checked against something that exists.
@@ -565,8 +585,11 @@ manual screenshot job.
 - **The screenshot baseline is 8.2 MB of PNGs.** It is committed on purpose;
   if the repository size becomes a problem, capture at 1280×720 instead of
   dropping the comparison.
-- **The case chain has no dedicated app.** It is advanced by the four tools and
-  shown as a pill in the report; there is no case-file window.
+- **The Case File has not been seen.** Its four views, the merged timeline,
+  the register and the hypothesis buttons have run only in the headless
+  harness; no capture was taken in this batch. The relationship graph named in
+  the plan is not built (phase 2). The chain is still advanced by the four
+  tools; the app shows it rather than replacing it.
 - One full shift played by hand in Normal mode, then an assessment attempt.
 - A sandbox snapshot exported on one machine and imported on another (the file
   format is designed for it; it has never crossed machines).
@@ -624,8 +647,9 @@ blue-team victory condition and the three new worlds.
 `plans/Next-Improvements-Plan.md`. It picks seven phases — Case File, network
 topology and DNS, domain and shares, detection rules and events, recovery and
 cloud, shared internet and OS depth, then polish and the `OSState` split — and
-says why sections 15, 16, 17 and most of 14 are not planned. Phase 1 (the Case
-File app) is the next batch. Nothing in the plan is built or promised as done.
+says why sections 15, 16, 17 and most of 14 are not planned. **Phase 1 (the
+Case File app) is done.** Phase 2 (the topology map, DNS records and routing)
+is the next batch. Nothing else in the plan is built.
 
 1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
@@ -705,6 +729,36 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-13 — Phase 1: the Case File**
+Built the first phase of `plans/Next-Improvements-Plan.md`. The new app joins
+what the tools already record instead of adding a second machine.
+
+1. **State.** `case_overview()` (id, client, analyst, severity from the worst
+   alert, status, scope, brief, hosts, accounts, indicators),
+   `case_timeline(source, limit)` merging event log, alerts, evidence, packets
+   and mail newest first, `case_evidence_register()` with a per-row `Hashed` /
+   `Unhashed` integrity state, and hypotheses: add, set status (Open /
+   Confirmed / Rejected), link evidence. `case_latest_evidence_id()` supports
+   the link button.
+2. **App.** `src/apps/casefile.gd` with four views, registered in
+   `window_layer.gd`, `_build_apps()` and `content/apps.json`. There is no
+   relationship graph yet, as the plan says.
+3. **Save.** `SAVE_VERSION` 7 → 8; the `casefile` block rides with the payload,
+   `_reset_session()` clears it, and `_migrate_step(from < 8)` gives an older
+   save an empty block. Golden path proves the format 7 → 8 path.
+4. **Checks.** Golden path: 23 new assertions (timeline order and filter,
+   register fields, overview, hypothesis refusal and status rules, evidence
+   link, reload, format bump). Harness: the app opens, the Timeline tab shows
+   its row count, Add records a hypothesis, Confirm changes the saved status.
+   The locale stress list now includes the app.
+
+Checks run at HEAD: validator `CONTENT_FAILS=0 ENGAGEMENTS=6 STRINGS=25
+WARNINGS=0`; golden **216 passes, `GOLDEN_FAILS=0`**; harness **412 passes,
+`FAILS=0`**, no script errors; locale **`LOCALE_FAILS=0`**; perf
+**`PERF_FAILS=0`** (session 61 ms, save 6 ms). **Unverified:** the app has not
+been viewed on screen (no capture round), the graph is not built, and the
+screenshot-diff check was not run.
 
 **2026-12-13 — A plan for the fourth improvement list**
 Wrote `plans/Next-Improvements-Plan.md`: a decision table for all 19 sections
