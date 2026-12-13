@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-13 · Branch `main` · HEAD `dbb2d1b` (phase 6 code); phase 7 (polish and the `OSState` split) is the next batch
+Last updated: 2026-12-13 · Branch `main` · HEAD `dbb2d1b`; phase 7 (polish and the `OSState` split) is the next commit
 
 ---
 
@@ -64,6 +64,18 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
+- **Phase 7 of the fourth list is in.** The plan is complete. Explorer now
+  selects more than one item (Ctrl toggles, Shift takes a range), moves with
+  arrows/Home/End, opens with Enter, recycles with Delete, selects all with
+  Ctrl+A and clears with Escape; an empty folder and a path that cannot open
+  each say so in the list area. Nine Explorer strings moved into
+  `strings.en.json`. A custom pack is now refused when a route names an unknown
+  host, a network or host address is malformed, two hosts share an address or
+  name, a task has no objectives or more than four, or `vuln_evidence` points at
+  a task or objective that does not exist; the menu card previews the seeded
+  world (hosts, networks, tasks, alerts, probes and the first ranges).
+  `OSState` keeps the state, while address, path, event, account, career and
+  web-page rules moved to `src/core/state/` modules behind the same API.
 - **Phase 6 of the fourth list is in.** The internet is shared: `content/internet.json`
   supplies a search engine, a paste site, a code host, a company page and a
   profile that all name the same person and domain, and `web_search()` joins
@@ -126,11 +138,11 @@ Source plans (read for intent, not as a task list):
   client estates**, a web proxy inspector sits inside the Browser, segmented
   networks need a jump host, a config fix over SSH remediates the finding, and
   the launcher previews a pack and can import a community JSON file.
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **435 passes,
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **443 passes,
   `FAILS=0`**, no script errors; `tests/golden_path_check.tscn` **413 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
-  `ENGAGEMENTS=9`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
-  **`PERF_FAILS=0`** (session 23 ms, save 3 ms);
+  `ENGAGEMENTS=9`, `STRINGS=34`, `WARNINGS=0`; `tools/perf_check.tscn`
+  **`PERF_FAILS=0`** (session 29 ms, save 5 ms);
   `tests/locale_stress_check.tscn` **`LOCALE_FAILS=0`**. The screenshot-diff
   check was **not run**; the topology map, the domain pages, the Network view,
   `net`, the Detection Rules view, the Backup & Recovery page, the Cloud
@@ -222,14 +234,21 @@ screenshots/           captured stills (live/ is gitignored)
 
 ### Autoloads
 
-- **`OSState`** (`src/core/os_state.gd`, ~7.2k lines) — the whole simulation:
-  machine tree and file contents, accounts/groups/ACLs/privileges, services and
-  processes, network and remote machines, mail/chat/portal, tasks and mission,
-  evidence/findings/alerts, shift clock, career and learning state, settings,
-  saves, snapshots, onboarding and competencies. It exposes signals
-  (`files_changed`, `toast`, `evidence_changed`, `career_changed`,
-  `settings_changed`, `shift_ended`, `mode_changed`, `learning_changed`, …);
-  applications listen rather than poll.
+- **`OSState`** (`src/core/os_state.gd`, ~10.2k lines) — the session state and
+  the single public API: machine tree and file contents,
+  accounts/groups/ACLs/privileges, services and processes, network and remote
+  machines, mail/chat/portal, tasks and mission, evidence/findings/alerts,
+  shift clock, career and learning state, settings, saves, snapshots,
+  onboarding and competencies. It exposes signals (`files_changed`, `toast`,
+  `evidence_changed`, `career_changed`, `settings_changed`, `shift_ended`,
+  `mode_changed`, `learning_changed`, …); applications listen rather than poll.
+  **Stateless rules live in `src/core/state/`** and are called through the same
+  API: `NetworkState` (address, mask, CIDR), `FilesystemState` (path parent and
+  child), `TelemetryState` (event row and severity weight), `IdentityState`
+  (account seed row), `CareerState` (salary, score, promotion threshold) and
+  `WebContent` (the public internet's sites and pages, built with a small
+  context of session values). Moving a rule there must not change a golden
+  result.
 - **`Audio`** (`src/core/audio.gd`) — generates PCM16 tones at runtime
   (`notify`, `success`, `error`, `end`), follows `OSState.volume` and
   `sound_enabled`, plays on toasts and shift end.
@@ -255,6 +274,10 @@ screenshots/           captured stills (live/ is gitignored)
 
 Computer Management now also carries the Firewall and Task Scheduler pages,
 and the Terminal and Text Viewer are multi-session (tabs) and writable.
+Explorer supports Ctrl/Shift multi-select, arrow/Home/End/Enter/Delete/Escape
+keys, Ctrl+A, an empty-folder line and an inline error line for a path that
+cannot open. The menu's pack card now prints the seeded world (hosts, networks,
+tasks, alerts, probes and the first ranges).
 
 Registered by id in `window_layer.gd::_make_content` (28 ids) and described to
 players in `content/apps.json` (17 entries; the rest are document viewers and
@@ -474,7 +497,7 @@ engagement packs, 25 interface strings**.
 - One save per mode: `user://session.save` (normal), `session.learning.save`,
   `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
   A sandbox experiment can never overwrite the live engagement.
-- `SAVE_VERSION = 13`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
+- `SAVE_VERSION = 13` (unchanged by phase 7), `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
   version at a time, adding the keys each build expects (objectives, reviewed,
   settings, learning assessments, onboarding, engagement, report review, case
   steps, terminal history, then `soc`, `firewall`, `schedule`, `campaign`, the
@@ -725,6 +748,17 @@ manual screenshot job.
   hand-over into it has not been played by hand. The two files also repeat the
   same 15-host estate, which is intended (one estate, two engagements) but
   doubles the content volume; a third pack is the real test of the loader.
+- **The `OSState` split covers the stateless layer only.** Address, path,
+  event, account, career and web-content rules now live in `src/core/state/`,
+  but the session state itself (filesystem, network, telemetry, career and the
+  save) is still one autoload file. A full state split needs each module to own
+  its vars and the save payload, which is a mechanical but large follow-up.
+- **Explorer multi-select and the empty/error lines have not been viewed.** The
+  Ctrl/Shift logic, keyboard moves and the two new lines are covered by the
+  harness only. No capture round was run in this batch.
+- **The pack preview card's world line has not been viewed.** Its counts come
+  from `EngagementCatalog.world_summary` and are covered by golden and
+  validator checks, but the card has not been seen on screen.
 - **The new tools and panels have not been viewed.** The scan profile rows,
   the aggressive-scan alert, the remote desktop system panel, the terminal
   `base64`/`hex`/`crack` output and the state-aware chat replies are covered by
@@ -849,10 +883,10 @@ cloud, shared internet and OS depth, then polish and the `OSState` split — and
 says why sections 15, 16, 17 and most of 14 are not planned. **Phases 1 (the
 Case File app), 2 (topology, DNS and routing), 3 (domain, shares and group
 policy), 4 (detection rules and conditional events), 5 (recovery, the cloud
-console and three new engagement types) and 6 (shared internet, Linux depth, a
-PowerShell channel and the read-only Forensics view) are done.** Phase 7
-(polish and the `OSState` split) is the next batch. Nothing else in the plan is
-built.
+console and three new engagement types), 6 (shared internet, Linux depth, a
+PowerShell channel and the read-only Forensics view) and 7 (Explorer polish,
+pack import joins and preview, and the stateless `OSState` split) are done.**
+The plan is complete; the follow-ups below are not in it.
 
 1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
@@ -932,6 +966,48 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-13 — Phase 7: Explorer polish, pack joins and the `OSState` split**
+Built the last phase of `plans/Next-Improvements-Plan.md`. No save key was
+added, so the format stays 13.
+
+1. **Explorer selection.** `_selection` is an array of paths with an anchor;
+   a plain click replaces it, Ctrl toggles one item and Shift takes the run
+   between the anchor and the click. Ctrl+A selects all visible items; the
+   status line counts the selection.
+2. **Explorer keys and states.** Arrow/Home/End move the selection, Enter opens
+   it, Delete recycles it (through the same confirm dialog), Escape clears it,
+   and Ctrl+C/X/V act on every selected item. Typing in the search field is not
+   captured. An empty folder and a failed navigation each show a line in the
+   list area instead of only a toast.
+3. **Explorer copy.** Nine keys (`explorer.search`, `quick_access`, `this_pc`,
+   `network`, `empty`, `empty_search`, `items`, `selected`, `open_failed`) were
+   added to `strings.en.json`, the pseudo-locale and `Loc.REQUIRED`.
+4. **Pack import joins.** `EngagementCatalog.validate_scenario()` checks host
+   addresses and names for duplicates and validity, declared ranges and their
+   gateways, a route's host and range, task ids and 1-4 non-empty objectives,
+   `vuln_evidence` slots (task and objective that exist) and, for an incident
+   pack, its `incident.steps`. The importer runs it before the pack joins the
+   list, and the validator runs it over every shipped pack.
+5. **Seeded-world preview.** `world_summary()` counts hosts, networks, tasks,
+   alerts and probes and lists the ranges; the menu's pack card prints it.
+6. **`OSState` split.** New `src/core/state/` modules hold the stateless rules:
+   `NetworkState` (address, mask, DNS list, CIDR), `FilesystemState` (parent and
+   child paths), `TelemetryState` (event row, severity weight), `IdentityState`
+   (account seed), `CareerState` (salary text, score, promotion threshold) and
+   `WebContent` (the 275-line public internet builder, now taking a small
+   context of session values). `OSState` keeps its public functions as thin
+   wrappers, so no caller changed.
+
+Checks run at HEAD: validator `CONTENT_FAILS=0 ENGAGEMENTS=9 STRINGS=34
+WARNINGS=0`; golden **432 passes, `GOLDEN_FAILS=0`**; locale
+**`LOCALE_FAILS=0`**; perf **`PERF_FAILS=0`** (session 29 ms, save 5 ms).
+Harness **443 passes, `FAILS=0`**, no script errors (the new cases select with
+plain/Ctrl/Shift, move with keys, and show the empty and error lines).
+**Unverified:** the Explorer selection, the empty/error lines and the pack
+card's world line have not been viewed (no display in the Cloud VM); the
+screenshot-diff check was not run.
+
 
 **2026-12-13 — Phase 6: shared internet, Linux depth and forensics**
 Built the sixth phase of `plans/Next-Improvements-Plan.md`. The names a player

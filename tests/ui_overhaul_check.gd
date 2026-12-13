@@ -386,6 +386,38 @@ func _ready() -> void:
 	browser_app._tomcat_login(login_user, login_secret)
 	_check(int(OSState.event_log[0]["event_id"]) == 4001, "the Tomcat console accepts the default login")
 	browser_app.queue_free()
+	# Explorer selection is a set: a plain click replaces it, Ctrl toggles one
+	# item and Shift takes the run from the anchor.
+	var explorer_polish = load("res://src/apps/file_explorer.gd").new()
+	explorer_polish.initial_path = "/Documents"
+	add_child(explorer_polish)
+	await get_tree().process_frame
+	_check(explorer_polish._visible.size() > 0, "the explorer lists a folder")
+	var paths: Array = explorer_polish._visible.duplicate()
+	explorer_polish._select_only(String(paths[0]))
+	_check(explorer_polish._selection.size() == 1, "a plain click selects one item")
+	if paths.size() > 1:
+		explorer_polish._select_toggle(String(paths[1]))
+		_check(explorer_polish._selection.size() == 2, "ctrl click adds to the selection")
+		explorer_polish._select_toggle(String(paths[1]))
+		_check(explorer_polish._selection.size() == 1, "ctrl click removes from the selection")
+	explorer_polish._select_only(String(paths[0]))
+	if paths.size() > 2:
+		explorer_polish._select_range(String(paths[2]))
+		_check(explorer_polish._selection.size() == 3, "shift click selects a range")
+	explorer_polish._clear_selection()
+	_check(explorer_polish._selection.is_empty(), "escape clears the selection")
+	explorer_polish._move_selection(1)
+	_check(explorer_polish._selected_path != "", "the arrow keys move the selection")
+	OSState.make_folder("/", "HarnessEmpty")
+	explorer_polish._navigate("/HarnessEmpty", true)
+	await get_tree().process_frame
+	_check(explorer_polish._empty.visible and explorer_polish._empty.text.contains("empty"), "an empty folder says so")
+	explorer_polish._navigate("/NoSuchFolder", true)
+	await get_tree().process_frame
+	_check(explorer_polish._empty.visible and explorer_polish._empty.text.contains("cannot be opened"), "a bad path shows an error state")
+	OSState.delete_item("/HarnessEmpty")
+	explorer_polish.queue_free()
 	var tw = main.windows.open("terminal")
 	if tw != null:
 		tw.content.run("ls")

@@ -23,6 +23,14 @@ var _search: LineEdit
 
 var _empty_bin: Button
 var _selected_path := ""
+# Multi-select is a list of paths, with the last clicked path kept separately
+# so the context menu and Ctrl+C always have one item to act on.
+var _selection: Array = []
+var _anchor := ""
+var _visible: Array = []
+var _item_nodes: Dictionary = {}
+var _empty: Label
+var _error := ""
 
 var _menu: PopupMenu
 var _menu_actions: Array = []
@@ -91,7 +99,7 @@ func _build() -> void:
 	_crumbs.add_theme_constant_override("separation", 4)
 	am.add_child(_crumbs)
 	_search = LineEdit.new()
-	_search.placeholder_text = "Search"
+	_search.placeholder_text = Loc.t("explorer.search", "Search")
 	_search.custom_minimum_size = Vector2(220, 30)
 	_search.add_theme_font_size_override("font_size", 12)
 	_search.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.06), 8, Color(1, 1, 1, 0.09)))
@@ -114,7 +122,7 @@ func _build() -> void:
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 2)
 	sm.add_child(sv)
-	sv.add_child(Ui.label("Quick Access", 11, Ui.TEXT_FAINT))
+	sv.add_child(Ui.label(Loc.t("explorer.quick_access", "Quick Access"), 11, Ui.TEXT_FAINT))
 	sv.add_child(Ui.gap(4))
 	sv.add_child(_side_row("Desktop", "monitor", "/Desktop"))
 	sv.add_child(_side_row("Documents", "notes", "/Documents"))
@@ -123,11 +131,11 @@ func _build() -> void:
 	sv.add_child(_side_row("Music", "volume", "/Music"))
 	sv.add_child(_side_row("Videos", "file", "/Videos"))
 	sv.add_child(Ui.gap(10))
-	sv.add_child(Ui.label("This PC", 11, Ui.TEXT_FAINT))
+	sv.add_child(Ui.label(Loc.t("explorer.this_pc", "This PC"), 11, Ui.TEXT_FAINT))
 	sv.add_child(Ui.gap(4))
 	sv.add_child(_side_row("Local Disk (C:)", "monitor", "/"))
 	sv.add_child(Ui.gap(10))
-	sv.add_child(Ui.label("Network", 11, Ui.TEXT_FAINT))
+	sv.add_child(Ui.label(Loc.t("explorer.network", "Network"), 11, Ui.TEXT_FAINT))
 	sv.add_child(Ui.gap(4))
 	sv.add_child(_network_row("All shares", "wifi", ""))
 	for raw in OSState.share_rows():
@@ -148,6 +156,11 @@ func _build() -> void:
 	_grid.add_theme_constant_override("h_separation", 2)
 	_grid.add_theme_constant_override("v_separation", 2)
 	cm.add_child(_grid)
+	_empty = Ui.label("", 12, Ui.TEXT_DIM)
+	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_empty.custom_minimum_size = Vector2(0, 40)
+	_empty.visible = false
+	cm.add_child(_empty)
 	var status := PanelContainer.new()
 	status.add_theme_stylebox_override("panel", Ui.box(Color(0.085, 0.092, 0.112), 0, Color(1, 1, 1, 0.05)))
 	root.add_child(status)
@@ -215,8 +228,12 @@ func _navigate(path: String, record: bool) -> void:
 	_share_sub = ""
 	var node := OSState.resolve(path)
 	if node.is_empty() or node["type"] != "folder":
-		OSState.notify("That location can't be opened.")
+		_error = Loc.t("explorer.open_failed", "That location cannot be opened.") + " " + path
+		OSState.notify(_error)
+		_refresh()
 		return
+	_error = ""
+	_clear_selection()
 	_path = path
 	if record:
 		_history = _history.slice(0, _index + 1)
@@ -316,13 +333,19 @@ func _refresh() -> void:
 	var query := ""
 	if _search != null:
 		query = _search.text.strip_edges().to_lower()
+	_visible = []
+	_item_nodes = {}
 	var shown := 0
 	for item in OSState.children_of(_path):
 		if query != "" and not String(item["name"]).to_lower().contains(query):
 			continue
 		_grid.add_child(_item_button(item))
+		_visible.append(String(item["path"]))
+		_item_nodes[String(item["path"])] = item
 		shown += 1
-	_count.text = "%d item%s" % [shown, "" if shown == 1 else "s"]
+	_prune_selection()
+	_show_empty(query, shown)
+	_count.text = _count_text(shown)
 
 func _refresh_network() -> void:
 	_back.disabled = true
@@ -339,6 +362,8 @@ func _refresh_network() -> void:
 		query = _search.text.strip_edges().to_lower()
 	if _share == "":
 		_count.text = "Network · " + str(OSState.share_rows().size()) + " shares"
+		_visible = []
+		_item_nodes = {}
 		for raw in OSState.share_rows():
 			var share: Dictionary = raw
 			if query != "" and not String(share["unc"]).to_lower().contains(query):
@@ -433,7 +458,7 @@ func _item_button(node: Dictionary) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(104, 94)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var chosen := String(node["path"]) == _selected_path
+	var chosen := _selection.has(String(node["path"]))
 	b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.16), 8) if chosen else StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("hover", Ui.box(HOVER, 8, Color(1, 1, 1, 0.18)))
 	b.add_theme_stylebox_override("pressed", Ui.box(PRESSED, 8))
@@ -499,16 +524,90 @@ func _drop_into(path: String, folder: String, folder_name: String) -> void:
 	else:
 		OSState.notify("Couldn't move " + name + " there. That folder already has one.")
 
+# Selection follows the desktop convention: a plain click chooses one item,
+# Ctrl adds or removes one, and Shift takes the run between the anchor and the
+# item. The anchor is the last plain or Ctrl choice.
+func _select_only(path: String) -> void:
+	_selection = [path]
+	_selected_path = path
+	_anchor = path
+
+func _select_toggle(path: String) -> void:
+	if _selection.has(path):
+		_selection.erase(path)
+		if _selected_path == path:
+			_selected_path = String(_selection[0]) if not _selection.is_empty() else ""
+	else:
+		_selection.append(path)
+		_selected_path = path
+	_anchor = path
+
+func _select_range(path: String) -> void:
+	var from := _visible.find(_anchor)
+	var to := _visible.find(path)
+	if from < 0 or to < 0:
+		_select_only(path)
+		return
+	_selection = []
+	var low := mini(from, to)
+	var high := maxi(from, to)
+	for i in range(low, high + 1):
+		_selection.append(String(_visible[i]))
+	_selected_path = path
+
+func _clear_selection() -> void:
+	_selection = []
+	_selected_path = ""
+	_anchor = ""
+
+func _prune_selection() -> void:
+	var kept: Array = []
+	for path in _selection:
+		if _visible.has(String(path)):
+			kept.append(String(path))
+	_selection = kept
+	if not _selection.has(_selected_path):
+		_selected_path = String(_selection[0]) if not _selection.is_empty() else ""
+	if not _visible.has(_anchor):
+		_anchor = _selected_path
+
+func _count_text(shown: int) -> String:
+	if not _selection.is_empty():
+		return Loc.t("explorer.selected", "selected") + ": " + str(_selection.size()) + " · " + str(shown) + " " + Loc.t("explorer.items", "items")
+	return str(shown) + " " + Loc.t("explorer.items", "items")
+
+func _show_empty(query: String, shown: int) -> void:
+	if _empty == null:
+		return
+	if _error != "":
+		_empty.text = _error
+		_empty.visible = true
+		return
+	if shown > 0:
+		_empty.visible = false
+		return
+	_empty.text = Loc.t("explorer.empty_search", "No items match your search.") if query != "" else Loc.t("explorer.empty", "This folder is empty.")
+	_empty.visible = true
+
 func _on_item_input(event: InputEvent, node: Dictionary) -> void:
 	if not (event is InputEventMouseButton) or not event.pressed:
 		return
 	var mouse := event as InputEventMouseButton
+	var path := String(node["path"])
 	if mouse.button_index == MOUSE_BUTTON_RIGHT:
-		_selected_path = String(node["path"])
+		# A right click on an item that is part of the selection keeps the set,
+		# so a menu action can act on all of it.
+		if not _selection.has(path):
+			_select_only(path)
 		call_deferred("_refresh")
 		_open_context(node)
 	elif mouse.button_index == MOUSE_BUTTON_LEFT:
-		_selected_path = String(node["path"])
+		if mouse.shift_pressed and _anchor != "":
+			_select_range(path)
+		elif mouse.ctrl_pressed or mouse.meta_pressed:
+			_select_toggle(path)
+		else:
+			_select_only(path)
 		# A deferred repaint does not free the button whose event is still being
 		# delivered, which is what broke the Task Board once.
 		call_deferred("_refresh")
@@ -516,25 +615,91 @@ func _on_item_input(event: InputEvent, node: Dictionary) -> void:
 # Ctrl+C, Ctrl+X and Ctrl+V work on the item last clicked, the same selection
 # the context menu acts on.
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not (event is InputEventKey) or not event.pressed or not event.ctrl_pressed:
+	if not (event is InputEventKey) or not event.pressed:
+		return
+	# Typing in the search field belongs to the field, not to the grid.
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
 		return
 	var key := event as InputEventKey
-	match key.keycode:
-		KEY_C:
-			if _selected_path != "":
-				OSState.notify(OSState.clip_files([_selected_path], false))
-				accept_event()
-		KEY_X:
-			if _selected_path != "":
-				OSState.notify(OSState.clip_files([_selected_path], true))
-				accept_event()
-		KEY_V:
-			if not OSState.file_clipboard.is_empty():
-				var message := OSState.paste_files(_path)
-				OSState.notify(message)
-				OSState.save_if_changed()
+	if key.ctrl_pressed or key.meta_pressed:
+		match key.keycode:
+			KEY_C:
+				if not _selection.is_empty():
+					OSState.notify(OSState.clip_files(_selection.duplicate(), false))
+					accept_event()
+			KEY_X:
+				if not _selection.is_empty():
+					OSState.notify(OSState.clip_files(_selection.duplicate(), true))
+					accept_event()
+			KEY_V:
+				if not OSState.file_clipboard.is_empty():
+					var message := OSState.paste_files(_path)
+					OSState.notify(message)
+					OSState.save_if_changed()
+					_refresh()
+					accept_event()
+			KEY_A:
+				_selection = _visible.duplicate()
+				_selected_path = String(_visible[0]) if not _visible.is_empty() else ""
 				_refresh()
 				accept_event()
+		return
+	match key.keycode:
+		KEY_DOWN:
+			_move_selection(1)
+			accept_event()
+		KEY_UP:
+			_move_selection(-1)
+			accept_event()
+		KEY_HOME:
+			_select_index(0)
+			accept_event()
+		KEY_END:
+			_select_index(_visible.size() - 1)
+			accept_event()
+		KEY_ENTER, KEY_KP_ENTER:
+			_open_selected()
+			accept_event()
+		KEY_DELETE:
+			_delete_selected()
+			accept_event()
+		KEY_ESCAPE:
+			_clear_selection()
+			_refresh()
+			accept_event()
+
+func _select_index(index: int) -> void:
+	if _visible.is_empty():
+		return
+	var at := clampi(index, 0, _visible.size() - 1)
+	_select_only(String(_visible[at]))
+	_refresh()
+
+func _move_selection(step: int) -> void:
+	if _visible.is_empty():
+		return
+	var at := _visible.find(_selected_path)
+	if at < 0:
+		at = 0 if step > 0 else _visible.size() - 1
+	else:
+		at = clampi(at + step, 0, _visible.size() - 1)
+	_select_only(String(_visible[at]))
+	_refresh()
+
+func _open_selected() -> void:
+	if _selected_path == "":
+		return
+	var node: Dictionary = _item_nodes.get(_selected_path, {})
+	if not node.is_empty():
+		_activate(node)
+
+func _delete_selected() -> void:
+	if _selected_path == "":
+		return
+	var node: Dictionary = _item_nodes.get(_selected_path, {})
+	if not node.is_empty():
+		_delete(node)
 
 func _clip(node: Dictionary, cut: bool) -> void:
 	OSState.notify(OSState.clip_files([String(node["path"])], cut))

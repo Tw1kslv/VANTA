@@ -23,5 +23,14 @@
   "mode.sandbox.description": "Full administrative freedom with no mission clock. Create users, reconfigure services, build a small network, take snapshots and restore them. This mode keeps its own save so experiments cannot touch your progress.",
   "settings.accessibility": "Accessibility",
   "settings.sound": "Sound",
-  "settings.play_test": "Play a test sound"
+  "settings.play_test": "Play a test sound",
+  "explorer.search": "Search",
+  "explorer.quick_access": "Quick Access",
+  "explorer.this_pc": "This PC",
+  "explorer.network": "Network",
+  "explorer.empty": "This folder is empty.",
+  "explorer.empty_search": "No items match your search.",
+  "explorer.items": "items",
+  "explorer.selected": "selected",
+  "explorer.open_failed": "That location cannot be opened."
 }

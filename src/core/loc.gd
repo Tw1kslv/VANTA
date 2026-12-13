@@ -30,6 +30,15 @@ const REQUIRED := [
 	"mode.sandbox",
 	"settings.accessibility",
 	"settings.sound",
+	"explorer.search",
+	"explorer.quick_access",
+	"explorer.this_pc",
+	"explorer.network",
+	"explorer.empty",
+	"explorer.empty_search",
+	"explorer.items",
+	"explorer.selected",
+	"explorer.open_failed",
 ]
 
 static var _table: Dictionary = {}

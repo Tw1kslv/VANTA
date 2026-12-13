@@ -818,6 +818,69 @@ func _ready() -> void:
 		_check(not OSState.resolve(OSState.client_folder() + "/scope_of_work.txt").is_empty(), "the pack seeds its client folder: " + pack_id)
 	_check(EngagementCatalog.victory("VANTA-2026-0446") == "report" and EngagementCatalog.packs_for_track("blue").size() >= 3, "the new blue pack joins its track")
 
+	# --- Split modules -------------------------------------------------------
+	# The split moved rules, not behaviour. These read the modules directly so a
+	# change in the seam shows up here before an app notices.
+	_check(NetworkState.valid_ipv4("10.20.4.17"), "NetworkState accepts a valid address")
+	_check(not NetworkState.valid_ipv4("10.20.4.300"), "NetworkState refuses a bad octet")
+	_check(NetworkState.ip_in_cidr("10.60.7.20", "10.60.7.0/24"), "NetworkState matches a CIDR")
+	_check(not NetworkState.ip_in_cidr("10.60.8.20", "10.60.7.0/24"), "NetworkState rejects an outside address")
+	_check(FilesystemState.parent_path("/Documents/report.txt") == "/Documents", "FilesystemState reads a parent")
+	_check(FilesystemState.parent_path("/") == "/", "FilesystemState stops at the root")
+	_check(CareerState.salary_text(78000) == "$78,000", "CareerState formats a salary")
+	_check(CareerState.promotion_threshold(1) == 60 and CareerState.promotion_threshold(3) == 70, "CareerState ranks its thresholds")
+	var shaped := TelemetryState.event("10:00", "Security", 4624, "Information", "host", "ok")
+	_check(int(shaped["event_id"]) == 4624 and String(shaped["computer"]) == "host", "TelemetryState builds an event")
+	var seeded_account := IdentityState.account_seed("a", "A", "Standard", true, "d", "today", 1, "p", 90)
+	_check(seeded_account.has("locked_until") and int(seeded_account["failed"]) == 0, "IdentityState builds an account")
+	var built_web := WebContent.new().build_web({"client_folder": "/Clients/ACME", "client_folder_name": "ACME", "user_name": "Alex Johnson", "employees": []})
+	_check((built_web["pages"] as Dictionary).has("acme/home"), "WebContent builds the public site")
+	_check((built_web["sites"] as Array).size() >= 5, "WebContent builds the site list")
+
+	# --- Pack import joins ---------------------------------------------------
+	DirAccess.make_dir_recursive_absolute(EngagementCatalog.custom_dir())
+	var join_id := "HARNESS-" + str(Time.get_ticks_usec())
+	var framing := {"id": join_id, "name": "Harness Lab", "client": "Harness", "title": "Lab", "lead": "R. Okafor", "deadline": "Dec 20", "scope": "10.99.0.0/24", "brief": "A small pack used by the golden path.", "victory": "report", "tracks": ["blue"]}
+	var scenario_base := {
+		"hosts": [{"ip": "10.99.0.10", "hostname": "lab-01", "subnet": "10.99.0.0/24", "ports": [], "files": []}],
+		"networks": [{"cidr": "10.99.0.0/24", "gateway": "10.99.0.1"}],
+		"tasks": [{"id": "t1", "title": "Read", "objectives": ["Open the brief", "Note the range"]}],
+		"mail": [{"from": "lead@harness.example", "address": "you@harness.example", "subject": "Start", "body": "Read the brief."}],
+		"vuln_evidence": {"V-1": ["t1", 1]},
+	}
+	var bad_route := scenario_base.duplicate(true)
+	bad_route["routes"] = [{"host": "ghost-01", "network": "0.0.0.0/0"}]
+	var route_path := EngagementCatalog.custom_dir() + "/" + join_id + "_route.json"
+	var route_file := FileAccess.open(route_path, FileAccess.WRITE)
+	route_file.store_string(JSON.stringify({"pack": framing, "scenario": bad_route}))
+	route_file.close()
+	var refused_route := EngagementCatalog.import_custom(route_path)
+	var route_errors := " ".join(PackedStringArray(refused_route.get("errors", [])))
+	_check(not bool(refused_route.get("ok", true)), "a route to an unknown host is refused")
+	_check(route_errors.contains("unknown host"), "the route refusal names the host")
+	var bad_evidence := scenario_base.duplicate(true)
+	bad_evidence["vuln_evidence"] = {"V-1": ["t1", 5]}
+	var evidence_path := EngagementCatalog.custom_dir() + "/" + join_id + "_evidence.json"
+	var evidence_file := FileAccess.open(evidence_path, FileAccess.WRITE)
+	evidence_file.store_string(JSON.stringify({"pack": framing, "scenario": bad_evidence}))
+	evidence_file.close()
+	var refused_evidence := EngagementCatalog.import_custom(evidence_path)
+	var evidence_errors := " ".join(PackedStringArray(refused_evidence.get("errors", [])))
+	_check(not bool(refused_evidence.get("ok", true)), "evidence for a missing objective is refused")
+	_check(evidence_errors.contains("does not exist"), "the evidence refusal names the objective")
+	var good_path := EngagementCatalog.custom_dir() + "/" + join_id + ".json"
+	var good_file := FileAccess.open(good_path, FileAccess.WRITE)
+	good_file.store_string(JSON.stringify({"pack": framing, "scenario": scenario_base}))
+	good_file.close()
+	var imported := EngagementCatalog.import_custom(good_path)
+	_check(bool(imported.get("ok", false)), "a joined pack imports")
+	var world_preview := EngagementCatalog.world_summary(join_id)
+	_check(int(world_preview["hosts"]) == 1 and int(world_preview["tasks"]) == 1, "the preview counts the seeded world")
+	_check(int(world_preview["probes"]) == 0 and (world_preview["ranges"] as Array).has("10.99.0.0/24"), "the preview lists the range")
+	DirAccess.remove_absolute(route_path)
+	DirAccess.remove_absolute(evidence_path)
+	DirAccess.remove_absolute(good_path)
+
 	# A community pack is checked before it joins the list.
 	DirAccess.make_dir_recursive_absolute(EngagementCatalog.custom_dir())
 	var bad_path := EngagementCatalog.custom_dir() + "/bad_test.json"

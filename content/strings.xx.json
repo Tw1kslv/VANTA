@@ -23,5 +23,14 @@
   "mode.sandbox.description": "Volle administrative Freiheit ohne Auftragsuhr. Legen Sie Benutzer an, konfigurieren Sie Dienste neu, bauen Sie ein kleines Netzwerk auf, erstellen Sie Sicherungspunkte und stellen Sie sie wieder her. Dieser Modus speichert getrennt, damit Experimente Ihren Fortschritt nicht berühren.",
   "settings.accessibility": "Barrierefreiheit und Darstellung",
   "settings.sound": "Ton und Lautstärke",
-  "settings.play_test": "Einen Testton abspielen"
+  "settings.play_test": "Einen Testton abspielen",
+  "explorer.search": "Dateien durchsuchen",
+  "explorer.quick_access": "Schnellzugriff",
+  "explorer.this_pc": "Dieser Arbeitsplatz",
+  "explorer.network": "Netzwerkumgebung",
+  "explorer.empty": "Dieser Ordner ist vollständig leer.",
+  "explorer.empty_search": "Keine Elemente entsprechen Ihrer Suche.",
+  "explorer.items": "Elemente",
+  "explorer.selected": "ausgewählt",
+  "explorer.open_failed": "Dieser Speicherort kann nicht geöffnet werden."
 }

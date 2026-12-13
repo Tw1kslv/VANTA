@@ -169,6 +169,9 @@ static func import_custom(path: String) -> Dictionary:
 			errors.append("The scenario needs at least one task.")
 		if (scenario.get("mail", []) as Array).is_empty():
 			errors.append("The scenario needs at least one mail message.")
+		# A pack that imports but cannot be played is worse than a refusal: the
+	# scenario's own joins are checked here, not at session start.
+	errors.append_array(validate_scenario(scenario, framing))
 	if not errors.is_empty():
 		_custom_errors = errors
 		return {"ok": false, "errors": errors}
@@ -181,6 +184,116 @@ static func import_custom(path: String) -> Dictionary:
 
 static func custom_errors() -> Array:
 	return _custom_errors.duplicate()
+
+# The joins a scenario must satisfy: a route points at a real host, a probe's
+# evidence points at a real finding and a real objective, and a host's subnet
+# is one the pack declares. These are the failures that would otherwise show up
+# as an empty map or an objective that cannot be earned.
+static func validate_scenario(scenario: Dictionary, framing: Dictionary) -> Array:
+	var errors: Array = []
+	var host_ips: Dictionary = {}
+	var host_names: Dictionary = {}
+	for raw in (scenario.get("hosts", []) as Array):
+		var host: Dictionary = raw
+		var host_ip := String(host.get("ip", ""))
+		var host_name := String(host.get("hostname", ""))
+		if host_name.strip_edges() == "":
+			errors.append("A host has no hostname.")
+		elif host_names.has(host_name):
+			errors.append("Two hosts share the hostname " + host_name + ".")
+		host_names[host_name] = true
+		if host_ip == "" or (not host_ip.contains("{") and not OSState.valid_ipv4(host_ip)):
+			errors.append("Host " + host_name + " has no valid address.")
+		elif host_ips.has(host_ip):
+			errors.append("Two hosts share the address " + host_ip + ".")
+		host_ips[host_ip] = true
+	var networks: Dictionary = {}
+	for raw in (scenario.get("networks", []) as Array):
+		var net: Dictionary = raw
+		var cidr := String(net.get("cidr", ""))
+		if cidr == "" or not cidr.contains("/"):
+			errors.append("A network has no CIDR range.")
+			continue
+		if networks.has(cidr):
+			errors.append("Two networks share the range " + cidr + ".")
+		networks[cidr] = true
+		if not OSState.valid_ipv4(String(net.get("gateway", ""))):
+			errors.append("Network " + cidr + " has no valid gateway.")
+	for raw in (scenario.get("hosts", []) as Array):
+		var host: Dictionary = raw
+		var subnet := String(host.get("subnet", ""))
+		if subnet != "" and not networks.is_empty() and not networks.has(subnet):
+			errors.append("Host " + String(host.get("hostname", "")) + " sits on an undeclared range " + subnet + ".")
+	# Routes: only the ones a pack states. A route to an unknown host can never
+	# be reached, so it is refused at import.
+	for raw in (scenario.get("routes", []) as Array):
+		var route: Dictionary = raw
+		var target := String(route.get("host", ""))
+		if not host_names.has(target) and not host_ips.has(target):
+			errors.append("A route names an unknown host: " + (target if target != "" else "(empty)"))
+		var network := String(route.get("network", ""))
+		if network == "" or not network.contains("/"):
+			errors.append("A route has no network range.")
+	# Tasks and their objectives: every task needs 1-4 objectives, and the probe
+	# evidence must point at one that exists.
+	var tasks: Dictionary = {}
+	for raw in (scenario.get("tasks", []) as Array):
+		var task: Dictionary = raw
+		var task_id := String(task.get("id", ""))
+		if task_id == "":
+			errors.append("A task has no id.")
+			continue
+		if tasks.has(task_id):
+			errors.append("Two tasks share the id " + task_id + ".")
+		var objectives: Array = task.get("objectives", [])
+		if objectives.is_empty() or objectives.size() > 4:
+			errors.append("Task " + task_id + " needs 1-4 objectives.")
+		for objective in objectives:
+			if String(objective).strip_edges() == "":
+				errors.append("Task " + task_id + " has an empty objective.")
+		tasks[task_id] = objectives.size()
+	var evidence: Dictionary = scenario.get("vuln_evidence", {})
+	for finding_id in evidence.keys():
+		var slot: Array = evidence[finding_id]
+		if slot.size() != 2:
+			errors.append("Evidence for " + String(finding_id) + " must name one task and one objective.")
+			continue
+		var task_ref := String(slot[0])
+		if not tasks.has(task_ref):
+			errors.append("Evidence for " + String(finding_id) + " names an unknown task " + task_ref + ".")
+		elif int(slot[1]) < 0 or int(slot[1]) >= int(tasks[task_ref]):
+			errors.append("Evidence for " + String(finding_id) + " points at objective " + str(int(slot[1])) + " of " + task_ref + ", which does not exist.")
+	var victory := String(framing.get("victory", "report"))
+	if victory == "incident":
+		var incident: Dictionary = scenario.get("incident", {})
+		var steps: Dictionary = incident.get("steps", {})
+		if steps.is_empty():
+			errors.append("An incident pack must state its incident.steps.")
+		for raw_step in steps.keys():
+			var slot: Array = steps[raw_step]
+			if slot.size() != 2 or not tasks.has(String(slot[0])):
+				errors.append("Incident step " + String(raw_step) + " names an unknown task.")
+			elif int(slot[1]) < 0 or int(slot[1]) >= int(tasks[String(slot[0])]):
+				errors.append("Incident step " + String(raw_step) + " points at an objective that does not exist.")
+	return errors
+
+# A short reading of the world a pack seeds, so the menu can show what the
+# player is about to open instead of only the framing.
+static func world_summary(id: String) -> Dictionary:
+	var data := scenario(id)
+	if data.is_empty():
+		return {"hosts": 0, "networks": 0, "tasks": 0, "alerts": 0, "probes": 0, "ranges": []}
+	var ranges: Array = []
+	for raw in (data.get("networks", []) as Array):
+		ranges.append(String((raw as Dictionary).get("cidr", "")))
+	return {
+		"hosts": (data.get("hosts", []) as Array).size(),
+		"networks": (data.get("networks", []) as Array).size(),
+		"tasks": (data.get("tasks", []) as Array).size(),
+		"alerts": (data.get("alerts", []) as Array).size(),
+		"probes": (data.get("vuln_probes", {}) as Dictionary).size(),
+		"ranges": ranges,
+	}
 
 # Packs saved in user://engagements are loaded at startup, so a mission that
 # was imported yesterday is still in the list today.

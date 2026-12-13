@@ -441,6 +441,16 @@ func _fill_pack_preview() -> void:
 	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	brief.custom_minimum_size = Vector2(392, 0)
 	v.add_child(brief)
+	# The seeded world, not only the framing: what the player opens is the
+	# estate, its ranges and the work attached to it.
+	var world := EngagementCatalog.world_summary(_engagement_pick)
+	var ranges: Array = world["ranges"]
+	var where := " · ".join(PackedStringArray(ranges.slice(0, 2))) if not ranges.is_empty() else "no declared range"
+	var seeded := Ui.label("World: %d hosts · %d networks · %d tasks · %d alerts · %d probes" % [int(world["hosts"]), int(world["networks"]), int(world["tasks"]), int(world["alerts"]), int(world["probes"])], 9, Ui.TEXT_FAINT)
+	v.add_child(seeded)
+	var ranges_label := Ui.label(where, 9, Ui.TEXT_FAINT)
+	ranges_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(ranges_label)
 
 func _open_import_dialog() -> void:
 	DirAccess.make_dir_recursive_absolute(EngagementCatalog.custom_dir())

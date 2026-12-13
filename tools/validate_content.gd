@@ -543,6 +543,20 @@ func _ready() -> void:
 	_check(bool(report.get("read_only", false)), "the forensics report is read-only")
 	_check(not (report.get("browser", []) as Array).is_empty(), "the forensics report reads browser history")
 	_check(typeof(report.get("usb")) == TYPE_ARRAY and typeof(report.get("deleted")) == TYPE_ARRAY, "the forensics report carries USB and deleted lists")
+	# The pack joins are the importer's rules, run over the shipped packs too:
+	# a route to nowhere or an evidence slot that does not exist is a defect in
+	# the data, not only in an imported file.
+	for raw_pack in packs:
+		var pack_entry: Dictionary = raw_pack
+		var pack_key := String(pack_entry.get("id", ""))
+		var pack_scenario := EngagementCatalog.scenario(pack_key)
+		if pack_scenario.is_empty():
+			continue
+		var join_errors := EngagementCatalog.validate_scenario(pack_scenario, pack_entry)
+		_check(join_errors.is_empty(), "%s scenario joins are valid: %s" % [pack_key, str(join_errors)])
+		var summary := EngagementCatalog.world_summary(pack_key)
+		_check(int(summary["hosts"]) == (pack_scenario.get("hosts", []) as Array).size(), "%s world summary counts its hosts" % pack_key)
+		_check(int(summary["tasks"]) >= 1, "%s world summary counts its tasks" % pack_key)
 	print("ENGAGEMENTS=%d STRINGS=%d" % [packs.size(), Loc.table().size()])
 	print("CHECKS=%d LESSONS=%d STEPS=%d" % [known_checks.size(), lessons.size(), total_steps])
 	print("WARNINGS=%d" % warnings)
