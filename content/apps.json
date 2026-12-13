@@ -84,6 +84,12 @@
     "when": "You need reference material or a client-facing system."
   },
   {
+    "id": "cloud",
+    "name": "Cloud Console",
+    "use": "Read the engagement's cloud account: buckets, users, keys, virtual machines and the audit log. Close a public bucket or rotate a broad key.",
+    "when": "The client runs on cloud infrastructure and a finding needs a fix, not only a report line."
+  },
+  {
     "id": "settings",
     "name": "Settings",
     "use": "Display, sound, network, storage and the play mode of the simulation itself.",

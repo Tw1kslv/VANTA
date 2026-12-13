@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-13 · Branch `main` · HEAD `3955542`, the detection batch is the next commit
+Last updated: 2026-12-13 · Branch `main` · HEAD `95f88fa`, the recovery batch is the next commit
 
 ---
 
@@ -64,6 +64,16 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
+- **Phase 5 of the fourth list is in.** Backup, recovery and cloud are state,
+  not prose. A pack may carry backup `jobs` with versions, RPO/RTO, integrity
+  and off-site copies; Computer Management has a Backup & Recovery page that
+  runs, verifies, copies off site and restores a version. Northgate starts with
+  two patient files encrypted and closes on a real restore, not on containment
+  alone. A pack may also carry a `cloud` account, and the new `cloud` app reads
+  and fixes it: public buckets, broad keys, admins without MFA, staging hosts on
+  a public address, with an audit log. Three data-only packs are in
+  (`VANTA-2026-0446` BEC, `0471` vulnerability management, `0489` cloud
+  assessment), so nine packs now run on the same machine. Save format is **12**.
 - **Phase 4 of the fourth list is in.** The SOC now has detection rules: four
   seeded rules (source, event id, optional text match, threshold, window,
   severity) are tested against events the session appends, and a rule that
@@ -105,20 +115,25 @@ Source plans (read for intent, not as a task list):
   client estates**, a web proxy inspector sits inside the Browser, segmented
   networks need a jump host, a config fix over SSH remediates the finding, and
   the launcher previews a pack and can import a community JSON file.
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **429 passes,
-  `FAILS=0`**, no script errors; `tests/golden_path_check.tscn` **306 passes,
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **431 passes,
+  `FAILS=0`**, no script errors; `tests/golden_path_check.tscn` **374 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
-  `ENGAGEMENTS=6`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
-  **`PERF_FAILS=0`** (session 28 ms, save 5 ms);
+  `ENGAGEMENTS=9`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
+  **`PERF_FAILS=0`** (session 18 ms, save 2 ms);
   `tests/locale_stress_check.tscn` **`LOCALE_FAILS=0`**. The screenshot-diff
   check was **not run**; the topology map, the domain pages, the Network view,
-  `net` and the Detection Rules view have not been seen on screen.
-- **Six packs, four worlds.** `VANTA-2026-0417` and `0433` are the ACME
+  `net`, the Detection Rules view, the Backup & Recovery page and the Cloud
+  Console have not been seen on screen.
+- **Nine packs, seven worlds.** `VANTA-2026-0417` and `0433` are the ACME
   assessments; `0451` is the ACME incident; `0462` is Northgate Clinic
-  (ransomware triage, 172.16.10.0/24), `0478` is Meridian Pay (API key leak,
-  10.50.4.0/24 with a segmented staging range) and `0485` is Halden & Co
-  (insider exfiltration, 192.168.50.0/24). The clinic and insider packs close
-  on containment; Meridian closes on its report.
+  (ransomware triage and restore, 172.16.10.0/24), `0478` is Meridian Pay (API
+  key leak, 10.50.4.0/24 with a segmented staging range), `0485` is Halden & Co
+  (insider exfiltration, 192.168.50.0/24), `0446` is Kestrel Logistics (business
+  email compromise, 172.20.6.0/24), `0471` is Ashford Water (vulnerability
+  management, 10.80.3.0/24) and `0489` is the Meridian cloud assessment
+  (10.60.7.0/24 plus the staging cloud account). The clinic and insider packs
+  close on containment (the clinic also needs its restore); the rest close on a
+  report.
 - Packs carry `tracks` and a `victory` rule: the SOC Analyst and Threat Hunter
   tracks open on `VANTA-2026-0451`, and a delivered engagement hands over to
   the next pack of the player's track.
@@ -126,10 +141,12 @@ Source plans (read for intent, not as a task list):
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
   shift summary. They have not been seen on a real GPU at another window size.
-- Save format is **11**. Triage, containment, finding validation, firewall
+- Save format is **12**. Triage, containment, finding validation, firewall
   rules, scheduled tasks, the campaign, the Case File's hypotheses, the hosts a
   scan has discovered, the detection rules with their fired flags, the pack
-  events that already ran, and the domain's groups, shares, mapped drives and
+  events that already ran, the backup jobs with their versions and the files a
+  restore fixed, the cloud account and its fixes, and the domain's groups,
+  shares, mapped drives and
   sessions are saved. The report is scored, the
   day advances only on request, and the case chain, terminal history and report
   review are saved.
@@ -227,13 +244,15 @@ screenshots/           captured stills (live/ is gitignored)
 Computer Management now also carries the Firewall and Task Scheduler pages,
 and the Terminal and Text Viewer are multi-session (tabs) and writable.
 
-Registered by id in `window_layer.gd::_make_content` (27 ids) and described to
-players in `content/apps.json` (16 entries; the rest are document viewers and
-system surfaces). Current ids: `explorer`, `soc`, `casefile`, `settings`,
-`notes`, `calc`, `photos`, `archive`, `terminal`, `taskmgr`, `compmgmt`,
-`rdp`, `learning`, `mail`, `portal`, `taskboard`, `chat`, `netscan`,
-`packets`, `vulnscan`, `logs`, `hashes`, `report`, `career`, `pdf`,
+Registered by id in `window_layer.gd::_make_content` (28 ids) and described to
+players in `content/apps.json` (17 entries; the rest are document viewers and
+system surfaces). Current ids: `explorer`, `soc`, `casefile`, `cloud`,
+`settings`, `notes`, `calc`, `photos`, `archive`, `terminal`, `taskmgr`,
+`compmgmt`, `rdp`, `learning`, `mail`, `portal`, `taskboard`, `chat`,
+`netscan`, `packets`, `vulnscan`, `logs`, `hashes`, `report`, `career`, `pdf`,
 `browser`, `viewer`.
+Computer Management now also has a Backup & Recovery page (jobs, versions,
+integrity, off-site, restore).
 Opening an app calls `OSState.note_app_opened`, which feeds onboarding.
 
 ### Content pipeline
@@ -389,6 +408,21 @@ engagement packs, 25 interface strings**.
   `set_account_enabled`, `_record`, `tick_shift`), so no second scheduler
   exists. Each event runs once; the fired flag is saved. Northgate has a
   clock-driven follow-up mail and Halden has a stop mail on isolating ws-042.
+- **Backup and recovery.** `backup_jobs` (id, name, kind, source, target,
+  schedule, status, last, RPO/RTO minutes, off-site flag, integrity, versions).
+  `run_backup()` writes a version (a Full run replaces the chain), `verify_backup()`
+  checks the manifest, `send_backup_offsite()` copies it, and `restore_backup()`
+  writes version file content back to the real tree, clears `encrypted_paths`
+  and records the `restore` incident step. A pack's `ransomware` block replaces
+  the named files' content at session start, and `incident_contained()` refuses
+  while `encrypted_paths` is not empty. `backup_summary()` reports jobs,
+  versions, verified, off-site, RPO/RTO and an At risk/Healthy status.
+- **Cloud console.** A pack's `cloud` block carries provider, account, region,
+  buckets (public flag), users (admin/MFA), keys (scope, age), roles, VMs
+  (public address) and an audit list. `cloud_findings()` derives the open
+  findings, `cloud_fix()` closes one (bucket, key, user, VM) and appends an
+  audit entry; the fix is saved with `cloud_fixes`, so a reload keeps it. The
+  `cloud` app has Overview, Storage, Identity, Compute and Audit Log views.
 - **Campaign.** `advance_campaign()` runs from `tick_shift`: a lure mail at
   11:00, and at 12:30 a process and a beacon on acme-app-01 unless the player
   blocked `185.220.101.45` or warned the team in chat.
@@ -406,13 +440,18 @@ engagement packs, 25 interface strings**.
 - One save per mode: `user://session.save` (normal), `session.learning.save`,
   `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
   A sandbox experiment can never overwrite the live engagement.
-- `SAVE_VERSION = 11`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
+- `SAVE_VERSION = 12`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
   version at a time, adding the keys each build expects (objectives, reviewed,
   settings, learning assessments, onboarding, engagement, report review, case
   steps, terminal history, then `soc`, `firewall`, `schedule`, `campaign`, the
   Case File's `casefile` block, the `topology` block with discovered hosts, the
-  `domain` block with groups, shares, drives and sessions, and the `detection`
-  rule list with the pack's fired `incident_events`)
+  `domain` block with groups, shares, drives and sessions, the `detection`
+  rule list with the pack's fired `incident_events`, and the `backup` and
+  `cloud` blocks)
+- **Ordering trap (pack).** `load_game()` must know the save's engagement id
+  *before* `_build_session_defaults()`, or the default pack's hosts and alert
+  queue are built and kept. It now reads `engagement` from the payload first;
+  `_apply_saved()` sets the same values again.
   and keeping unknown keys. A file newer than the build is refused.
 - `tests/fixtures/save_v3.txt` and `save_v4.txt` are checked-in old-format
   saves, generated by `tools/make_save_fixtures.tscn` and loaded by the golden
@@ -774,9 +813,9 @@ topology and DNS, domain and shares, detection rules and events, recovery and
 cloud, shared internet and OS depth, then polish and the `OSState` split — and
 says why sections 15, 16, 17 and most of 14 are not planned. **Phases 1 (the
 Case File app), 2 (topology, DNS and routing), 3 (domain, shares and group
-policy) and 4 (detection rules and conditional events) are done.** Phase 5
-(recovery, cloud and three new engagement types) is the next batch. Nothing
-else in the plan is built.
+policy), 4 (detection rules and conditional events) and 5 (recovery, the cloud
+console and three new engagement types) are done.** Phase 6 (shared internet
+and OS depth) is the next batch. Nothing else in the plan is built.
 
 1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
@@ -856,6 +895,61 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-13 — Phase 5: recovery, cloud and three new worlds**
+Built the fifth phase of `plans/Next-Improvements-Plan.md`. A ransomware pack
+can now only be closed by a restore, and a cloud account is a place to read and
+fix rather than a paragraph in a report.
+
+1. **Backup state.** `backup_jobs` with versions, RPO/RTO, integrity and
+   off-site flag; `run_backup()` (Full replaces the chain), `verify_backup()`,
+   `send_backup_offsite()`, `restore_backup()` and `backup_summary()`. A pack's
+   `backups` block seeds the jobs, and every pack without one gets a working
+   client-folder job.
+2. **Ransomware.** A pack's `ransomware` block names files and the note they
+   show. `_apply_ransomware()` replaces their content at session start and
+   stores the clean copy in the oldest version, so a restore has something to
+   write back. `incident_contained()` now also requires
+   `encrypted_paths.is_empty()`, and a restore records the `restore` incident
+   step.
+3. **Northgate.** The patient share is a real share (`/Shares/PatientAdmin`)
+   with two seeded files, a backup job with a 02:00 full version, a t6 restore
+   objective and the `restore` step in `incident.steps`. Containment alone no
+   longer closes the pack.
+4. **Cloud state and app.** A pack's `cloud` block (buckets, users, keys,
+   roles, VMs, audit). `cloud_findings()` derives the open items and
+   `cloud_fix()` closes one, logs it and appends an audit entry. New `cloud`
+   app with Overview, Storage, Identity, Compute and Audit Log, registered in
+   `window_layer.gd`, `_build_apps()`, `content/apps.json` and both test lists.
+5. **Three packs, data only.** `VANTA-2026-0446` Kestrel Logistics BEC,
+   `VANTA-2026-0471` Ashford Water vulnerability management and
+   `VANTA-2026-0489` Meridian cloud assessment. Each has its own range, estate,
+   findings, probes, tasks, mail, chat, case, campaign and client folder; only
+   0489 carries a `cloud` block.
+6. **Save.** `SAVE_VERSION` 11 → 12 with `backup` (jobs, encrypted files,
+   applied flag) and `cloud` (assets, fixes). A reload keeps a restored share
+   and a closed bucket.
+7. **Load fix.** `load_game()` now reads the save's engagement id before
+   `_build_session_defaults()`. Before this, a clinic save loaded the default
+   pack's host list and 24-alert queue and kept them. The golden path caught it
+   through the new reload check.
+8. **Checks.** Validator: backup job shape, unique ids, RPO/RTO, version ids,
+   ransomware paths that the pack seeds, and the cloud account's provider,
+   buckets, keys, users and VMs. Golden: the encrypted share is unreadable,
+   containment stays open, verify and off-site return their messages, a restore
+   makes the file readable and earns t6, no reload re-encrypts it; the cloud
+   findings are derived, four fixes close them, the audit entry is written and
+   survives a reload; the format 11 → 12 upgrade keeps the pack's jobs and
+   findings; all three new packs open with their own estate, tasks and mail.
+   Harness: the Backup & Recovery page and the Cloud Console build from state.
+
+Checks run at HEAD: validator `CONTENT_FAILS=0 ENGAGEMENTS=9 STRINGS=25
+WARNINGS=0`; golden **374 passes, `GOLDEN_FAILS=0`**; harness **431 passes,
+`FAILS=0`**, no script errors; locale **`LOCALE_FAILS=0`**; perf
+**`PERF_FAILS=0`** (session 18 ms, save 2 ms). **Unverified:** the Backup &
+Recovery page and the Cloud Console have not been viewed (no capture round),
+the screenshot-diff check was not run, and the three new packs have only been
+exercised by the golden path.
 
 **2026-12-13 — Phase 4: detection rules and conditional events**
 Built the fourth phase of `plans/Next-Improvements-Plan.md`. The SOC stopped

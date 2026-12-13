@@ -1,0 +1,74 @@
+{
+	"networks": [
+		{"cidr": "10.80.3.0/24", "name": "Ashford Water plant", "gateway": "10.80.3.1", "vlan": 83, "purpose": "Plant network, billing server and the operations workstations"},
+		{"cidr": "10.20.4.0/24", "name": "VANTA desk", "gateway": "10.20.4.1", "vlan": 40, "purpose": "Analyst workstation"}
+	],
+	"hosts": [
+		{"ip": "10.80.3.1", "hostname": "ash-gw-01", "fqdn": "ash-gw-01.{domain}", "role": "Network gateway", "os": "VANTA Gateway OS 3.2", "subnet": "10.80.3.0/24", "state": "online", "latency": 1.0, "ttl": 64.0, "ports": [{"port": 22, "protocol": "tcp", "service": "ssh", "state": "open", "version": "OpenSSH 9.6"}], "users": ["admin"], "files": [], "notes": "Routes the plant range."},
+		{"ip": "10.80.3.10", "hostname": "ash-hmi-01", "fqdn": "ash-hmi-01.{domain}", "role": "Plant HMI", "os": "Windows 10 IoT", "subnet": "10.80.3.0/24", "state": "online", "latency": 1.0, "ttl": 128.0, "ports": [{"port": 445, "protocol": "tcp", "service": "smb", "state": "open", "version": "Windows SMB 10.0"}, {"port": 502, "protocol": "tcp", "service": "modbus", "state": "open", "version": "Modbus/TCP"}], "users": ["op_hmi"], "files": [], "notes": "Operator terminal for the pump house. It cannot be patched during a shift."},
+		{"ip": "10.80.3.20", "hostname": "ash-billing-01", "fqdn": "ash-billing-01.{domain}", "role": "Billing server", "os": "Ubuntu 22.04 LTS", "subnet": "10.80.3.0/24", "state": "online", "latency": 1.0, "ttl": 64.0, "ports": [{"port": 22, "protocol": "tcp", "service": "ssh", "state": "open", "version": "OpenSSH 8.9p1"}, {"port": 8080, "protocol": "tcp", "service": "http", "state": "open", "version": "Apache Tomcat 9.0.60"}], "users": ["billing"], "files": [], "notes": "Customer billing portal. The Tomcat build is two years behind the vendor branch."},
+		{"ip": "10.80.3.30", "hostname": "ash-files-01", "fqdn": "ash-files-01.{domain}", "role": "File server", "os": "Windows Server 2019", "subnet": "10.80.3.0/24", "state": "online", "latency": 1.0, "ttl": 128.0, "ports": [{"port": 445, "protocol": "tcp", "service": "smb", "state": "open", "version": "Windows SMB 10.0"}], "users": ["svc_files"], "files": [], "notes": "Holds the maintenance manuals and the outage log."},
+		{"ip": "10.80.3.40", "hostname": "ash-ws-14", "fqdn": "ash-ws-14.{domain}", "role": "Engineering workstation", "os": "Windows 11 Pro", "subnet": "10.80.3.0/24", "state": "online", "latency": 1.0, "ttl": 128.0, "ports": [{"port": 135, "protocol": "tcp", "service": "rpc", "state": "open", "version": "Windows RPC"}, {"port": 445, "protocol": "tcp", "service": "smb", "state": "open", "version": "Windows SMB 10.0"}], "users": ["e.holt"], "files": [], "notes": "The engineering account that owns the billing service shares its password."},
+		{"ip": "{local_ip}", "hostname": "{machine_host}", "fqdn": "{machine_host}.{domain}", "role": "Analyst workstation", "os": "Windows 11 Enterprise", "subnet": "10.20.4.0/24", "state": "online", "latency": 1.0, "ttl": 64.0, "ports": [{"port": 135, "protocol": "tcp", "service": "rpc", "state": "open", "version": "Windows RPC"}, {"port": 445, "protocol": "tcp", "service": "smb", "state": "open", "version": "Windows SMB 10.0"}], "users": ["{username}"], "files": [], "notes": "Your enrolled workstation."}
+	],
+	"alerts": [
+		{"id": "AL-01", "time": "10:33:02", "title": "Outdated Tomcat on the Billing Portal", "severity": "High", "source": "10.80.3.20", "destination": "198.51.100.70", "status": "New", "owner": ""},
+		{"id": "AL-02", "time": "10:12:41", "title": "Shared Local Account on Engineering Hosts", "severity": "Medium", "source": "10.80.3.40", "destination": "10.80.3.30", "status": "New", "owner": ""},
+		{"id": "AL-03", "time": "09:58:16", "title": "HMI Has No Supported Patch Path", "severity": "Medium", "source": "10.80.3.10", "destination": "10.80.3.10", "status": "New", "owner": ""},
+		{"id": "AL-04", "time": "09:31:55", "title": "Maintenance Manuals Missing From the File Server", "severity": "Low", "source": "10.80.3.30", "destination": "10.80.3.30", "status": "New", "owner": ""}
+	],
+	"tasks": [
+		{"id": "t1", "title": "Read the Ashford finding list", "status": "Pending", "priority": "High", "due": "Dec 15", "detail": "Ashford sent a scanner export with more rows than the team can fix this quarter.", "objectives": ["Read the scope of work", "Open the finding list"]},
+		{"id": "t2", "title": "Prioritise by real risk", "status": "Pending", "priority": "Critical", "due": "Dec 15", "detail": "The billing portal is internet-facing; the HMI is not. Rank the fixes by what an attacker can reach.", "objectives": ["Confirm which hosts are reachable", "Rank the findings by exposure", "Write the priority order"]},
+		{"id": "t3", "title": "Verify the top finding", "status": "Pending", "priority": "Critical", "due": "Dec 15", "detail": "A scanner row is a lead. Prove the Tomcat build answers and that the exploit path is real.", "objectives": ["Probe the billing portal", "Record the version evidence"]},
+		{"id": "t4", "title": "Plan the fixes", "status": "Pending", "priority": "High", "due": "Dec 15", "detail": "Write a fix that the plant can apply without stopping the pumps.", "objectives": ["Choose the patch window", "Record the compensating control", "Correlate the case across four tools"]},
+		{"id": "t5", "title": "Submit the fix plan", "status": "Pending", "priority": "High", "due": "Dec 15", "detail": "The client needs one page per finding and a date it can work to.", "objectives": ["Document each finding", "Record the agreed dates", "Submit the report"]}
+	],
+	"mail": [
+		{"id": "m1", "from": "Priya Nair", "address": "priya.nair@vanta.security", "subject": "Ashford Water — vulnerability management review", "when": "09:00", "unread": true, "body": "Ashford has 340 scanner rows and one engineer. Turn the list into a fix order they can act on, and prove the top item before you write it up.\n\nPriya", "attachments": []},
+		{"id": "m2", "from": "Ashford Operations", "address": "ops@ashfordwater.example", "subject": "The HMI cannot go offline this week", "when": "09:10", "unread": true, "body": "The pump house terminal is in a maintenance window next month. Whatever you recommend for it has to work until then.\n\nAshford Operations", "attachments": []},
+		{"id": "m3", "from": "Marcus Bell", "address": "marcus.bell@vanta.security", "subject": "Check the Tomcat build yourself", "when": "09:20", "unread": true, "body": "The scanner says 9.0.60. Confirm it from the banner before it becomes the top finding.\n\nMarcus", "attachments": []},
+		{"id": "m4", "from": "Tom Whitfield", "address": "tom.whitfield@vanta.security", "subject": "Tunnel to Ashford is open", "when": "09:05", "unread": true, "body": "The plant range 10.80.3.0/24 is reachable. Do not touch the HMI during production hours.\n\nTom", "attachments": []},
+		{"id": "m5", "from": "Nadia Rahman", "address": "nadia.rahman@vanta.security", "subject": "One page per finding", "when": "Yesterday", "unread": true, "body": "The client signs off on dates, not severity scores. Keep the fix plan short and dated.\n\nNadia", "attachments": []}
+	],
+	"chat": {"acme-assessment": [
+		{"from": "Marcus Bell", "when": "09:04", "text": "Rank by reach, not by CVSS. The portal is the one that matters."},
+		{"from": "Priya Nair", "when": "09:08", "text": "The HMI needs a compensating control, not a patch this week."},
+		{"from": "You", "when": "09:12", "text": "Proving the Tomcat banner first, then I will write the order."}
+	]},
+	"employees": [
+		{"name": "Priya Nair", "role": "Engagement Lead", "team": "Offensive Security", "email": "priya.nair@vanta.security", "status": "Online"},
+		{"name": "Marcus Bell", "role": "Senior Tester", "team": "Offensive Security", "email": "marcus.bell@vanta.security", "status": "Online"},
+		{"name": "Tom Whitfield", "role": "IT Operations Lead", "team": "IT Operations", "email": "tom.whitfield@vanta.security", "status": "Away"},
+		{"name": "Ellen Holt", "role": "Plant Engineer (Ashford)", "team": "Client", "email": "e.holt@ashfordwater.example", "status": "Online"}
+	],
+	"case": {"title": "Ashford Fix Order", "indicators": ["ashford", "tomcat", "hmi", "patch"]},
+	"campaign": {"lure_minutes": 120, "click_minutes": 210, "callback_ip": "198.51.100.70", "callback_domain": "ashford-portal.example", "clicked_host": "ash-ws-14", "lure": {"from": "Ashford Billing", "address": "billing@ashford-portal.example", "subject": "Your water bill needs confirmation", "relay": "ash-billing-01", "body": "Your account shows an unpaid balance. Confirm the details to avoid a service interruption.\n\nhttp://ashford-portal.example/confirm\n\nAshford Billing"}},
+	"client_folder": "/Documents/Clients/Ashford",
+	"files": [
+		{"path": "/Documents/Clients/Ashford/scope_of_work.txt", "content": "CLIENT: Ashford Water\nENGAGEMENT: Vulnerability Management Review (VANTA-2026-0471)\n\nAUTHORISED WINDOW\n  2026-12-15 09:00 -> 18:00 (local)\n\nIN SCOPE\n  - The plant range 10.80.3.0/24\n  - The billing portal and the engineering workstations\n\nRULES\n  - Do not change plant settings.\n  - Do not patch without the client's window.\n\nCONTACT\n  - Plant engineer: e.holt@ashfordwater.example\n  - VANTA lead: priya.nair@vanta.security\n"},
+		{"path": "/Documents/Clients/Ashford/scanner_export.csv", "content": "id,host,severity,finding,reachable\nVANTA-311,10.80.3.20,Critical,Tomcat 9.0.60 RCE path,internet\nVANTA-312,10.80.3.40,Medium,Shared local account password,internal\nVANTA-313,10.80.3.10,Medium,Unsupported HMI build,plant-only\nVANTA-314,10.80.3.30,Low,Missing maintenance manuals,internal\n"}
+	],
+	"vulnerabilities": [
+		{"id": "VANTA-311", "host": "10.80.3.20", "hostname": "ash-billing-01", "severity": "Critical", "cvss": "9.1", "port": 8080, "title": "Tomcat 9.0.60 on the internet-facing billing portal", "description": "The billing portal runs a Tomcat build outside the vendor branch with published remote code execution advisories.", "evidence": "Server header reports Apache Tomcat 9.0.60 on 8080", "remediation": "Upgrade to a supported Tomcat branch and restrict the manager paths to the plant network.", "status": "Open"},
+		{"id": "VANTA-312", "host": "10.80.3.40", "hostname": "ash-ws-14", "severity": "Medium", "cvss": "6.4", "port": 445, "title": "One local password shared by the engineering accounts", "description": "The same local administrator password opens the engineering workstation and the file server.", "evidence": "Local account hash matches on ash-ws-14 and ash-files-01", "remediation": "Use one managed local administrator password per host and rotate it quarterly.", "status": "Open"},
+		{"id": "VANTA-313", "host": "10.80.3.10", "hostname": "ash-hmi-01", "severity": "Medium", "cvss": "5.8", "port": 445, "title": "HMI build has no vendor patch path", "description": "The plant terminal runs an unsupported build, so a patch this quarter is not possible and a compensating control is needed.", "evidence": "HMI build string is outside the vendor support matrix", "remediation": "Isolate the HMI from the office range and add an allow-list firewall rule until the maintenance window.", "status": "Open"}
+	],
+	"vuln_probes": {
+		"VANTA-311": {"label": "Read the billing portal server header", "port": 8080, "trace": "GET / HTTP/1.1 · Server: Apache Tomcat 9.0.60"},
+		"VANTA-312": {"label": "Compare the local account on both hosts", "port": 445, "trace": "SMB session accepted · local Administrator hash identical on both hosts"},
+		"VANTA-313": {"label": "Read the HMI build string", "port": 445, "trace": "HMI build 4.2.1100 · not in the vendor support matrix"}
+	},
+	"vuln_evidence": {"VANTA-311": ["t3", 1], "VANTA-312": ["t2", 0], "VANTA-313": ["t4", 1]},
+	"scan_extras": {"10.80.3.20": [{"port": 8443, "protocol": "tcp", "state": "open", "service": "https-alt", "version": "Tomcat manager · default path"}]},
+	"dns": [{"zone": "ashfordwater.example", "records": [
+		{"name": "@", "type": "MX", "value": "mail.ashfordwater.example", "priority": 10, "ttl": 3600},
+		{"name": "billing", "type": "A", "value": "10.80.3.20", "ttl": 300},
+		{"name": "portal", "type": "CNAME", "value": "billing.ashfordwater.example", "ttl": 300}
+	]}],
+	"announcements": [
+		{"title": "Ashford review opened", "author": "Delivery", "when": "Today 09:00", "body": "The plant has more findings than time. The job is a fix order the client can sign."},
+		{"title": "Do not patch during production", "author": "IT Operations", "when": "Today 09:15", "body": "The HMI stays online this week. Recommend a control, not a change."}
+	],
+	"performance": {"completed": 12, "on_time": 91, "rating": "4.2 / 5.0", "reviews": "Q4 review: meets expectations", "streak": "3 fix plans accepted without a plant outage"}
+}

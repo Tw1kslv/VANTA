@@ -23,6 +23,7 @@ const PAGES := [
 	{"id": "storage", "label": "Storage", "icon": "archive", "hint": "Disks, partitions, volumes and permissions"},
 	{"id": "firewall", "label": "Firewall", "icon": "shield", "hint": "Inbound and outbound rules on this workstation"},
 	{"id": "schedule", "label": "Task Scheduler", "icon": "clock", "hint": "Scheduled tasks and the persistence they leave behind"},
+	{"id": "backup", "label": "Backup & Recovery", "icon": "archive", "hint": "Jobs, versions, integrity, off-site copies and restore"},
 ]
 
 var _page := "processes"
@@ -218,6 +219,8 @@ func _rebuild() -> void:
 			_build_firewall()
 		"schedule":
 			_build_schedule()
+		"backup":
+			_build_backup()
 	# Live pages refresh on a timer, so the reader keeps their place in the list.
 	if _scroll != null and is_instance_valid(_scroll) and keep_scroll > 0:
 		_scroll.set_deferred("scroll_vertical", keep_scroll)
@@ -1847,6 +1850,95 @@ func _build_schedule() -> void:
 	var hint := Ui.label("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run is checked by the scheduled-task service on every start.", 9, DIM)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(hint)
+
+func _build_backup() -> void:
+	var summary := OSState.backup_summary()
+	_stat_row([
+		{"title": "JOBS", "value": str(summary["jobs"]), "sub": "Scheduled backup jobs", "tint": Ui.TEXT},
+		{"title": "VERSIONS", "value": str(summary["versions"]), "sub": "Restore points", "tint": Ui.ACCENT},
+		{"title": "RPO", "value": str(int(summary["rpo_minutes"]) / 60) + "h", "sub": "Longest data loss", "tint": Color("#ffc25c")},
+		{"title": "RTO", "value": str(int(summary["rto_minutes"]) / 60) + "h", "sub": "Longest restore time", "tint": Color("#ffc25c")},
+		{"title": "OFF SITE", "value": str(summary["offsite"]), "sub": "Versions outside the site", "tint": Ui.OK},
+	])
+	var v := _panel("Backup jobs", "A job writes a version to its target. Verify checks the manifest, and Restore writes the files in that version back to the disk.")
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	head.add_child(_cell("Job", 168, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Source", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Schedule", 118, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Last", 58, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("State", 92, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("", 214, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	for raw in OSState.backup_rows():
+		var job: Dictionary = raw
+		var id := String(job["id"])
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		row.add_child(_cell(String(job["name"]), 168, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10))
+		row.add_child(_cell(String(job["source"]) + " → " + String(job["target"]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(job["schedule"]), 118, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(job["last"]), 58, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		var status := String(job.get("status", "Unknown"))
+		row.add_child(_cell(status, 92, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.OK if status == "Success" else Ui.DANGER, 10))
+		row.add_child(_action("Run now", _run_backup.bind(id), 68))
+		row.add_child(_action("Verify", _verify_backup.bind(id), 58))
+		row.add_child(_action("Off-site", _offsite_backup.bind(id), 66))
+	var versions := _panel("Versions", "Restore writes the files in a version back to the disk. A version with no file data can only prove the job ran.")
+	var vhead := HBoxContainer.new()
+	vhead.add_theme_constant_override("separation", 8)
+	versions.add_child(vhead)
+	vhead.add_child(_cell("Version", 82, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	vhead.add_child(_cell("When", 74, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	vhead.add_child(_cell("Kind", 92, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	vhead.add_child(_cell("Files", 58, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	vhead.add_child(_cell("Integrity", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	vhead.add_child(_cell("", 84, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+	for raw in OSState.backup_rows():
+		var job: Dictionary = raw
+		for entry in (job.get("versions", []) as Array):
+			var version: Dictionary = entry
+			var vrow := HBoxContainer.new()
+			vrow.add_theme_constant_override("separation", 8)
+			versions.add_child(vrow)
+			vrow.add_child(_cell(String(version["id"]), 82, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10))
+			vrow.add_child(_cell(String(version.get("when", "")), 74, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+			vrow.add_child(_cell(String(version.get("kind", "")), 92, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+			vrow.add_child(_cell(str(int(version.get("files", 0))), 58, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+			var integrity := "Verified" if bool(version.get("verified", false)) else "Unchecked"
+			if bool(version.get("offsite", false)):
+				integrity += " · off site"
+			vrow.add_child(_cell(integrity, 0, true, HORIZONTAL_ALIGNMENT_LEFT, Ui.OK if bool(version.get("verified", false)) else DIM, 10))
+			vrow.add_child(_action("Restore", _restore_backup.bind(String(version["id"])), 84))
+	if OSState.encrypted_paths.is_empty():
+		var clean := _panel("Encrypted files", "No file on this machine is encrypted. A pack can start with a share already locked.")
+		clean.add_child(_cell("Nothing to restore.", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+	else:
+		var locked := _panel("Encrypted files", "These files are unreadable. Restore a clean version to make them readable again.")
+		for path in OSState.encrypted_paths:
+			locked.add_child(_cell(String(path), 0, true, HORIZONTAL_ALIGNMENT_LEFT, Ui.DANGER, 10))
+
+func _run_backup(id: String) -> void:
+	var version := OSState.run_backup(id)
+	OSState.notify("Backup wrote " + version + "." if version.begins_with("v-") else version)
+	OSState.save_if_changed()
+	_rebuild()
+
+func _verify_backup(id: String) -> void:
+	OSState.notify(OSState.verify_backup(id))
+	OSState.save_if_changed()
+	_rebuild()
+
+func _offsite_backup(id: String) -> void:
+	OSState.notify(OSState.send_backup_offsite(id))
+	OSState.save_if_changed()
+	_rebuild()
+
+func _restore_backup(version_id: String) -> void:
+	OSState.notify(OSState.restore_backup(version_id))
+	OSState.save_if_changed()
+	_rebuild()
 
 func _enabled_tasks() -> int:
 	var count := 0

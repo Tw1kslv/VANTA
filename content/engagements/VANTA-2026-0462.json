@@ -372,6 +372,17 @@
 			"objectives": [
 				"Record the containment in the incident notes"
 			]
+		},
+		{
+			"id": "t6",
+			"title": "Restore the patient share",
+			"status": "Pending",
+			"priority": "Critical",
+			"due": "Dec 10",
+			"detail": "The encrypted files are unreadable. Restore the 02:00 full copy from backup-clinic-01 and prove the share opens again.",
+			"objectives": [
+				"Restore the patient share from a clean backup version"
+			]
 		}
 	],
 	"mail": [
@@ -527,8 +538,53 @@
 		{
 			"path": "/Documents/Clients/Northgate/clinic_handover.txt",
 			"content": "Night shift handover\n\nFive alerts are open. Nothing was contained.\nThe share is still being encrypted and the reception workstation is still calling out.\n"
+		},
+		{
+			"path": "/Shares/PatientAdmin/patients_2026.csv",
+			"content": "patient_id,family,appointment,clinician\nNG-1001,Adeyemi,2026-12-11 09:20,A. Osei\nNG-1002,Brennan,2026-12-11 09:40,A. Osei\nNG-1003,Chowdhury,2026-12-11 10:00,L. Grant\nNG-1004,Dvorak,2026-12-11 10:20,L. Grant\n"
+		},
+		{
+			"path": "/Shares/PatientAdmin/appointments_week.csv",
+			"content": "day,clinic,booked,walk_in\n2026-12-10,General,84,12\n2026-12-11,General,91,9\n2026-12-11,Pediatric,46,4\n2026-12-12,Dental,22,1\n"
 		}
 	],
+	"shares": [
+		{
+			"host": "files-clinic-01",
+			"name": "PatientAdmin",
+			"path": "/Shares/PatientAdmin",
+			"group": "Domain Users",
+			"level": "Change",
+			"purpose": "Patient administration records for the clinic staff"
+		}
+	],
+	"backups": [
+		{
+			"id": "bk-clinic-patient",
+			"name": "Patient share (nightly)",
+			"kind": "Full",
+			"source": "/Shares/PatientAdmin",
+			"target": "backup-clinic-01:/srv/backup/patient",
+			"schedule": "Daily 02:00",
+			"status": "Success",
+			"last": "02:00",
+			"rpo_minutes": 1440,
+			"rto_minutes": 240,
+			"offsite": false,
+			"integrity": "Verified",
+			"versions": [
+				{"id": "v-1", "label": "02:00 · Full", "when": "02:00", "kind": "Full", "files": 2, "verified": true, "offsite": false},
+				{"id": "v-2", "label": "10:00 · Incremental", "when": "10:00", "kind": "Incremental", "files": 2, "verified": false, "offsite": false}
+			]
+		}
+	],
+	"ransomware": {
+		"paths": [
+			"/Shares/PatientAdmin/patients_2026.csv",
+			"/Shares/PatientAdmin/appointments_week.csv"
+		],
+		"note": "[encrypted] Your files are encrypted. The clinic must contact the address in the ransom note. Do not restore without the clinic manager.\n"
+	},
 	"vulnerabilities": [
 		{
 			"id": "VANTA-101",
@@ -651,6 +707,10 @@
 			],
 			"handover": [
 				"t5",
+				0
+			],
+			"restore": [
+				"t6",
 				0
 			]
 		}

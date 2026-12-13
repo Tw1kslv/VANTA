@@ -10,7 +10,7 @@ extends Node
 
 const APPS := [
 	"casefile", "explorer", "settings", "report", "taskboard", "netscan", "terminal",
-	"soc", "career", "mail", "logs", "vulnscan", "hashes",
+	"soc", "career", "mail", "logs", "vulnscan", "hashes", "cloud",
 ]
 
 var fails := 0

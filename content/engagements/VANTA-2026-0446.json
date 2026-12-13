@@ -1,0 +1,78 @@
+{
+	"networks": [
+		{"cidr": "172.20.6.0/24", "name": "Kestrel office", "gateway": "172.20.6.1", "vlan": 61, "purpose": "Logistics office, mail relay and finance floor"},
+		{"cidr": "10.20.4.0/24", "name": "VANTA desk", "gateway": "10.20.4.1", "vlan": 40, "purpose": "Analyst workstation"}
+	],
+	"hosts": [
+		{"ip": "172.20.6.1", "hostname": "kest-gw-01", "fqdn": "kest-gw-01.{domain}", "role": "Network gateway", "os": "VANTA Gateway OS 3.2", "subnet": "172.20.6.0/24", "state": "online", "latency": 1.0, "ttl": 64.0, "ports": [{"port": 22, "protocol": "tcp", "service": "ssh", "state": "open", "version": "OpenSSH 9.6"}], "users": ["admin"], "files": [], "notes": "Routes the Kestrel office range."},
+		{"ip": "172.20.6.5", "hostname": "kest-dc-01", "fqdn": "kest-dc-01.{domain}", "role": "Domain controller", "os": "Windows Server 2022", "subnet": "172.20.6.0/24", "state": "online", "latency": 1.0, "ttl": 128.0, "ports": [{"port": 88, "protocol": "tcp", "service": "kerberos", "state": "open", "version": "Windows Kerberos"}, {"port": 389, "protocol": "tcp", "service": "ldap", "state": "open", "version": "Windows LDAP"}], "users": ["Administrator"], "files": [], "notes": "Domain controller for kestrel.local. Mailbox and consent objects live here."},
+		{"ip": "172.20.6.10", "hostname": "kest-mail-01", "fqdn": "kest-mail-01.{domain}", "role": "Mail server", "os": "Windows Server 2022", "subnet": "172.20.6.0/24", "state": "online", "latency": 1.0, "ttl": 128.0, "ports": [{"port": 25, "protocol": "tcp", "service": "smtp", "state": "open", "version": "Exchange 2019"}, {"port": 443, "protocol": "tcp", "service": "https", "state": "open", "version": "Exchange OWA"}], "users": ["svc_mail"], "files": [], "notes": "Mail relay. One finance mailbox carries a hidden forward rule."},
+		{"ip": "172.20.6.20", "hostname": "kest-desk-12", "fqdn": "kest-desk-12.{domain}", "role": "Finance workstation", "os": "Windows 11 Pro", "subnet": "172.20.6.0/24", "state": "online", "latency": 1.0, "ttl": 128.0, "ports": [{"port": 445, "protocol": "tcp", "service": "smb", "state": "open", "version": "Windows SMB 10.0"}, {"port": 3389, "protocol": "tcp", "service": "rdp", "state": "filtered", "version": "Windows RDP"}], "users": ["j.whitfield"], "files": [], "notes": "The account that approved the OAuth app signed in here."},
+		{"ip": "172.20.6.30", "hostname": "kest-finance-03", "fqdn": "kest-finance-03.{domain}", "role": "Finance file server", "os": "Windows Server 2019", "subnet": "172.20.6.0/24", "state": "online", "latency": 1.0, "ttl": 128.0, "ports": [{"port": 445, "protocol": "tcp", "service": "smb", "state": "open", "version": "Windows SMB 10.0"}], "users": ["svc_finance"], "files": [], "notes": "Holds the invoice archive. The mailbox rule points a copy of every invoice out of the company."},
+		{"ip": "{local_ip}", "hostname": "{machine_host}", "fqdn": "{machine_host}.{domain}", "role": "Analyst workstation", "os": "Windows 11 Enterprise", "subnet": "10.20.4.0/24", "state": "online", "latency": 1.0, "ttl": 64.0, "ports": [{"port": 135, "protocol": "tcp", "service": "rpc", "state": "open", "version": "Windows RPC"}, {"port": 445, "protocol": "tcp", "service": "smb", "state": "open", "version": "Windows SMB 10.0"}], "users": ["{username}"], "files": [], "notes": "Your enrolled workstation."}
+	],
+	"alerts": [
+		{"id": "AL-01", "time": "10:41:10", "title": "Mailbox Rule Forwards Finance Mail", "severity": "Critical", "source": "172.20.6.10", "destination": "203.0.113.90", "status": "New", "owner": ""},
+		{"id": "AL-02", "time": "10:22:44", "title": "OAuth Consent Grant to an Unverified App", "severity": "High", "source": "172.20.6.20", "destination": "172.20.6.5", "status": "New", "owner": ""},
+		{"id": "AL-03", "time": "10:05:02", "title": "Invoice Mail Sent to a Personal Address", "severity": "High", "source": "172.20.6.10", "destination": "198.51.100.44", "status": "New", "owner": ""},
+		{"id": "AL-04", "time": "09:48:19", "title": "Sign-in from a New Country", "severity": "Medium", "source": "203.0.113.90", "destination": "172.20.6.10", "status": "New", "owner": ""},
+		{"id": "AL-05", "time": "09:12:07", "title": "Finance Mailbox Ruleset Changed", "severity": "Medium", "source": "172.20.6.10", "destination": "172.20.6.10", "status": "New", "owner": ""}
+	],
+	"tasks": [
+		{"id": "t1", "title": "Take the Kestrel handover", "status": "Pending", "priority": "High", "due": "Dec 14", "detail": "Four mail alerts are open. The finance mailbox is the path.", "objectives": ["Read the open alert queue", "Close an alert you have triaged"]},
+		{"id": "t2", "title": "Read the message headers", "status": "Pending", "priority": "High", "due": "Dec 14", "detail": "Prove where the invoice mail really came from before you touch the mailbox.", "objectives": ["Compare the From and the Return-Path", "Record the sending relay"]},
+		{"id": "t3", "title": "Find the hidden rule", "status": "Pending", "priority": "Critical", "due": "Dec 14", "detail": "A rule forwards every finance invoice to a personal address.", "objectives": ["Locate the mailbox rule", "Record where it forwards"]},
+		{"id": "t4", "title": "Contain the consent grant", "status": "Pending", "priority": "Critical", "due": "Dec 14", "detail": "The unverified app can read mail. Revoke it and close the sign-in.", "objectives": ["Revoke the OAuth consent", "Block the sending address", "Correlate the case across four tools"]},
+		{"id": "t5", "title": "Write the BEC report", "status": "Pending", "priority": "High", "due": "Dec 14", "detail": "The client needs the timeline, the rule text and the fix.", "objectives": ["Document the mail path", "Record the rule and its removal", "Submit the report"]}
+	],
+	"mail": [
+		{"id": "m1", "from": "Nadia Rahman", "address": "nadia.rahman@vanta.security", "subject": "Kestrel — business email compromise", "when": "09:00", "unread": true, "body": "Kestrel Logistics reports that its finance inbox forwards invoices to an address nobody recognises. Read the headers before you change anything. Do not delete the rule until you have the text.\n\nNadia", "attachments": []},
+		{"id": "m2", "from": "Kestrel Finance", "address": "finance@kestrel-logistics.example", "subject": "Forwarded invoice KV-8821", "when": "Yesterday", "unread": true, "body": "Please find the payment request attached. Our bank details changed this week.\n\nKestrel Finance", "attachments": []},
+		{"id": "m3", "from": "Yuki Tanaka", "address": "yuki.tanaka@vanta.security", "subject": "The consent app is new", "when": "09:20", "unread": true, "body": "The OAuth app was registered four days ago and has mail.read. Revoking it stops the copy the mailbox rule does not cover.\n\nYuki", "attachments": []},
+		{"id": "m4", "from": "Tom Whitfield", "address": "tom.whitfield@vanta.security", "subject": "Kestrel VPN is up", "when": "09:05", "unread": true, "body": "The tunnel to 172.20.6.0/24 is open. The mail server answers on 443 for OWA.\n\nTom", "attachments": []},
+		{"id": "m5", "from": "Priya Nair", "address": "priya.nair@vanta.security", "subject": "Scope for the Kestrel case", "when": "Yesterday", "unread": true, "body": "Containment and evidence only. Do not open personal files on the finance floor.\n\nPriya", "attachments": []}
+	],
+	"chat": {"acme-assessment": [
+		{"from": "Nadia Rahman", "when": "09:03", "text": "Start with the headers. A forward rule is easy to prove once you have the text."},
+		{"from": "Yuki Tanaka", "when": "09:09", "text": "The OAuth grant and the rule are two doors into the same mailbox."},
+		{"from": "You", "when": "09:12", "text": "Reading the headers first, then the rule. I will not delete it before I record it."}
+	]},
+	"employees": [
+		{"name": "Nadia Rahman", "role": "SOC Lead", "team": "Security Operations", "email": "nadia.rahman@vanta.security", "status": "Online"},
+		{"name": "Yuki Tanaka", "role": "Threat Intelligence Analyst", "team": "Threat Intel", "email": "yuki.tanaka@vanta.security", "status": "Online"},
+		{"name": "Tom Whitfield", "role": "IT Operations Lead", "team": "IT Operations", "email": "tom.whitfield@vanta.security", "status": "Away"},
+		{"name": "Jill Whitfield", "role": "Finance Manager (Kestrel)", "team": "Client", "email": "j.whitfield@kestrel-logistics.example", "status": "Online"}
+	],
+	"case": {"title": "Kestrel Mail Forward", "indicators": ["kestrel", "invoice", "oauth", "forward"]},
+	"campaign": {"lure_minutes": 120, "click_minutes": 210, "callback_ip": "203.0.113.90", "callback_domain": "kestrel-portal.example", "clicked_host": "kest-desk-12", "lure": {"from": "Kestrel Payroll", "address": "payroll@kestrel-portal.example", "subject": "Payslip portal migration — sign in today", "relay": "kest-mail-01", "body": "The payslip portal has moved. Sign in with your work account to keep your details.\n\nhttp://kestrel-portal.example/signin\n\nKestrel Payroll"}},
+	"client_folder": "/Documents/Clients/Kestrel",
+	"files": [
+		{"path": "/Documents/Clients/Kestrel/scope_of_work.txt", "content": "CLIENT: Kestrel Logistics\nENGAGEMENT: Business Email Compromise (VANTA-2026-0446)\n\nAUTHORISED WINDOW\n  2026-12-14 09:00 -> 18:00 (local)\n\nIN SCOPE\n  - The office range 172.20.6.0/24\n  - The finance mailbox and the mail relay\n\nRULES\n  - Do not open personal mail or files.\n  - Preserve the rule text before it is removed.\n\nCONTACT\n  - Client finance: j.whitfield@kestrel-logistics.example\n  - VANTA lead: nadia.rahman@vanta.security\n"},
+		{"path": "/Documents/Clients/Kestrel/headers.txt", "content": "Return-Path: <billing@kestrel-portal.example>\nFrom: Kestrel Finance <finance@kestrel-logistics.example>\nReply-To: billing@kestrel-portal.example\nReceived: from relay.kestrel-portal.example (203.0.113.90)\n  by kest-mail-01.kestrel.local with ESMTP\nSubject: Forwarded invoice KV-8821\n\nNote: the From domain is the real client. The Return-Path is not.\n"}
+	],
+	"vulnerabilities": [
+		{"id": "VANTA-301", "host": "172.20.6.10", "hostname": "kest-mail-01", "severity": "Critical", "cvss": "9.0", "port": 443, "title": "Hidden mailbox rule forwards every finance invoice", "description": "A rule on the finance mailbox forwards messages with invoices to a personal address, so the attacker reads a copy without signing in.", "evidence": "Rule 'invoice sync' forwards to billing@kestrel-portal.example and marks the message read", "remediation": "Remove the rule, preserve its text as evidence, and review mailbox audit for the change.", "status": "Open"},
+		{"id": "VANTA-302", "host": "172.20.6.20", "hostname": "kest-desk-12", "severity": "High", "cvss": "8.4", "port": 445, "title": "OAuth consent granted to an unverified application", "description": "The finance user approved an app with mail.read, so the attacker can read mail without a password.", "evidence": "Consent for 'Kestrel Invoice Sync' with mail.read granted four days ago", "remediation": "Revoke the consent, block the app, and require admin approval for new grants.", "status": "Open"},
+		{"id": "VANTA-303", "host": "172.20.6.30", "hostname": "kest-finance-03", "severity": "Medium", "cvss": "6.2", "port": 445, "title": "Finance share allows changed bank details without a callback", "description": "The invoice archive accepts edited payment instructions, so a forwarded invoice with a new account number looks ordinary.", "evidence": "SMB share permits invoice edits from the finance floor without a review step", "remediation": "Require a callback to a known number before any bank detail change.", "status": "Open"}
+	],
+	"vuln_probes": {
+		"VANTA-301": {"label": "Read the finance mailbox rule list", "port": 443, "trace": "OWA rules · 'invoice sync' forwards to billing@kestrel-portal.example"},
+		"VANTA-302": {"label": "List the OAuth consents for the finance user", "port": 445, "trace": "Consent 'Kestrel Invoice Sync' · mail.read · unverified publisher"},
+		"VANTA-303": {"label": "Open the invoice archive as finance", "port": 445, "trace": "SMB share readable · no change-review control"}
+	},
+	"vuln_evidence": {"VANTA-301": ["t3", 0], "VANTA-302": ["t4", 0], "VANTA-303": ["t1", 0]},
+	"scan_extras": {"172.20.6.10": [{"port": 8080, "protocol": "tcp", "state": "open", "service": "http", "version": "Exchange ECP · exposed"}]},
+	"dns": [{"zone": "kestrel-logistics.example", "records": [
+		{"name": "@", "type": "MX", "value": "mail.kestrel-logistics.example", "priority": 10, "ttl": 3600},
+		{"name": "@", "type": "TXT", "value": "v=spf1 include:_spf.kestrel-logistics.example -all", "ttl": 3600},
+		{"name": "mail", "type": "A", "value": "172.20.6.10", "ttl": 300}
+	]}],
+	"announcements": [
+		{"title": "Kestrel BEC case opened", "author": "Delivery", "when": "Today 09:00", "body": "Kestrel Logistics reports invoice mail leaving the company. The finance mailbox is the first place to look."},
+		{"title": "Preserve the rule text", "author": "Security Operations", "when": "Today 09:20", "body": "Copy the forwarding rule as evidence before it is removed."}
+	],
+	"events": [
+		{"id": "kestrel-consent", "when": {"condition": "alert_triaged", "status": "Closed"}, "effect": {"kind": "mail", "from": "Yuki Tanaka", "address": "yuki.tanaka@vanta.security", "subject": "Consent app blocked at the tenant", "body": "The app is now blocked for the whole tenant. Check the finance mailbox for anything it read.\n\nYuki"}}
+	],
+	"performance": {"completed": 9, "on_time": 94, "rating": "4.4 / 5.0", "reviews": "Q4 review: meets expectations", "streak": "2 mailbox compromises contained without data loss"}
+}

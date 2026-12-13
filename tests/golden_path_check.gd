@@ -160,7 +160,7 @@ func _ready() -> void:
 	_check(OSState.save_game(), "the SOC surface saves")
 	OSState.session_ready = false
 	_check(OSState.load_game(), "a format 7 save loads")
-	_check(int(OSState._payload()["version"]) == 11, "the save format is 11")
+	_check(int(OSState._payload()["version"]) == 12, "the save format is 12")
 	_check(OSState.is_ip_blocked("198.51.100.77"), "a blocked address survives a reload")
 	_check(String(OSState.alert_by_id(queued_id)["status"]) == "Investigating", "triage survives a reload")
 
@@ -545,7 +545,31 @@ func _ready() -> void:
 	OSState.contain("ip", "45.155.205.233")
 	OSState.contain("host", "recv-03")
 	OSState.toggle_scheduled_task("telemetry", false)
-	_check(OSState.incident_contained(), "the clinic incident closes on its own host")
+	# The ransomware pack starts with an encrypted share, so containment alone is
+	# not the win: the restorable copy is.
+	_check(not OSState.incident_contained(), "the clinic stays open while the share is encrypted")
+	_check(OSState.read_file("/Shares/PatientAdmin/patients_2026.csv").contains("encrypted"), "the locked share is unreadable")
+	_check(OSState.encrypted_paths.size() == 2, "both patient files are locked")
+	var patient_jobs := OSState.backup_rows()
+	_check(not patient_jobs.is_empty(), "the clinic has a backup job")
+	var clinic_job: Dictionary = patient_jobs[0]
+	_check(int(clinic_job["rpo_minutes"]) > 0 and int(clinic_job["rto_minutes"]) > 0, "the job states its RPO and RTO")
+	var summary := OSState.backup_summary()
+	_check(int(summary["versions"]) >= 2, "the job keeps more than one version")
+	_check(String(summary["status"]) == "At risk", "the backup view reports the encrypted share")
+	var clinic_versions := OSState.backup_versions(String(clinic_job["id"]))
+	_check(OSState.verify_backup(String(clinic_job["id"])).contains("verified"), "an integrity check passes")
+	_check(OSState.send_backup_offsite(String(clinic_job["id"])).contains("off-site"), "a version can be copied off site")
+	var clean_version := String((clinic_versions[0] as Dictionary)["id"])
+	_check(OSState.restore_backup(clean_version).contains("Restored"), "a clean version restores the share")
+	_check(OSState.encrypted_paths.is_empty(), "no file stays encrypted after a restore")
+	_check(OSState.read_file("/Shares/PatientAdmin/patients_2026.csv").contains("NG-1001"), "the restored file reads its real content")
+	_check(OSState.objective_done("t6", 0), "the restore earns its objective")
+	_check(OSState.incident_contained(), "the clinic incident closes on containment and a restore")
+	_check(OSState.save_game(), "the restored session saves")
+	OSState.session_ready = false
+	_check(OSState.load_game(), "the restored session loads")
+	_check(OSState.encrypted_paths.is_empty() and OSState.incident_contained(), "a reload does not re-encrypt the restored share")
 
 	# The insider pack carries a DNS zone with a stale record. The answer is the
 	# record, not the asset list, so the wrong address is visible in nslookup.
@@ -613,7 +637,7 @@ func _ready() -> void:
 	_check(OSState.save_game(), "the detection state saves")
 	OSState.session_ready = false
 	_check(OSState.load_game(), "the detection save loads")
-	_check(int(OSState._payload()["version"]) == 11, "the save format is 11")
+	_check(int(OSState._payload()["version"]) == 12, "the save format is 12")
 	_check(int(OSState.detection_rule("dr-c2")["threshold"]) == 2, "a tuned threshold survives a reload")
 	_check(OSState.conditional_event_fired("halden-beacon-stopped"), "a fired event stays fired after a reload")
 	_check(OSState.is_host_isolated("ws-042"), "the isolation that fired it survives too")
@@ -629,6 +653,63 @@ func _ready() -> void:
 	_check(OSState.detection_rule_rows().size() >= 3, "an upgraded save seeds the detection rules")
 	_check(not OSState.conditional_event_fired("halden-beacon-stopped"), "an upgraded save starts with the pack event unfired")
 	_check(not OSState.shares.is_empty(), "an upgraded save keeps its domain")
+
+	# --- Cloud console -------------------------------------------------------
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.start_session({"name": "Rae Okafor", "role": "Penetration Tester", "mode": "normal", "engagement": "VANTA-2026-0489"})
+	_check(OSState.has_cloud_account(), "the cloud pack carries an account")
+	var cloud_assets := OSState.cloud_assets()
+	_check(String(cloud_assets["account"]) == "meridian-staging", "the console names the staging account")
+	_check((cloud_assets["buckets"] as Array).size() == 3, "the account lists its buckets")
+	var cloud_findings := OSState.cloud_findings()
+	var finding_keys: Array = []
+	for raw in cloud_findings:
+		finding_keys.append(String((raw as Dictionary)["key"]))
+	_check(finding_keys.has("bucket:meridian-payroll-exports"), "the public bucket is a finding")
+	_check(finding_keys.has("key:ci-deploy-key"), "the broad key is a finding")
+	_check(finding_keys.has("user:deploy-bot"), "the admin without MFA is a finding")
+	_check(OSState.cloud_fix("bucket", "meridian-payroll-exports").contains("removed"), "a public bucket can be closed")
+	_check(OSState.cloud_fix("key", "ci-deploy-key").contains("rotated"), "a broad key can be rotated")
+	_check(OSState.cloud_fix("user", "deploy-bot").contains("MFA"), "an admin can be made to use MFA")
+	_check(OSState.cloud_fix("vm", "mer-cloud-api-01").contains("removed"), "a public staging address can be removed")
+	var after_fix := OSState.cloud_findings()
+	_check(after_fix.is_empty(), "every described finding is closed")
+	_check(String(OSState.cloud_audit_rows(1)[0].get("action", "")).contains("vm:"), "a fix writes an audit entry")
+	_check(OSState.cloud_fix("bucket", "NO-SUCH-BUCKET") != "", "an unknown asset is refused with a message")
+	_check(OSState.save_game(), "the cloud fixes save")
+	OSState.session_ready = false
+	_check(OSState.load_game(), "the cloud save loads")
+	_check(OSState.cloud_findings().is_empty(), "the fixes survive a reload")
+
+	# A format 11 save opens with the pack's backup job and cloud account, and
+	# no fixes applied.
+	var v11: Dictionary = OSState._payload()
+	v11["version"] = 11
+	v11.erase("backup")
+	v11.erase("cloud")
+	_write_save("normal", v11)
+	OSState.session_ready = false
+	_check(OSState.load_game(), "a format 11 save opens")
+	_check(OSState.save_upgraded_from == 11, "the format 11 upgrade is reported")
+	_check(int(OSState._payload()["version"]) == 12, "the save format is 12")
+	_check(not OSState.cloud_findings().is_empty(), "an upgraded save starts with the pack's open findings")
+	_check(OSState.backup_rows().size() >= 1, "an upgraded save still has a backup job")
+
+	# The three new packs are data only: each one must land its own estate, tasks
+	# and mail, so the loader is proven on three more worlds.
+	for raw_id in ["VANTA-2026-0446", "VANTA-2026-0471", "VANTA-2026-0489"]:
+		var pack_id := String(raw_id)
+		OSState.discard_save()
+		OSState.session_ready = false
+		OSState.start_session({"name": "Rae Okafor", "role": "SOC Analyst", "mode": "normal", "engagement": pack_id})
+		_check(OSState.engagement_id == pack_id, "a new pack opens: " + pack_id)
+		_check(OSState.hosts.size() >= 5, "the pack brings its own estate: " + pack_id)
+		_check(OSState.tasks.size() >= 5, "the pack carries its tasks: " + pack_id)
+		_check(OSState.mail.size() >= 5, "the pack carries its mail: " + pack_id)
+		_check(not OSState.vulnerabilities.is_empty(), "the pack carries its findings: " + pack_id)
+		_check(not OSState.resolve(OSState.client_folder() + "/scope_of_work.txt").is_empty(), "the pack seeds its client folder: " + pack_id)
+	_check(EngagementCatalog.victory("VANTA-2026-0446") == "report" and EngagementCatalog.packs_for_track("blue").size() >= 3, "the new blue pack joins its track")
 
 	# A community pack is checked before it joins the list.
 	DirAccess.make_dir_recursive_absolute(EngagementCatalog.custom_dir())

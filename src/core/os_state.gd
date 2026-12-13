@@ -1948,6 +1948,7 @@ func _build_apps() -> void:
 		{"id": "browser", "name": "Browser", "icon": "browser", "tint": Color("#62c8ff"), "size": Vector2i(1120, 720)},
 		{"id": "soc", "name": "SOC Sentinel", "icon": "shield", "tint": Color("#8b9dff"), "size": Vector2i(1180, 760)},
 		{"id": "casefile", "name": "Case File", "icon": "shield", "tint": Color("#8b9dff"), "size": Vector2i(1140, 720)},
+		{"id": "cloud", "name": "Cloud Console", "icon": "browser", "tint": Color("#62c8ff"), "size": Vector2i(1060, 700)},
 		{"id": "notes", "name": "Notes", "icon": "notes", "tint": Color("#ffd98a"), "size": Vector2i(940, 640)},
 		{"id": "calc", "name": "Calculator", "icon": "calc", "tint": Color("#aeb5c6"), "size": Vector2i(372, 600), "min": Vector2i(340, 480)},
 		{"id": "photos", "name": "Photos", "icon": "image", "tint": Color("#ff9ad5"), "size": Vector2i(1020, 680)},
@@ -5130,6 +5131,9 @@ func incident_contained() -> bool:
 	var persistence := String(plan.get("persistence_task", ""))
 	if persistence != "" and scheduled_task_enabled(persistence):
 		return false
+	# A ransomware pack is not contained while the share is still unreadable.
+	if not pack_value("ransomware", {}).is_empty() and not encrypted_paths.is_empty():
+		return false
 	return true
 
 func incident_step_title(step: String) -> String:
@@ -5148,6 +5152,8 @@ func incident_step_title(step: String) -> String:
 			return "Indicators correlated across four tools"
 		"handover":
 			return "Incident handover recorded"
+		"restore":
+			return "Share restored from backup"
 	return step
 
 # The pack decides which objective each containment step completes. A step
@@ -7924,12 +7930,329 @@ func reset_sandbox() -> void:
 func sandbox_identity() -> Dictionary:
 	return {"account": session_user(), "admin": is_admin_account(session_user()), "groups": groups_for_account(session_user())}
 
+# --- Backup and recovery ------------------------------------------------
+# A job is a schedule, a source and a target. A version is what a run wrote.
+# Restore is a state change on the real file tree, so a restored share is
+# readable in Explorer again instead of a button that says it is fixed.
+const BACKUP_KINDS := ["Full", "Incremental"]
+const ENCRYPTED_NOTE := "[encrypted] The file content was replaced by the ransomware payload. Restore it from a clean backup version."
+var backup_jobs: Array = []
+var encrypted_paths: Array = []
+var ransomware_applied := false
+var _backup_ready := false
+
+func _build_backup() -> void:
+	if _backup_ready:
+		return
+	_backup_ready = true
+	for raw in (pack_value("backups", []) as Array):
+		var job: Dictionary = (raw as Dictionary).duplicate(true)
+		if not job.has("versions"):
+			job["versions"] = []
+		backup_jobs.append(job)
+	if backup_jobs.is_empty():
+		# Every pack keeps one working backup of its client folder, so the page
+		# reads real state even when the pack does not tell a backup story.
+		backup_jobs.append({
+			"id": "bk-client",
+			"name": "Client folder (nightly)",
+			"kind": "Full",
+			"source": client_folder(),
+			"target": "vanta-backup-01:/srv/backup",
+			"schedule": "Daily 02:00",
+			"status": "Success",
+			"last": "02:00",
+			"rpo_minutes": 1440,
+			"rto_minutes": 240,
+			"offsite": false,
+			"integrity": "Verified",
+			"versions": [{"id": "v-1", "label": "02:00 · Full", "when": "02:00", "kind": "Full", "files": 0, "verified": true, "offsite": false}],
+		})
+
+func backup_rows() -> Array:
+	_build_backup()
+	return backup_jobs.duplicate(true)
+
+func backup_job(id: String) -> Dictionary:
+	_build_backup()
+	for raw in backup_jobs:
+		if String((raw as Dictionary).get("id", "")) == id:
+			return raw
+	return {}
+
+func backup_versions(id: String) -> Array:
+	var job := backup_job(id)
+	return (job.get("versions", []) as Array).duplicate(true)
+
+func _next_backup_version_id() -> String:
+	var highest := 0
+	for raw in backup_jobs:
+		for entry in ((raw as Dictionary).get("versions", []) as Array):
+			highest = maxi(highest, int(String((entry as Dictionary).get("id", "v-0")).trim_prefix("v-")))
+	return "v-" + str(highest + 1)
+
+func run_backup(id: String) -> String:
+	var job := backup_job(id)
+	if job.is_empty():
+		return "No backup job with that id."
+	var version_id := _next_backup_version_id()
+	var files := 0
+	var folder := resolve(String(job.get("source", "")))
+	if not folder.is_empty() and folder["type"] == "folder":
+		files = (folder["children"] as Dictionary).size()
+	var kind := String(job.get("kind", "Full"))
+	var version := {"id": version_id, "label": sim_clock_text() + " · " + kind, "when": sim_clock_text(), "kind": kind, "files": files, "verified": false, "offsite": false}
+	# A full run replaces the chain; an incremental run adds to it.
+	if kind == "Full":
+		job["versions"] = [version]
+	else:
+		var versions: Array = job.get("versions", [])
+		versions.append(version)
+		job["versions"] = versions
+	job["status"] = "Success"
+	job["last"] = sim_clock_text()
+	job["integrity"] = "Unchecked"
+	log_event("Backup", 4001, "Information", machine_name, "Backup job " + String(job["name"]) + " wrote " + version_id + " (" + kind + ", " + str(files) + " items) to " + String(job["target"]) + ".")
+	push_notification("Backup complete", String(job["name"]) + " · " + version_id, "Backup")
+	return version_id
+
+func verify_backup(id: String) -> String:
+	var job := backup_job(id)
+	if job.is_empty():
+		return "No backup job with that id."
+	var versions: Array = job.get("versions", [])
+	if versions.is_empty():
+		return "That job has no version to check."
+	var newest: Dictionary = versions[versions.size() - 1]
+	newest["verified"] = true
+	job["integrity"] = "Verified"
+	log_event("Backup", 4002, "Information", machine_name, "Integrity check passed for " + String(job["name"]) + " version " + String(newest["id"]) + ".")
+	return "Version " + String(newest["id"]) + " verified: the checksum matches the manifest."
+
+func send_backup_offsite(id: String) -> String:
+	var job := backup_job(id)
+	if job.is_empty():
+		return "No backup job with that id."
+	var versions: Array = job.get("versions", [])
+	if versions.is_empty():
+		return "That job has no version to copy."
+	var newest: Dictionary = versions[versions.size() - 1]
+	newest["offsite"] = true
+	job["offsite"] = true
+	log_event("Backup", 4003, "Information", machine_name, "Version " + String(newest["id"]) + " of " + String(job["name"]) + " was copied off site.")
+	return "Version " + String(newest["id"]) + " copied to the off-site vault."
+
+func backup_summary() -> Dictionary:
+	_build_backup()
+	var versions := 0
+	var verified := 0
+	var offsite := 0
+	var last := ""
+	var rpo := 0
+	var rto := 0
+	for raw in backup_jobs:
+		var job: Dictionary = raw
+		rpo = maxi(rpo, int(job.get("rpo_minutes", 0)))
+		rto = maxi(rto, int(job.get("rto_minutes", 0)))
+		if String(job.get("last", "")) > last:
+			last = String(job["last"])
+		for entry in (job.get("versions", []) as Array):
+			var version: Dictionary = entry
+			versions += 1
+			if bool(version.get("verified", false)):
+				verified += 1
+			if bool(version.get("offsite", false)):
+				offsite += 1
+	return {
+		"jobs": backup_jobs.size(),
+		"versions": versions,
+		"verified": verified,
+		"offsite": offsite,
+		"last": last,
+		"rpo_minutes": rpo,
+		"rto_minutes": rto,
+		"encrypted": encrypted_paths.size(),
+		"status": "At risk" if encrypted_paths.size() > 0 else ("Healthy" if backup_jobs.size() > 0 else "No job"),
+	}
+
+func ransomware_paths() -> Array:
+	return (pack_value("ransomware", {}) as Dictionary).get("paths", [])
+
+# The pack says which files the payload reached. Applying it here means the
+# read path, Explorer and the restore action all see the same tree.
+func _apply_ransomware() -> void:
+	if ransomware_applied:
+		return
+	var plan: Dictionary = pack_value("ransomware", {})
+	if plan.is_empty():
+		return
+	ransomware_applied = true
+	_build_backup()
+	var originals: Dictionary = {}
+	for raw_path in (plan.get("paths", []) as Array):
+		var path := String(raw_path)
+		var node := resolve(path)
+		if node.is_empty() or node["type"] != "file":
+			continue
+		originals[path] = String(node["content"])
+		node["content"] = ENCRYPTED_NOTE
+		if not encrypted_paths.has(path):
+			encrypted_paths.append(path)
+	if originals.is_empty():
+		return
+	# The clean copy rides in the oldest version, which is what the story says
+	# the night shift left behind.
+	var placed := false
+	for raw in backup_jobs:
+		var job: Dictionary = raw
+		var versions: Array = job.get("versions", [])
+		if placed or versions.is_empty():
+			continue
+		var version: Dictionary = versions[0]
+		version["paths"] = originals.duplicate(true)
+		version["files"] = originals.size()
+		placed = true
+
+func restore_backup(version_id: String) -> String:
+	for raw in backup_jobs:
+		var job: Dictionary = raw
+		for entry in (job.get("versions", []) as Array):
+			var version: Dictionary = entry
+			if String(version.get("id", "")) != version_id:
+				continue
+			var paths: Dictionary = version.get("paths", {})
+			if paths.is_empty():
+				return "Version " + version_id + " carries no file data to restore. Choose the 02:00 full copy."
+			var restored := 0
+			for raw_path in paths.keys():
+				var path := String(raw_path)
+				var node := resolve(path)
+				if node.is_empty() or node["type"] != "file":
+					continue
+				node["content"] = String(paths[raw_path])
+				encrypted_paths.erase(path)
+				restored += 1
+			if restored == 0:
+				return "The files in " + version_id + " no longer exist on this machine."
+			log_event("Backup", 4100, "Warning", machine_name, "Restored " + str(restored) + " file(s) from backup version " + version_id + " into " + String(job["name"]) + ".")
+			push_notification("Restore complete", str(restored) + " file(s) restored from " + version_id + ".", "Backup")
+			_incident_step("restore")
+			files_changed.emit("/")
+			return "Restored " + str(restored) + " file(s) from " + version_id + ". The share is readable again."
+	return "No backup version with that id."
+
+# --- Cloud console -------------------------------------------------------
+# One pack may describe a cloud account. The console reads and fixes that
+# state; a fix is saved, so a reloaded session keeps the closed bucket.
+const CLOUD_PROVIDERS := ["Vanta Cloud", "AWS", "Azure", "GCP"]
+var cloud: Dictionary = {}
+var cloud_fixes: Dictionary = {}
+var _cloud_ready := false
+
+func _build_cloud() -> void:
+	if _cloud_ready:
+		return
+	_cloud_ready = true
+	var data = pack_value("cloud", {})
+	if typeof(data) == TYPE_DICTIONARY:
+		cloud = (data as Dictionary).duplicate(true)
+
+func has_cloud_account() -> bool:
+	_build_cloud()
+	return not cloud.is_empty()
+
+func cloud_assets() -> Dictionary:
+	_build_cloud()
+	return cloud
+
+func cloud_audit_rows(limit: int = 20) -> Array:
+	_build_cloud()
+	var rows: Array = cloud.get("audit", [])
+	return rows.slice(0, mini(limit, rows.size()))
+
+# A finding is derived from the assets and the fixes, so a closed bucket stops
+# being a finding without a second list to keep true.
+func cloud_findings() -> Array:
+	_build_cloud()
+	var out: Array = []
+	for raw in (cloud.get("buckets", []) as Array):
+		var bucket: Dictionary = raw
+		if bool(bucket.get("public", false)) and not cloud_fixes.has("bucket:" + String(bucket.get("name", ""))):
+			out.append({"key": "bucket:" + String(bucket["name"]), "kind": "bucket", "id": String(bucket["name"]), "severity": "Critical", "title": "Public bucket " + String(bucket["name"]), "detail": "The bucket allows anonymous reads, so every object in it is public."})
+	for raw in (cloud.get("keys", []) as Array):
+		var key: Dictionary = raw
+		var key_name := String(key.get("name", ""))
+		if cloud_fixes.has("key:" + key_name):
+			continue
+		if String(key.get("scope", "")) == "*" or int(key.get("age_days", 0)) > 90:
+			out.append({"key": "key:" + key_name, "kind": "key", "id": key_name, "severity": "High", "title": "Broad API key " + key_name, "detail": "Scope " + String(key.get("scope", "*")) + ", " + str(int(key.get("age_days", 0))) + " days old, no expiry."})
+	for raw in (cloud.get("users", []) as Array):
+		var user: Dictionary = raw
+		var user_name := String(user.get("name", ""))
+		if cloud_fixes.has("user:" + user_name):
+			continue
+		if bool(user.get("admin", false)) and not bool(user.get("mfa", false)):
+			out.append({"key": "user:" + user_name, "kind": "user", "id": user_name, "severity": "High", "title": "Admin without MFA " + user_name, "detail": "The account can manage the whole subscription and signs in with a password only."})
+	for raw in (cloud.get("vms", []) as Array):
+		var vm: Dictionary = raw
+		var vm_name := String(vm.get("name", ""))
+		if cloud_fixes.has("vm:" + vm_name):
+			continue
+		if String(vm.get("public_ip", "")) != "" and bool(vm.get("staging", false)):
+			out.append({"key": "vm:" + vm_name, "kind": "vm", "id": vm_name, "severity": "Medium", "title": "Staging VM with a public address " + vm_name, "detail": "A staging host answers on " + String(vm["public_ip"]) + ". Staging should not be reachable from the internet."})
+	return out
+
+func cloud_fix(kind: String, id: String) -> String:
+	_build_cloud()
+	if cloud.is_empty():
+		return "This engagement has no cloud account."
+	match kind:
+		"bucket":
+			for raw in (cloud.get("buckets", []) as Array):
+				var bucket: Dictionary = raw
+				if String(bucket.get("name", "")) == id:
+					bucket["public"] = false
+					cloud_fixes["bucket:" + id] = true
+					return _cloud_after_fix("bucket", id, "Public read access removed from " + id + ".")
+		"key":
+			for raw in (cloud.get("keys", []) as Array):
+				var key: Dictionary = raw
+				if String(key.get("name", "")) == id:
+					key["scope"] = "read:staging"
+					key["age_days"] = 0
+					cloud_fixes["key:" + id] = true
+					return _cloud_after_fix("key", id, "Key " + id + " rotated and scoped to read:staging.")
+		"user":
+			for raw in (cloud.get("users", []) as Array):
+				var user: Dictionary = raw
+				if String(user.get("name", "")) == id:
+					user["mfa"] = true
+					cloud_fixes["user:" + id] = true
+					return _cloud_after_fix("user", id, "MFA required for " + id + ".")
+		"vm":
+			for raw in (cloud.get("vms", []) as Array):
+				var vm: Dictionary = raw
+				if String(vm.get("name", "")) == id:
+					vm["public_ip"] = ""
+					cloud_fixes["vm:" + id] = true
+					return _cloud_after_fix("vm", id, "Public address removed from " + id + ".")
+	return "No cloud asset with that id."
+
+func _cloud_after_fix(kind: String, id: String, message: String) -> String:
+	var entry := {"time": sim_clock_text(), "actor": session_user(), "action": "Fixed " + kind + ":" + id}
+	var audit: Array = cloud.get("audit", [])
+	audit.push_front(entry)
+	cloud["audit"] = audit
+	log_event("Cloud", 9003, "Information", machine_name, "Cloud console: " + message)
+	push_notification("Cloud fix", message, "Cloud Console")
+	return message
+
 # --- Session, persistence and display -----------------------------------
 
 const SAVE_FILE := "session.save"
 # Saves move forward, never sideways: a file written by an older build is
 # upgraded key by key, and only a file from a newer build is refused.
-const SAVE_VERSION := 11
+const SAVE_VERSION := 12
 const SAVE_MIN_VERSION := 3
 const MIN_BRIGHTNESS := 15
 const SHIFT_START_MIN := 9 * 60
@@ -8667,6 +8990,9 @@ func _build_session_defaults() -> void:
 	_build_web()
 
 func _after_session() -> void:
+	# A pack may start with a share already encrypted. The restore action clears
+	# it again, and the flag keeps a reload from re-encrypting restored files.
+	_apply_ransomware()
 	apply_display()
 	files_changed.emit("/")
 	evidence_changed.emit()
@@ -8745,6 +9071,13 @@ func _reset_session() -> void:
 	incident_events = []
 	_events_ready = false
 	_events_busy = false
+	backup_jobs = []
+	encrypted_paths = []
+	ransomware_applied = false
+	_backup_ready = false
+	cloud = {}
+	cloud_fixes = {}
+	_cloud_ready = false
 	campaign = {}
 	firewall_rules = []
 	scheduled_tasks = []
@@ -8954,6 +9287,13 @@ func load_game() -> bool:
 	_reset_session()
 	var profile: Dictionary = data["profile"] if typeof(data.get("profile")) == TYPE_DICTIONARY else {}
 	_apply_profile(profile)
+	# The pack decides what the machine is built from, so the id must be known
+	# before the default build runs. Otherwise a clinic save would load the
+	# default pack's hosts and alert queue and keep them.
+	var saved_engagement = data.get("engagement")
+	if typeof(saved_engagement) == TYPE_DICTIONARY:
+		engagement_id = EngagementCatalog.resolve_id(String((saved_engagement as Dictionary).get("id", "")))
+		engagement_seed = int((saved_engagement as Dictionary).get("seed", 0))
 	_build_session_defaults()
 	_apply_saved(data)
 	# Set after the reset, which clears the per-session provenance fields.
@@ -9049,6 +9389,13 @@ func _migrate_step(data: Dictionary, from: int) -> void:
 			data["detection"] = []
 		if typeof(data.get("incident_events")) != TYPE_ARRAY:
 			data["incident_events"] = []
+	if from < 12:
+		# v12 added backup jobs, the files a restore fixed, and the cloud
+		# console's fixes. An older save opens with the pack's own state.
+		if typeof(data.get("backup")) != TYPE_DICTIONARY:
+			data["backup"] = {}
+		if typeof(data.get("cloud")) != TYPE_DICTIONARY:
+			data["cloud"] = {}
 
 func _payload() -> Dictionary:
 	return {
@@ -9092,6 +9439,8 @@ func _payload() -> Dictionary:
 		"soc": {"status": alert_status.duplicate(true), "owner": alert_owner.duplicate(true), "blocked": blocked_ips.duplicate(), "isolated": isolated_hosts.duplicate(), "log": containment_log.duplicate(true), "checks": vuln_checks.duplicate(true)},
 		"detection": detection_rules.duplicate(true),
 		"incident_events": incident_events.duplicate(true),
+		"backup": {"jobs": backup_jobs.duplicate(true), "encrypted": encrypted_paths.duplicate(), "applied": ransomware_applied},
+		"cloud": {"assets": cloud.duplicate(true), "fixes": cloud_fixes.duplicate(true)},
 		"firewall": firewall_rules.duplicate(true),
 		"schedule": scheduled_tasks.duplicate(true),
 		"campaign": campaign.duplicate(true),
@@ -9299,6 +9648,27 @@ func _apply_saved(data: Dictionary) -> void:
 				rules.append((raw as Dictionary).duplicate(true))
 		if not rules.is_empty():
 			detection_rules = rules
+	var backup_data = data.get("backup")
+	if typeof(backup_data) == TYPE_DICTIONARY:
+		var saved_backup: Dictionary = backup_data
+		var saved_jobs = saved_backup.get("jobs")
+		if typeof(saved_jobs) == TYPE_ARRAY and not (saved_jobs as Array).is_empty():
+			backup_jobs = (saved_jobs as Array).duplicate(true)
+			_backup_ready = true
+		var saved_encrypted = saved_backup.get("encrypted")
+		if typeof(saved_encrypted) == TYPE_ARRAY:
+			encrypted_paths = (saved_encrypted as Array).duplicate()
+		ransomware_applied = bool(saved_backup.get("applied", false))
+	var cloud_data = data.get("cloud")
+	if typeof(cloud_data) == TYPE_DICTIONARY:
+		var saved_cloud: Dictionary = cloud_data
+		var saved_assets = saved_cloud.get("assets")
+		if typeof(saved_assets) == TYPE_DICTIONARY and not (saved_assets as Dictionary).is_empty():
+			cloud = (saved_assets as Dictionary).duplicate(true)
+			_cloud_ready = true
+		var saved_fixes = saved_cloud.get("fixes")
+		if typeof(saved_fixes) == TYPE_DICTIONARY:
+			cloud_fixes = (saved_fixes as Dictionary).duplicate(true)
 	var saved_pack_events = data.get("incident_events")
 	if typeof(saved_pack_events) == TYPE_ARRAY and not (saved_pack_events as Array).is_empty():
 		# The pack owns the event list, the save owns which ones already ran, so

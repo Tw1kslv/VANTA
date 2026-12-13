@@ -298,6 +298,24 @@ func _ready() -> void:
 	OSState.contain("host", "acme-app-01")
 	_check(OSState.is_host_isolated("acme-app-01"), "a host can be isolated")
 	_check(OSState.containment_log.size() == 2, "containment actions are recorded")
+	# The backup page and the cloud console are state views, so a headless build
+	# proves they read OSState instead of a second machine.
+	var cm_backup = load("res://src/apps/computer_management.gd").new()
+	add_child(cm_backup)
+	await get_tree().process_frame
+	cm_backup.show_page("backup")
+	await get_tree().process_frame
+	_check(cm_backup._body.get_child_count() > 1, "the backup page lists its jobs and versions")
+	cm_backup.queue_free()
+	await get_tree().process_frame
+	var cloud_app = load("res://src/apps/cloud.gd").new()
+	add_child(cloud_app)
+	await get_tree().process_frame
+	cloud_app.show_view("storage")
+	await get_tree().process_frame
+	_check(cloud_app._body.get_child_count() >= 1, "the cloud console builds its storage view")
+	cloud_app.queue_free()
+	await get_tree().process_frame
 	# A scanner lead is not a finding until the probe proves it.
 	_check(not OSState.vuln_validated("VANTA-001"), "a finding starts unvalidated")
 	var lead_probe := OSState.validate_vuln("VANTA-001")
@@ -1414,7 +1432,7 @@ func _ready() -> void:
 	# --- Every registered application builds ---------------------------------
 	# `learning` is opened in Learning Mode below, which is the only mode that
 	# grants it.
-	var app_ids: Array = ["explorer", "soc", "casefile", "settings", "notes", "calc", "photos", "archive", "terminal", "taskmgr", "compmgmt", "rdp", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes", "report", "career", "pdf", "browser", "viewer"]
+	var app_ids: Array = ["explorer", "soc", "casefile", "cloud", "settings", "notes", "calc", "photos", "archive", "terminal", "taskmgr", "compmgmt", "rdp", "mail", "portal", "taskboard", "chat", "netscan", "packets", "vulnscan", "logs", "hashes", "report", "career", "pdf", "browser", "viewer"]
 	var dead_apps: Array = []
 	for raw_id in app_ids:
 		var app_id := String(raw_id)

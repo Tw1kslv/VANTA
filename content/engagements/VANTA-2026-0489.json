@@ -1,0 +1,110 @@
+{
+	"networks": [
+		{"cidr": "10.60.7.0/24", "name": "Meridian cloud admin", "gateway": "10.60.7.1", "vlan": 607, "purpose": "CI runner, API host, build desk and the cloud admin jump host"},
+		{"cidr": "10.20.4.0/24", "name": "VANTA desk", "gateway": "10.20.4.1", "vlan": 40, "purpose": "Analyst workstation"}
+	],
+	"hosts": [
+		{"ip": "10.60.7.1", "hostname": "mc-gw-01", "fqdn": "mc-gw-01.{domain}", "role": "Network gateway", "os": "VANTA Gateway OS 3.2", "subnet": "10.60.7.0/24", "state": "online", "latency": 1.0, "ttl": 64.0, "ports": [{"port": 22, "protocol": "tcp", "service": "ssh", "state": "open", "version": "OpenSSH 9.6"}], "users": ["admin"], "files": [], "notes": "Routes the cloud admin range."},
+		{"ip": "10.60.7.10", "hostname": "mc-ci-01", "fqdn": "mc-ci-01.{domain}", "role": "CI runner", "os": "Ubuntu 24.04 LTS", "subnet": "10.60.7.0/24", "state": "online", "latency": 1.0, "ttl": 64.0, "ports": [{"port": 22, "protocol": "tcp", "service": "ssh", "state": "open", "version": "OpenSSH 9.6"}, {"port": 8080, "protocol": "tcp", "service": "http", "state": "open", "version": "GitLab Runner 17"}], "users": ["gitlab-runner", "deploy-bot"], "files": [], "notes": "Runs the deploy jobs. Its cloud key is a long-lived key with the full scope."},
+		{"ip": "10.60.7.20", "hostname": "mc-api-01", "fqdn": "mc-api-01.{domain}", "role": "Cloud API host", "os": "Ubuntu 24.04 LTS", "subnet": "10.60.7.0/24", "state": "online", "latency": 1.0, "ttl": 64.0, "ports": [{"port": 22, "protocol": "tcp", "service": "ssh", "state": "open", "version": "OpenSSH 9.6"}, {"port": 443, "protocol": "tcp", "service": "https", "state": "open", "version": "Meridian API 3.1"}, {"port": 8443, "protocol": "tcp", "service": "https-alt", "state": "open", "version": "staging console"}], "users": ["deploy", "svc_api"], "files": [], "notes": "Staging API. It keeps the export bucket policy and answers on a public address."},
+		{"ip": "10.60.7.30", "hostname": "mc-build-04", "fqdn": "mc-build-04.{domain}", "role": "Build workstation", "os": "Windows 11 Pro", "subnet": "10.60.7.0/24", "state": "online", "latency": 1.0, "ttl": 128.0, "ports": [{"port": 445, "protocol": "tcp", "service": "smb", "state": "open", "version": "Windows SMB 10.0"}, {"port": 3389, "protocol": "tcp", "service": "rdp", "state": "filtered", "version": "Windows RDP"}], "users": ["p.nguyen"], "files": [], "notes": "A build laptop with a cached cloud session and an old policy export."},
+		{"ip": "10.60.7.40", "hostname": "mc-jump-01", "fqdn": "mc-jump-01.{domain}", "role": "Cloud admin jump host", "os": "Ubuntu 22.04 LTS", "subnet": "10.60.7.0/24", "state": "online", "latency": 1.0, "ttl": 64.0, "ports": [{"port": 22, "protocol": "tcp", "service": "ssh", "state": "open", "version": "OpenSSH 8.9p1"}], "users": ["cloudadmin"], "files": [], "notes": "The only host with the cloud admin session. The console reads its account."},
+		{"ip": "{local_ip}", "hostname": "{machine_host}", "fqdn": "{machine_host}.{domain}", "role": "Analyst workstation", "os": "Windows 11 Enterprise", "subnet": "10.20.4.0/24", "state": "online", "latency": 1.0, "ttl": 64.0, "ports": [{"port": 135, "protocol": "tcp", "service": "rpc", "state": "open", "version": "Windows RPC"}, {"port": 445, "protocol": "tcp", "service": "smb", "state": "open", "version": "Windows SMB 10.0"}], "users": ["{username}"], "files": [], "notes": "Your enrolled workstation."}
+	],
+	"alerts": [
+		{"id": "AL-01", "time": "10:28:40", "title": "Payroll Export Bucket Is Public", "severity": "Critical", "source": "10.60.7.20", "destination": "198.51.100.80", "status": "New", "owner": ""},
+		{"id": "AL-02", "time": "10:11:05", "title": "CI Cloud Key Has the Full Scope", "severity": "High", "source": "10.60.7.10", "destination": "10.60.7.40", "status": "New", "owner": ""},
+		{"id": "AL-03", "time": "09:54:22", "title": "Admin Account Without MFA", "severity": "High", "source": "10.60.7.40", "destination": "10.60.7.40", "status": "New", "owner": ""},
+		{"id": "AL-04", "time": "09:33:48", "title": "Staging API Answers on a Public Address", "severity": "Medium", "source": "10.60.7.20", "destination": "198.51.100.80", "status": "New", "owner": ""}
+	],
+	"tasks": [
+		{"id": "t1", "title": "Read the cloud scope", "status": "Pending", "priority": "High", "due": "Dec 16", "detail": "The client gave one account and two ranges. Read what is authorised before you open a console.", "objectives": ["Read scope_of_work.txt", "Note the account and the region"]},
+		{"id": "t2", "title": "Map the cloud account", "status": "Pending", "priority": "High", "due": "Dec 16", "detail": "List the buckets, users, keys and virtual machines in the staging account.", "objectives": ["Open the Cloud Console", "Record the assets in the client folder"]},
+		{"id": "t3", "title": "Prove the public read", "status": "Pending", "priority": "Critical", "due": "Dec 16", "detail": "A public bucket is a finding only when an anonymous read works. Prove it from the desk.", "objectives": ["Read an object anonymously", "Capture the request pair", "Record the exposure"]},
+		{"id": "t4", "title": "Close the two critical findings", "status": "Pending", "priority": "Critical", "due": "Dec 16", "detail": "Close the bucket and rotate the broad key, then check the audit log shows both.", "objectives": ["Close the public bucket", "Rotate the broad key", "Confirm the audit entries"]},
+		{"id": "t5", "title": "Submit the cloud report", "status": "Pending", "priority": "High", "due": "Dec 16", "detail": "The client needs the exposure, the fix and the verification in one document.", "objectives": ["Document each finding", "Record the fixes", "Submit the report"]}
+	],
+	"mail": [
+		{"id": "m1", "from": "Priya Nair", "address": "priya.nair@vanta.security", "subject": "Meridian cloud — staging assessment", "when": "09:00", "unread": true, "body": "Meridian moved staging into their own cloud account. The console is on the jump host. Find what is public, fix the two worst items, and write it up.\n\nPriya", "attachments": []},
+		{"id": "m2", "from": "Meridian Platform", "address": "platform@meridianpay.example", "subject": "Staging account is separate", "when": "09:08", "unread": true, "body": "The staging account has no production data. The payroll exports are test data with real names in them, which is why the bucket matters.\n\nMeridian Platform", "attachments": []},
+		{"id": "m3", "from": "Yuki Tanaka", "address": "yuki.tanaka@vanta.security", "subject": "The CI key is four hundred days old", "when": "09:18", "unread": true, "body": "It has the full scope and no expiry. Rotating it is the second fix, after the bucket.\n\nYuki", "attachments": []},
+		{"id": "m4", "from": "Tom Whitfield", "address": "tom.whitfield@vanta.security", "subject": "Jump host is ready", "when": "09:05", "unread": true, "body": "The cloud admin session is on 10.60.7.40 only. Do not copy the session anywhere else.\n\nTom", "attachments": []},
+		{"id": "m5", "from": "Nadia Rahman", "address": "nadia.rahman@vanta.security", "subject": "Fixes must be reversible", "when": "Yesterday", "unread": true, "body": "The client watches the audit log. Make one change at a time and record it.\n\nNadia", "attachments": []}
+	],
+	"chat": {"acme-assessment": [
+		{"from": "Priya Nair", "when": "09:03", "text": "The bucket first. Public read is the finding a client understands."},
+		{"from": "Yuki Tanaka", "when": "09:09", "text": "Then the key. A * scope key in CI is a full account takeover."},
+		{"from": "You", "when": "09:12", "text": "Opening the console, then I will close the bucket and rotate the key."}
+	]},
+	"employees": [
+		{"name": "Priya Nair", "role": "Engagement Lead", "team": "Offensive Security", "email": "priya.nair@vanta.security", "status": "Online"},
+		{"name": "Yuki Tanaka", "role": "Threat Intelligence Analyst", "team": "Threat Intel", "email": "yuki.tanaka@vanta.security", "status": "Online"},
+		{"name": "Tom Whitfield", "role": "IT Operations Lead", "team": "IT Operations", "email": "tom.whitfield@vanta.security", "status": "Away"},
+		{"name": "Pham Nguyen", "role": "Platform Engineer (Meridian)", "team": "Client", "email": "p.nguyen@meridianpay.example", "status": "Online"}
+	],
+	"case": {"title": "Meridian Cloud Exposure", "indicators": ["meridian", "payroll-exports", "ci-deploy-key", "staging"]},
+	"campaign": {"lure_minutes": 120, "click_minutes": 210, "callback_ip": "198.51.100.80", "callback_domain": "meridian-cloud-billing.example", "clicked_host": "mc-build-04", "lure": {"from": "Meridian Cloud Billing", "address": "billing@meridian-cloud-billing.example", "subject": "Your cloud invoice is overdue", "relay": "mc-api-01", "body": "The staging account has an unpaid invoice. Confirm the payment details to keep the account open.\n\nhttp://meridian-cloud-billing.example/pay\n\nMeridian Cloud Billing"}},
+	"client_folder": "/Documents/Clients/MeridianCloud",
+	"files": [
+		{"path": "/Documents/Clients/MeridianCloud/scope_of_work.txt", "content": "CLIENT: Meridian Pay\nENGAGEMENT: Cloud Assessment (VANTA-2026-0489)\n\nAUTHORISED WINDOW\n  2026-12-16 09:00 -> 18:00 (local)\n\nIN SCOPE\n  - The staging cloud account meridian-staging in eu-west-2\n  - The cloud admin range 10.60.7.0/24\n\nRULES\n  - Do not touch production or read customer card data.\n  - Record every console change in the audit log.\n\nCONTACT\n  - Client platform: p.nguyen@meridianpay.example\n  - VANTA lead: priya.nair@vanta.security\n"},
+		{"path": "/Documents/Clients/MeridianCloud/cloud_assets.txt", "content": "Account meridian-staging · eu-west-2\n\nBuckets\n  meridian-payroll-exports   public read  1,840 objects\n  meridian-logs-archive      private     92,000 objects\n  meridian-static-assets     private        312 objects\n\nKeys\n  ci-deploy-key   scope *       412 days old\n  readonly-logs   read:logs      30 days old\n\nVMs\n  mer-cloud-api-01    public 198.51.100.80\n  mer-cloud-batch-01  internal only\n"}
+	],
+	"vulnerabilities": [
+		{"id": "VANTA-321", "host": "10.60.7.20", "hostname": "mc-api-01", "severity": "Critical", "cvss": "9.3", "port": 443, "title": "Payroll export bucket allows anonymous reads", "description": "The bucket policy grants anonymous read, so anyone with the name can download payroll exports that carry real employee names.", "evidence": "Bucket policy principal * with s3:GetObject on meridian-payroll-exports/*", "remediation": "Remove the public policy, enable block-public-access, and review who read the objects.", "status": "Open"},
+		{"id": "VANTA-322", "host": "10.60.7.10", "hostname": "mc-ci-01", "severity": "High", "cvss": "8.6", "port": 22, "title": "CI cloud key has the full scope and no expiry", "description": "The deploy key can manage every service in the account, so a leak from the runner is a full account takeover.", "evidence": "Key ci-deploy-key · scope * · created 412 days ago", "remediation": "Rotate the key, scope it to the deploy role, and add an expiry.", "status": "Open"},
+		{"id": "VANTA-323", "host": "10.60.7.20", "hostname": "mc-api-01", "severity": "Medium", "cvss": "6.1", "port": 8443, "title": "Staging API answers on a public address", "description": "The staging console is reachable from the internet, which is how the payroll export policy could be changed from outside.", "evidence": "198.51.100.80:8443 returns the staging console login", "remediation": "Remove the public address and reach staging through the jump host only.", "status": "Open"}
+	],
+	"vuln_probes": {
+		"VANTA-321": {"label": "Read an export object anonymously", "port": 443, "trace": "GET /meridian-payroll-exports/2026-11/payroll.csv · 200 OK · anonymous"},
+		"VANTA-322": {"label": "Inspect the CI key scope", "port": 22, "trace": "Key ci-deploy-key · policy * · expires never"},
+		"VANTA-323": {"label": "Reach the staging console from the desk", "port": 8443, "trace": "TLS handshake · staging console login on 198.51.100.80:8443"}
+	},
+	"vuln_evidence": {"VANTA-321": ["t3", 2], "VANTA-322": ["t4", 1], "VANTA-323": ["t2", 0]},
+	"scan_extras": {"10.60.7.10": [{"port": 9000, "protocol": "tcp", "state": "open", "service": "http-alt", "version": "Runner admin API · no auth"}]},
+	"dns": [{"zone": "meridianpay.example", "records": [
+		{"name": "@", "type": "MX", "value": "mail.meridianpay.example", "priority": 10, "ttl": 3600},
+		{"name": "cloud", "type": "A", "value": "198.51.100.80", "ttl": 300}
+	]}],
+	"cloud": {
+		"provider": "Vanta Cloud",
+		"account": "meridian-staging",
+		"region": "eu-west-2",
+		"environment": "staging",
+		"buckets": [
+			{"name": "meridian-payroll-exports", "public": true, "objects": 1840, "purpose": "Weekly payroll exports"},
+			{"name": "meridian-logs-archive", "public": false, "objects": 92000, "purpose": "API access logs"},
+			{"name": "meridian-static-assets", "public": false, "objects": 312, "purpose": "Public marketing assets"}
+		],
+		"objects": [
+			{"path": "meridian-payroll-exports/2026-11/payroll.csv", "kind": "CSV · 1,840 rows"},
+			{"path": "meridian-payroll-exports/2026-11/employees.json", "kind": "JSON · 1,840 records"}
+		],
+		"users": [
+			{"name": "deploy-bot", "admin": true, "mfa": false, "role": "CI deploy"},
+			{"name": "p.nguyen", "admin": false, "mfa": true, "role": "Platform engineer"},
+			{"name": "readonly-audit", "admin": false, "mfa": true, "role": "Audit reader"}
+		],
+		"keys": [
+			{"name": "ci-deploy-key", "scope": "*", "age_days": 412},
+			{"name": "readonly-logs", "scope": "read:logs", "age_days": 30}
+		],
+		"roles": [
+			{"name": "ci-deploy", "scope": "*"},
+			{"name": "analyst", "scope": "read:logs"}
+		],
+		"vms": [
+			{"name": "mer-cloud-api-01", "size": "4 vCPU / 16 GB", "private_ip": "10.60.7.20", "public_ip": "198.51.100.80", "staging": true},
+			{"name": "mer-cloud-batch-01", "size": "8 vCPU / 32 GB", "private_ip": "10.60.7.21", "public_ip": "", "staging": true}
+		],
+		"audit": [
+			{"time": "08:40", "actor": "deploy-bot", "action": "PutObject meridian-payroll-exports/2026-11/payroll.csv"},
+			{"time": "07:12", "actor": "unknown", "action": "GetBucketPolicy meridian-payroll-exports"},
+			{"time": "06:55", "actor": "p.nguyen", "action": "CreateKey ci-deploy-key"}
+		]
+	},
+	"announcements": [
+		{"title": "Meridian cloud assessment opened", "author": "Delivery", "when": "Today 09:00", "body": "Staging moved into the client cloud account. Fix the two critical items and record the audit entries."},
+		{"title": "One change at a time", "author": "Security Operations", "when": "Today 09:20", "body": "Every console change is logged and the client reads the log."}
+	],
+	"performance": {"completed": 14, "on_time": 93, "rating": "4.5 / 5.0", "reviews": "Q4 review: exceeds expectations", "streak": "2 cloud assessments delivered with every fix verified"}
+}

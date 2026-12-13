@@ -263,6 +263,8 @@ func _make_content(app_id: String, args: Dictionary):
 			return load("res://src/apps/soc_sentinel.gd").new()
 		"casefile":
 			return load("res://src/apps/casefile.gd").new()
+		"cloud":
+			return load("res://src/apps/cloud.gd").new()
 		"settings":
 			return load("res://src/apps/settings.gd").new()
 		"notes":

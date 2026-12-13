@@ -324,6 +324,61 @@ func _ready() -> void:
 				_check(OSState.valid_ipv4(String(effect.get("src", ""))) and OSState.valid_ipv4(String(effect.get("dst", ""))), "%s event %s packet names two addresses" % [pack_id, event_id])
 			if effect_kind == "log":
 				_check(String(effect.get("message", "")).strip_edges() != "", pack_id + " event " + event_id + " log carries a message")
+		# A backup job is state the page writes and the restore reads. A job with
+		# no window, or a version with no id, could never be restored.
+		var pack_paths: Dictionary = {}
+		for raw_file in pack_files:
+			pack_paths[String((raw_file as Dictionary).get("path", ""))] = true
+		var backup_ids: Dictionary = {}
+		for raw_job in (data.get("backups", []) as Array):
+			var job: Dictionary = raw_job
+			var job_id := String(job.get("id", ""))
+			_check(job_id != "", pack_id + " backup job has an id")
+			_check(not backup_ids.has(job_id), "%s backup job id is unique: %s" % [pack_id, job_id])
+			backup_ids[job_id] = true
+			for field in ["name", "source", "target", "schedule"]:
+				_check(String(job.get(field, "")).strip_edges() != "", "%s backup job %s has %s" % [pack_id, job_id, field])
+			_check(String(job.get("source", "")).begins_with("/"), "%s backup job %s reads an absolute path" % [pack_id, job_id])
+			_check(int(job.get("rpo_minutes", 0)) > 0, "%s backup job %s states its RPO" % [pack_id, job_id])
+			_check(int(job.get("rto_minutes", 0)) > 0, "%s backup job %s states its RTO" % [pack_id, job_id])
+			_check(OSState.BACKUP_KINDS.has(String(job.get("kind", ""))), "%s backup job %s uses a known kind" % [pack_id, job_id])
+			var job_versions: Array = job.get("versions", [])
+			_check(not job_versions.is_empty(), "%s backup job %s keeps at least one version" % [pack_id, job_id])
+			for raw_version in job_versions:
+				var version: Dictionary = raw_version
+				_check(String(version.get("id", "")) != "", pack_id + " backup version has an id")
+				_check(String(version.get("when", "")) != "", pack_id + " backup version has a time")
+		# The ransomware block names the files the payload locked, so every path
+		# must be a file the pack actually seeds.
+		var ransomware: Dictionary = data.get("ransomware", {})
+		if not ransomware.is_empty():
+			var locked: Array = ransomware.get("paths", [])
+			_check(not locked.is_empty(), pack_id + " ransomware block names the files it locked")
+			for raw_path in locked:
+				_check(pack_paths.has(String(raw_path)), "%s locked file is seeded by the pack: %s" % [pack_id, String(raw_path)])
+			_check(String(ransomware.get("note", "")).strip_edges() != "", pack_id + " ransomware block carries the note the file shows")
+		# A cloud account is read and fixed by the console, so its assets need
+		# names the fix buttons can act on.
+		var cloud_data: Dictionary = data.get("cloud", {})
+		if not cloud_data.is_empty():
+			_check(OSState.CLOUD_PROVIDERS.has(String(cloud_data.get("provider", ""))), pack_id + " cloud account has a known provider")
+			_check(String(cloud_data.get("account", "")).strip_edges() != "", pack_id + " cloud account has a name")
+			var bucket_names: Dictionary = {}
+			for raw_bucket in (cloud_data.get("buckets", []) as Array):
+				var bucket: Dictionary = raw_bucket
+				var bucket_name := String(bucket.get("name", ""))
+				_check(bucket_name != "", pack_id + " cloud bucket has a name")
+				_check(not bucket_names.has(bucket_name), "%s cloud bucket name is unique: %s" % [pack_id, bucket_name])
+				bucket_names[bucket_name] = true
+			for raw_key in (cloud_data.get("keys", []) as Array):
+				var key: Dictionary = raw_key
+				_check(String(key.get("name", "")) != "" and String(key.get("scope", "")) != "", pack_id + " cloud key has a name and a scope")
+			for raw_user in (cloud_data.get("users", []) as Array):
+				_check(String((raw_user as Dictionary).get("name", "")) != "", pack_id + " cloud user has a name")
+			for raw_vm in (cloud_data.get("vms", []) as Array):
+				var vm: Dictionary = raw_vm
+				_check(String(vm.get("name", "")) != "" and String(vm.get("private_ip", "")) != "", pack_id + " cloud VM has a name and an internal address")
+				_check(String(vm.get("public_ip", "")) == "" or OSState.valid_ipv4(String(vm["public_ip"])), "%s cloud VM public address is valid: %s" % [pack_id, String(vm.get("name", ""))])
 		# An incident pack closes on containment, so its target host, its
 		# persistence task and its step map must all exist.
 		if EngagementCatalog.victory(pack_id) == "incident":

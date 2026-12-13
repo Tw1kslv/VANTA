@@ -101,5 +101,56 @@
     "victory": "incident",
     "difficulty": "Intermediate",
     "shift_hours": 8
+  },
+  {
+    "id": "VANTA-2026-0446",
+    "name": "Business Email Compromise — Kestrel Logistics",
+    "client": "Kestrel Logistics",
+    "title": "Business Email Compromise — Kestrel Logistics",
+    "lead": "Nadia Rahman",
+    "deadline": "2026-12-14 18:00",
+    "scope": "The Kestrel office range 172.20.6.0/24, the finance mailbox and the mail relay. Containment and evidence only.",
+    "brief": "Invoice mail leaves Kestrel without anyone sending it. Read the headers, find the hidden rule, revoke the consent and hand the client evidence it can act on.",
+    "tracks": [
+      "blue",
+      "threat"
+    ],
+    "victory": "report",
+    "difficulty": "Intermediate",
+    "shift_hours": 8
+  },
+  {
+    "id": "VANTA-2026-0471",
+    "name": "Vulnerability Management — Ashford Water",
+    "client": "Ashford Water",
+    "title": "Vulnerability Management — Ashford Water",
+    "lead": "Priya Nair",
+    "deadline": "2026-12-15 18:00",
+    "scope": "The plant range 10.80.3.0/24, the billing portal and the engineering workstations. Do not change plant settings.",
+    "brief": "Ashford has more findings than time. Turn the scanner export into a fix order, prove the top item and give the client dates it can work to.",
+    "tracks": [
+      "pentest",
+      "threat"
+    ],
+    "victory": "report",
+    "difficulty": "Intermediate",
+    "shift_hours": 8
+  },
+  {
+    "id": "VANTA-2026-0489",
+    "name": "Cloud Assessment — Meridian Pay",
+    "client": "Meridian Pay",
+    "title": "Cloud Assessment — Meridian Pay",
+    "lead": "Priya Nair",
+    "deadline": "2026-12-16 18:00",
+    "scope": "The staging cloud account meridian-staging and the cloud admin range 10.60.7.0/24.",
+    "brief": "Meridian moved staging into its own cloud account. Read the assets in the Cloud Console, prove the public read, close the bucket and rotate the broad key.",
+    "tracks": [
+      "pentest",
+      "blue"
+    ],
+    "victory": "report",
+    "difficulty": "Advanced",
+    "shift_hours": 8
   }
 ]
