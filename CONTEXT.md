@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-13 · Branch `main` · HEAD `5428753`, the internet/OS-depth batch is the next commit
+Last updated: 2026-12-13 · Branch `main` · HEAD `dbb2d1b`, the polish and `OSState` split batch is the next commit
 
 ---
 
