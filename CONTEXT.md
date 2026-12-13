@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-13 · Branch `main` · HEAD `ffaf0ca` at the start of this batch
+Last updated: 2026-12-13 · Branch `main` · HEAD `68d6d56`, this plan commit follows it
 
 ---
 
@@ -620,6 +620,13 @@ Candidates only; nothing here is promised or in progress. All three improvement
 lists are done as of 2026-12-13, including the career-track packs, the
 blue-team victory condition and the three new worlds.
 
+**The fourth list (`VANTA_Improvements.md`, 19 sections) now has a plan:**
+`plans/Next-Improvements-Plan.md`. It picks seven phases — Case File, network
+topology and DNS, domain and shares, detection rules and events, recovery and
+cloud, shared internet and OS depth, then polish and the `OSState` split — and
+says why sections 15, 16, 17 and most of 14 are not planned. Phase 1 (the Case
+File app) is the next batch. Nothing in the plan is built or promised as done.
+
 1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
 2. **Watch the GitHub workflow run once.** The perf, pseudo-locale and
@@ -698,6 +705,19 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-13 — A plan for the fourth improvement list**
+Wrote `plans/Next-Improvements-Plan.md`: a decision table for all 19 sections
+and seven phases, each one batch with its own checks. Phase 1 is the Case File
+workspace; the map, domain, shares, detection, recovery, cloud and internet
+follow in that order. Sections 15 (scripting), 16 (change management) and 17
+(colleagues) are deliberately not planned, with the reason recorded; the
+forensics view is folded into Case File and the pack editor is cut to its
+validation rules.
+
+No code or content changed. **No Godot check was run for this batch** — it is
+docs only, as `AGENTS.md` allows. Unverified: everything the plan describes;
+none of it is built yet.
 
 **2026-12-13 — Three new worlds, a proxy and a fix that sticks**
 Worked the third improvement file: content expansion, technical depth, and
