@@ -245,12 +245,35 @@ func _ready() -> void:
 	var soc_app = load("res://src/apps/soc_sentinel.gd").new()
 	add_child(soc_app)
 	await get_tree().process_frame
-	var ratios := {}
-	for node in soc_app.find_children("*", "ColorRect", true, false):
-		var bar := node as ColorRect
-		if bar.get_parent() is Panel and bar.anchor_right > 0.0 and bar.anchor_right < 1.0:
-			ratios[snappedf(bar.anchor_right, 0.01)] = true
-	_check(ratios.size() >= 4, "country bars are proportional")
+	# The map is the topology: segments, hosts and links from the state, and a
+	# click that opens the host's card with its actions.
+	var soc_maps: Array = soc_app.find_children("*", "AttackMap", true, false)
+	_check(soc_maps.size() == 1, "the SOC overview draws the topology map")
+	if soc_maps.size() == 1:
+		var topo_map := soc_maps[0] as AttackMap
+		var canvas := Vector2(640, 190)
+		topo_map.size = canvas
+		_check(topo_map._nodes.size() >= 3 and topo_map._links.size() > 0, "the map places hosts and links them")
+		var click_ip := ""
+		var click_at := Vector2.ZERO
+		for node in topo_map._nodes:
+			if String(node["kind"]) == "host":
+				click_ip = String(node["ip"])
+				click_at = (node["p"] as Vector2) * canvas
+				break
+		_check(click_ip != "", "a host sits on the map")
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.position = click_at
+		topo_map._gui_input(click)
+		_check(topo_map._selected == click_ip, "a click selects the host under the pointer")
+		await get_tree().process_frame
+		var saw_action := false
+		for node in soc_app.find_children("*", "Button", true, false):
+			if (node as Button).text.begins_with("Scan range"):
+				saw_action = true
+		_check(saw_action, "the picked host's card offers its actions")
 	soc_app.queue_free()
 	# The queue is live: triage and containment change the simulation.
 	var first_alert: Dictionary = OSState.alert_rows("New", "")[0]

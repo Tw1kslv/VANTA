@@ -19,6 +19,8 @@ var _remote_cwd := "/"
 var _log: VBoxContainer
 var _scroll: ScrollContainer
 var _entry: LineEdit
+# A command another app asked this shell to hold, ready to run.
+var initial_input := ""
 var _prompt_label: Label
 var _history: Array = []
 var _history_at := -1
@@ -108,6 +110,9 @@ func _ready() -> void:
 	drop.dropped.connect(_on_file_dropped)
 	add_child(drop)
 	_boot()
+	if initial_input != "":
+		_entry.text = initial_input
+		_entry.caret_column = initial_input.length()
 	_entry.call_deferred("grab_focus")
 
 func _header() -> Control:
@@ -901,26 +906,63 @@ func _hosts(args: Array) -> Dictionary:
 	out.append("")
 	return {"out": out, "err": ""}
 
+# The answer comes from the zone table, not from the asset list: a stale A
+# record resolves to the wrong address on purpose, and an address query is
+# answered from the host it belongs to.
 func _nslookup(args: Array) -> Dictionary:
 	if args.is_empty():
 		return {"out": [], "err": "nslookup: a name or address is required."}
-	var query := String(args[0])
+	var record_type := "A"
+	var query := ""
+	for raw in args:
+		var text := String(raw)
+		if text.begins_with("-type="):
+			record_type = text.substr(6).to_upper()
+		elif text.begins_with("-querytype="):
+			record_type = text.substr(11).to_upper()
+		elif text == "-type" or text == "-querytype":
+			continue
+		elif query == "":
+			query = text
+	if query == "":
+		return {"out": [], "err": "nslookup: a name or address is required."}
 	var servers := OSState.dns_servers.split(",", false)
 	var dns := String(servers[0]).strip_edges()
 	var out: Array = ["", "Server:  " + dns, "Address:  " + dns, "", "Non-authoritative answer:"]
-	var target := OSState.host_by_name(query)
-	if target.is_empty():
-		target = OSState.host_by_ip(query)
-	OSState.record_traffic(OSState.local_ip, dns, "DNS", "Standard query A " + query, 51000, 53, "0x0100")
-	if target.is_empty():
+	var by_ip := OSState.host_by_ip(query)
+	if not by_ip.is_empty() and record_type == "A":
+		OSState.record_traffic(OSState.local_ip, dns, "DNS", "Standard query PTR " + query, 51000, 53, "0x0100")
+		OSState.record_traffic(dns, OSState.local_ip, "DNS", "Standard query response PTR " + String(by_ip["fqdn"]), 53, 51000, "0x8180")
+		out.append("Name:    " + String(by_ip["fqdn"]))
+		out.append("Address:  " + String(by_ip["ip"]))
+		out.append("Aliases:  " + String(by_ip["hostname"]))
+		out.append("")
+		return {"out": out, "err": ""}
+	OSState.record_traffic(OSState.local_ip, dns, "DNS", "Standard query " + record_type + " " + query, 51000, 53, "0x0100")
+	if not OSState.DNS_TYPES.has(record_type):
+		OSState.record_traffic(dns, OSState.local_ip, "DNS", "Standard query response FORMERR " + query, 53, 51000, "0x8181")
+		out.append("*** " + dns + " can't answer " + query + ": type " + record_type + " is not served")
+		out.append("")
+		return {"out": out, "err": ""}
+	var record := OSState.dns_lookup(query, record_type)
+	if record.is_empty():
 		OSState.record_traffic(dns, OSState.local_ip, "DNS", "Standard query response NXDOMAIN " + query, 53, 51000, "0x8183")
 		out.append("*** " + dns + " can't find " + query + ": NXDOMAIN")
 		out.append("")
 		return {"out": out, "err": ""}
-	OSState.record_traffic(dns, OSState.local_ip, "DNS", "Standard query response A " + String(target["ip"]), 53, 51000, "0x8180")
-	out.append("Name:    " + String(target["fqdn"]))
-	out.append("Address:  " + String(target["ip"]))
-	out.append("Aliases:  " + String(target["hostname"]))
+	var value := String(record.get("value", ""))
+	OSState.record_traffic(dns, OSState.local_ip, "DNS", "Standard query response " + record_type + " " + value, 53, 51000, "0x8180")
+	out.append("Name:    " + String(record.get("query", query)))
+	match record_type:
+		"CNAME":
+			out.append("Canonical name: " + value)
+		"MX":
+			out.append("MX preference = " + str(int(record.get("priority", 10))) + ", mail exchanger = " + value)
+		"TXT":
+			out.append("Text:     " + value)
+		_:
+			out.append("Address:  " + value)
+			out.append("Aliases:  " + String(record.get("name", "")))
 	out.append("")
 	return {"out": out, "err": ""}
 

@@ -281,7 +281,9 @@ func _make_content(app_id: String, args: Dictionary):
 			am.initial_archive = String(args.get("archive", ""))
 			return am
 		"terminal":
-			return load("res://src/apps/terminal.gd").new()
+			var term = load("res://src/apps/terminal.gd").new()
+			term.initial_input = String(args.get("command", ""))
+			return term
 		"taskmgr":
 			return load("res://src/apps/task_manager.gd").new()
 		"compmgmt":

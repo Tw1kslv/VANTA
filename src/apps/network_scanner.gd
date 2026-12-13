@@ -241,6 +241,8 @@ func _finish_scan() -> void:
 		OSState.notify("Scan of " + _subnet + " runs outside the ACME scope. Nothing was collected.")
 		_build()
 		return
+	# A scan is what turns an unknown dot on the map into a host with a card.
+	OSState.discover_subnet(_subnet)
 	# The scan leaves packets behind: Packet Analyzer now shows the player's own
 	# discovery traffic instead of a canned capture.
 	for host in hosts:

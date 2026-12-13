@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-13 · Branch `main` · HEAD `3eca49d`, the Case File batch follows it
+Last updated: 2026-12-13 · Branch `main` · HEAD `ef99c25`, the topology batch follows it
 
 ---
 
@@ -64,6 +64,15 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
+- **Phase 2 of the fourth list is in.** The Attack Map is now the network:
+  `OSState.topology()` turns the pack's ranges, gateways, routers and hosts
+  into segments with links, a host is unknown until a discovery run reaches
+  it, and a hop exists only where the route table allows it. `nslookup`
+  answers from DNS zones (A, CNAME, MX, TXT) instead of the asset list, and
+  Halden carries a stale A record on purpose. Routing is a real table per
+  host: longest-prefix match, jump routes only usable on the jump host, and a
+  described range never reached by the default route. Save format is now **9**
+  (discovery is saved).
 - **Phase 1 of the fourth list is in.** The Case File app (`casefile`) shows
   the case overview, one merged timeline (event log, alerts, evidence, packets,
   mail) with a source filter, the evidence register with an integrity state,
@@ -74,13 +83,14 @@ Source plans (read for intent, not as a task list):
   client estates**, a web proxy inspector sits inside the Browser, segmented
   networks need a jump host, a config fix over SSH remediates the finding, and
   the launcher previews a pack and can import a community JSON file.
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **412 passes,
-  `FAILS=0`**; `tests/golden_path_check.tscn` **216 passes,
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **416 passes,
+  `FAILS=0`**; `tests/golden_path_check.tscn` **245 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
   `ENGAGEMENTS=6`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
-  **`PERF_FAILS=0`** (save 6 ms); `tests/locale_stress_check.tscn` was run with
-  the new app in its list and passed **`LOCALE_FAILS=0`**. The screenshot-diff
-  check was **not run**, and the app has not been seen on screen.
+  **`PERF_FAILS=0`** (session 34 ms, save 2 ms);
+  `tests/locale_stress_check.tscn` **`LOCALE_FAILS=0`**. The screenshot-diff
+  check was **not run**; the new map, the SOC card and `nslookup` have not been
+  seen on screen.
 - **Six packs, four worlds.** `VANTA-2026-0417` and `0433` are the ACME
   assessments; `0451` is the ACME incident; `0462` is Northgate Clinic
   (ransomware triage, 172.16.10.0/24), `0478` is Meridian Pay (API key leak,
@@ -94,8 +104,9 @@ Source plans (read for intent, not as a task list):
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
   shift summary. They have not been seen on a real GPU at another window size.
-- Save format is **8**. Triage, containment, finding validation, firewall
-  rules, scheduled tasks, the campaign and the Case File's hypotheses are saved. The report is scored, the
+- Save format is **9**. Triage, containment, finding validation, firewall
+  rules, scheduled tasks, the campaign, the Case File's hypotheses and the
+  hosts a scan has discovered are saved. The report is scored, the
   day advances only on request, and the case chain, terminal history and report
   review are saved.
 - Local playthrough 2026-12-08 (Windows host, 1920×1080, driven through
@@ -257,6 +268,21 @@ engagement packs, 25 interface strings**.
   and groups, network adapters, registry, storage partitions and the event log.
   Process lifecycle, service start/stop and policy changes are state changes
   other apps observe.
+- **Topology, discovery, DNS and routing.** `topology()` builds segments from
+  `net_subnets` (with the router host of each range), host rows with discovery,
+  isolation and blocked flags, the links inside a range and between routers
+  (a blocked route is a link with its reason), and the jump link into a range
+  entered through one host. `is_discovered()` treats the workstation's own
+  range as known from the previous pass; `discover_subnet()` writes the hosts a
+  scan finds, logs an event and saves them. `route_table()` derives on-link,
+  per-range and default rows from the interfaces plus a pack's `routes` key;
+  `route_choice()` does the longest-prefix match, refuses a jump route off the
+  jump host, and keeps the default route away from a described range.
+  `route_problem()` asks the table after the segment check. `dns_zones()`
+  derives an internal zone from the host list (A rows plus MX/TXT) and merges a
+  pack's `dns` zones, where a pack row replaces a derived row of the same name
+  and type; `dns_lookup()` follows a CNAME chain (four hops) and answers A,
+  CNAME, MX or TXT. `nslookup` prints the record, not the asset list.
 - **Network and remote hosts.** Hosts with role, OS, ports, power state; SSH and
   Remote Desktop create a *separate* remote session with its own accounts, log,
   wallpaper and filesystem. Remote sessions are built lazily and back-filled for
@@ -325,11 +351,11 @@ engagement packs, 25 interface strings**.
 - One save per mode: `user://session.save` (normal), `session.learning.save`,
   `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
   A sandbox experiment can never overwrite the live engagement.
-- `SAVE_VERSION = 8`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
+- `SAVE_VERSION = 9`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
   version at a time, adding the keys each build expects (objectives, reviewed,
   settings, learning assessments, onboarding, engagement, report review, case
-  steps, terminal history, then `soc`, `firewall`, `schedule`, `campaign` and
-  the Case File's `casefile` block)
+  steps, terminal history, then `soc`, `firewall`, `schedule`, `campaign`, the
+  Case File's `casefile` block and the `topology` block with discovered hosts)
   and keeping unknown keys. A file newer than the build is refused.
 - `tests/fixtures/save_v3.txt` and `save_v4.txt` are checked-in old-format
   saves, generated by `tools/make_save_fixtures.tscn` and loaded by the golden
@@ -442,6 +468,20 @@ engagement packs, 25 interface strings**.
   source is a new loop, not a second store. Only a hypothesis is authored, and
   it is saved with the case id it belongs to; the graph waits for the
   topology model in phase 2 instead of inventing edges from names.
+- **The map is a reading of the topology, not a model of its own.** Segments,
+  gateways, hosts, links and discovery all come from `topology()`, and the
+  links come from the same `route_problem()` the terminal uses. A second graph
+  built from host names would drift from the machine within one batch.
+- **Discovery is state.** An unknown dot is a host no scan has reached, saved
+  with the shift, so the map fills as the player works and a reload keeps it.
+  The workstation's range is known from the previous pass (the seeded
+  `network_scan.txt` says so); a client range is not.
+- **A DNS answer is not proof of a host.** `nslookup` prints the record, so a
+  stale A row is visible as a wrong address instead of being corrected by the
+  asset list. That is the lesson the Halden pack carries.
+- **Reachability follows the table.** Longest-prefix match, a jump route usable
+  only on the jump host, and no default route into a described range: three
+  small rules that make a refused SSH connect the same decision the map draws.
 - **A capture is a file plus an evidence row.** The PNG goes to
   `user://captures` and the row cites the absolute path, so the report can be
   checked against something that exists.
@@ -585,6 +625,13 @@ manual screenshot job.
 - **The screenshot baseline is 8.2 MB of PNGs.** It is committed on purpose;
   if the repository size becomes a problem, capture at 1280×720 instead of
   dropping the comparison.
+- **The topology map has not been seen.** The segment columns, host dots,
+  link colours, labels, the picked-host card and its actions have run only in
+  the headless harness. Placement, label overlap and contrast at a real window
+  size are unchecked, and no capture round was run in this batch.
+- **The DNS answers were checked by state, not by eye.** `nslookup`, the CNAME
+  chain and the MX/TXT rows are proven by the golden path and the validator;
+  the terminal output has not been read on screen.
 - **The Case File has not been seen.** Its four views, the merged timeline,
   the register and the hypothesis buttons have run only in the headless
   harness; no capture was taken in this batch. The relationship graph named in
@@ -647,9 +694,10 @@ blue-team victory condition and the three new worlds.
 `plans/Next-Improvements-Plan.md`. It picks seven phases — Case File, network
 topology and DNS, domain and shares, detection rules and events, recovery and
 cloud, shared internet and OS depth, then polish and the `OSState` split — and
-says why sections 15, 16, 17 and most of 14 are not planned. **Phase 1 (the
-Case File app) is done.** Phase 2 (the topology map, DNS records and routing)
-is the next batch. Nothing else in the plan is built.
+says why sections 15, 16, 17 and most of 14 are not planned. **Phases 1 (the
+Case File app) and 2 (topology, DNS and routing) are done.** Phase 3 (domain,
+Active Directory and network shares) is the next batch. Nothing else in the
+plan is built.
 
 1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
@@ -729,6 +777,45 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-13 — Phase 2: the network is the map**
+Built the second phase of `plans/Next-Improvements-Plan.md`. The fake attack
+map became the machine's own topology, and the answer to a DNS query stopped
+being whatever the asset list said.
+
+1. **Topology state.** `topology()` (segments with their router, host rows with
+   discovery, isolation and blocked flags, in-range links, router links with
+   their refusal reason, jump links), `segment_router()`, `internal_range()`.
+2. **Discovery.** `is_discovered()` and `discover_subnet()`; the workstation's
+   range is known from the previous pass, a client range is not. The Network
+   Scanner now records what it finds. Saved in the `topology` block.
+3. **Routing.** `route_table()` (on-link, per-range, default, plus a pack's
+   `routes` key) and `route_choice()` with longest-prefix match. A jump route
+   works only on the jump host, and a described range is never reached through
+   the default route. `route_problem()` asks the table.
+4. **DNS.** `dns_zones()` derives an internal zone from the hosts and merges a
+   pack's `dns` zones; `dns_lookup()` answers A, CNAME, MX and TXT and follows
+   a CNAME chain. `nslookup` reads the record table, and `-type=` is accepted.
+   Halden carries a stale `files` A record on purpose; Meridian adds a correct
+   external zone.
+5. **Map and card.** `attack_map.gd` draws segment columns, router and host
+   nodes, unknown hosts as hollow dots, containment and refusals in their own
+   colour, and a travelling packet only on a link the capture recorded. A
+   click emits `host_picked`; SOC Sentinel shows the host card with Open
+   desktop, SSH (a terminal window holding the command) and Scan range.
+6. **Save.** `SAVE_VERSION` 8 → 9; `_reset_session()` clears discovery,
+   `_migrate_step(from < 9)` adds an empty block. Golden path proves the
+   8 → 9 path and a discovery round trip.
+7. **Content and validation.** The validator checks network CIDRs, gateway
+   membership, unique ranges, host-in-network, jump hosts outside the range
+   they open, DNS row shape and pack routes.
+
+Checks run at HEAD: validator `CONTENT_FAILS=0 ENGAGEMENTS=6 STRINGS=25
+WARNINGS=0`; golden **245 passes, `GOLDEN_FAILS=0`**; harness **416 passes,
+`FAILS=0`**, no script errors; locale **`LOCALE_FAILS=0`**; perf
+**`PERF_FAILS=0`** (session 34 ms, save 2 ms). **Unverified:** the map, the
+host card and the new `nslookup` output have not been viewed (no capture
+round), and the screenshot-diff check was not run.
 
 **2026-12-13 — Phase 1: the Case File**
 Built the first phase of `plans/Next-Improvements-Plan.md`. The new app joins

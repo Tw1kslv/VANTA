@@ -30,6 +30,7 @@ var _selected := ""
 var _search_text := ""
 var _search_mode := "logs"
 var _results: VBoxContainer
+var _map_host := ""
 var _busy := false
 
 func _ready() -> void:
@@ -375,37 +376,83 @@ func _on_alert_picked(id: String) -> void:
 	_selected = id
 	show_view("alerts")
 
+# The map is drawn from the same topology the terminal routes through, so a
+# segment, a gateway or a refusal to reach a host is the real rule.
 func _attack_panel() -> Control:
 	var v := _card("")
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	var t := Ui.label("Real-time Attack Map", 12, Ui.TEXT)
+	var t := Ui.label("Network topology", 12, Ui.TEXT)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	head.add_child(Ui.pill("Last 24 Hours", DIM))
+	var known := 0
+	var unknown := 0
+	var segment_count := 0
+	for raw in (OSState.topology()["segments"] as Array):
+		var segment: Dictionary = raw
+		known += int(segment.get("known", 0))
+		unknown += int(segment.get("unknown", 0))
+		segment_count += 1
+	head.add_child(Ui.pill(str(segment_count) + " segments", DIM))
+	head.add_child(Ui.pill(str(known) + " known · " + str(unknown) + " unknown", Ui.ACCENT))
 	var map := AttackMap.new()
-	map.custom_minimum_size = Vector2(0, 120)
+	map.custom_minimum_size = Vector2(0, 190)
+	map.host_picked.connect(_on_map_pick)
 	v.add_child(map)
-	for pair in [["United States", 256, 1.0], ["Russia", 142, 0.55], ["China", 98, 0.38], ["Netherlands", 64, 0.25], ["Germany", 42, 0.16]]:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		v.add_child(row)
-		var name_label := Ui.label(String(pair[0]), 10, DIM)
-		name_label.custom_minimum_size = Vector2(96, 0)
-		row.add_child(name_label)
-		var track := Panel.new()
-		track.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.06), 3))
-		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		track.custom_minimum_size = Vector2(0, 6)
-		track.clip_contents = true
-		row.add_child(track)
-		var bar := ColorRect.new()
-		bar.color = Color(Ui.DANGER.r, Ui.DANGER.g, Ui.DANGER.b, 0.8)
-		bar.anchor_right = float(pair[2])
-		bar.anchor_bottom = 1.0
-		track.add_child(bar)
-		row.add_child(Ui.label(str(pair[1]), 10, Ui.TEXT))
+	v.add_child(_map_detail())
 	return _panel(v)
+
+func _on_map_pick(ip: String) -> void:
+	_map_host = ip
+	_rebuild()
+
+func _map_detail() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	if _map_host == "":
+		var hint := Ui.label("Click a host for its card. Unknown dots are ranges a scan has not reached yet.", 10, DIM)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(hint)
+		return row
+	var host := OSState.host_by_ip(_map_host)
+	if host.is_empty():
+		row.add_child(Ui.label(_map_host + " is a gateway address with no managed host.", 10, DIM))
+		return row
+	var ip := String(host["ip"])
+	var discovered := OSState.is_discovered(ip)
+	var who := Ui.label(String(host["hostname"]) + " · " + String(host["role"]) if discovered else "Unknown host at " + ip, 10, Ui.TEXT)
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(who)
+	var actions := OSState.host_actions(ip)
+	for raw in actions:
+		var action: Dictionary = raw
+		row.add_child(_map_action(String(action["label"]), String(action["id"]), ip))
+	return row
+
+func _map_action(text: String, action: String, ip: String) -> Button:
+	var b := Ui.flat_button(text + "  ›", 10)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(_run_map_action.bind(action, ip))
+	return b
+
+func _run_map_action(action: String, ip: String) -> void:
+	var host := OSState.host_by_ip(ip)
+	match action:
+		"rdp":
+			_open_app("rdp", {"ip": ip})
+		"ssh":
+			var users: Array = host.get("users", [])
+			var user := String(users[0]) if not users.is_empty() else "admin"
+			_open_app("terminal", {"command": "ssh " + user + "@" + String(host.get("hostname", ip))})
+		"scan":
+			var cidr := String(host.get("subnet", ""))
+			var found := OSState.discover_subnet(cidr)
+			if found > 0:
+				OSState.notify("Discovery found " + str(found) + " new host(s) on " + cidr)
+			else:
+				OSState.notify("Every host on " + cidr + " was already known.")
+			_rebuild()
 
 func _containment_card() -> Control:
 	var v := _card("")

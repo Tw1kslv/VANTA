@@ -160,7 +160,7 @@ func _ready() -> void:
 	_check(OSState.save_game(), "the SOC surface saves")
 	OSState.session_ready = false
 	_check(OSState.load_game(), "a format 7 save loads")
-	_check(int(OSState._payload()["version"]) == 8, "the save format is 8")
+	_check(int(OSState._payload()["version"]) == 9, "the save format is 9")
 	_check(OSState.is_ip_blocked("198.51.100.77"), "a blocked address survives a reload")
 	_check(String(OSState.alert_by_id(queued_id)["status"]) == "Investigating", "triage survives a reload")
 
@@ -175,6 +175,25 @@ func _ready() -> void:
 	_check(OSState.save_upgraded_from == 7, "the format 7 upgrade is reported")
 	_check(OSState.case_hypotheses().is_empty(), "an upgraded save starts with no hypotheses")
 	_check(OSState.is_ip_blocked("198.51.100.77"), "an upgraded save keeps its containment")
+
+	# Format 9 adds discovery. A range a scan reached survives a reload; a
+	# format 8 save opens with no client range scanned yet.
+	_check(not OSState.is_discovered("10.20.8.10"), "the client range starts unknown")
+	_check(OSState.discover_subnet("10.20.8.0/24") >= 1, "a scan finds the client range")
+	_check(OSState.is_discovered("10.20.8.10"), "discovery makes a client host known")
+	_check(OSState.save_game(), "the session with discovery saves")
+	OSState.session_ready = false
+	_check(OSState.load_game(), "the save with discovery loads")
+	_check(OSState.is_discovered("10.20.8.10"), "discovery survives a reload")
+	var v8: Dictionary = OSState._payload()
+	v8["version"] = 8
+	v8.erase("topology")
+	_write_save("normal", v8)
+	OSState.session_ready = false
+	_check(OSState.load_game(), "a format 8 save opens")
+	_check(OSState.save_upgraded_from == 8, "the format 8 upgrade is reported")
+	_check(not OSState.is_discovered("10.20.8.10"), "an upgraded save starts with no scanned range")
+	_check(OSState.is_ip_blocked("198.51.100.77"), "a format 8 save keeps its containment")
 
 	# The campaign runs on the clock, not on a script.
 	var campaign_minutes := OSState.shift_minutes
@@ -406,6 +425,33 @@ func _ready() -> void:
 	_check(not OSState.ip_in_cidr("10.50.4.10", "10.50.99.0/24"), "a neighbour range does not match")
 	_check(OSState.route_problem("10.20.4.17", "10.50.99.10") != "", "the staging range is not routed from the desk")
 	_check(OSState.route_problem("10.50.4.20", "10.50.99.10") == "", "the app host is the way into staging")
+	# Phase 2: the map is the network. Segments, discovery, route tables and
+	# DNS are state the terminal and the map read from the same place.
+	var topo: Dictionary = OSState.topology()
+	_check((topo["segments"] as Array).size() >= 3, "the topology lists every segment")
+	_check((topo["links"] as Array).size() > 0, "the topology links its hosts")
+	var staging: Dictionary = {}
+	for raw in (topo["segments"] as Array):
+		if String((raw as Dictionary)["cidr"]) == "10.50.99.0/24":
+			staging = raw
+	_check(not staging.is_empty(), "the staging range is its own segment")
+	_check(int(staging.get("unknown", 0)) >= 1, "a range no scan reached starts unknown")
+	_check(not OSState.is_discovered("10.50.99.10"), "the staging database is unknown before discovery")
+	_check(OSState.discover_subnet("10.50.99.0/24") >= 1, "a scan reveals the staging host")
+	_check(OSState.is_discovered("10.50.99.10"), "the staging database is known after discovery")
+	_check(OSState.discover_subnet("10.50.99.0/24") == 0, "a second scan finds nothing new")
+	var table := OSState.route_table("mer-gw-01")
+	_check(table.size() >= 2, "a router carries a route table")
+	var jump_row := false
+	for raw in table:
+		if String((raw as Dictionary)["network"]) == "10.50.99.0/24":
+			jump_row = String((raw as Dictionary)["via"]) == "mer-app-01"
+	_check(jump_row, "the staging route names its jump host")
+	_check(String(OSState.route_choice("10.50.4.20", "10.50.99.10")["problem"]) == "", "the app host's table carries the staging route")
+	_check(String(OSState.route_choice("10.20.4.17", "10.50.99.10")["problem"]) != "", "the desk table has no route into staging")
+	var internal := OSState.dns_lookup("mer-app-01")
+	_check(String(internal.get("value", "")) == "10.50.4.20", "the internal zone answers a host name")
+	_check(OSState.dns_lookup("missing-host").is_empty(), "an unknown name has no record")
 	var probe := OSState.validate_vuln("VANTA-203")
 	_check(bool(probe.get("ok", false)), "a staged finding validates from the app host")
 	_check(bool(OSState.confirm_vuln("VANTA-203").get("ok", false)), "a validated staged finding is confirmed")
@@ -438,6 +484,21 @@ func _ready() -> void:
 	OSState.contain("host", "recv-03")
 	OSState.toggle_scheduled_task("telemetry", false)
 	_check(OSState.incident_contained(), "the clinic incident closes on its own host")
+
+	# The insider pack carries a DNS zone with a stale record. The answer is the
+	# record, not the asset list, so the wrong address is visible in nslookup.
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.start_session({"name": "Rae Okafor", "role": "SOC Analyst", "mode": "normal", "engagement": "VANTA-2026-0485"})
+	var stale := OSState.dns_lookup("files.halden.example")
+	_check(String(stale.get("value", "")) == "192.168.50.99", "a stale A record answers with its own address")
+	_check(String(OSState.host_by_name("hal-fs-01").get("ip", "")) == "192.168.50.20", "the real file server sits elsewhere")
+	var mx := OSState.dns_lookup("halden.example", "MX")
+	_check(String(mx.get("type", "")) == "MX" and String(mx.get("value", "")) == "mail.halden.example", "an MX record resolves")
+	var txt := OSState.dns_lookup("halden.example", "TXT")
+	_check(String(txt.get("type", "")) == "TXT" and String(txt.get("value", "")).contains("spf1"), "a TXT record resolves")
+	var alias := OSState.dns_lookup("portal.halden.example", "A")
+	_check(String(alias.get("value", "")) == "192.168.50.60", "a CNAME chain reaches its address")
 
 	# A community pack is checked before it joins the list.
 	DirAccess.make_dir_recursive_absolute(EngagementCatalog.custom_dir())

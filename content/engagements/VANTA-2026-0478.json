@@ -836,6 +836,18 @@
 		"reviews": "Q4 review: meets expectations",
 		"streak": "4 assessments delivered without a scope breach"
 	},
+	"dns": [
+		{
+			"zone": "meridianpay.example",
+			"records": [
+				{"name": "@", "type": "MX", "value": "mail.meridianpay.example", "priority": 10, "ttl": 3600},
+				{"name": "@", "type": "TXT", "value": "v=spf1 include:_spf.meridianpay.example -all", "ttl": 3600},
+				{"name": "www", "type": "A", "value": "10.50.4.30", "ttl": 300},
+				{"name": "mail", "type": "A", "value": "10.50.4.30", "ttl": 3600},
+				{"name": "portal", "type": "CNAME", "value": "www.meridianpay.example", "ttl": 300}
+			]
+		}
+	],
 	"segments": [
 		{
 			"cidr": "10.50.99.0/24",

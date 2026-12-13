@@ -114,6 +114,18 @@ func _ready() -> void:
 			continue
 		var nets: Array = data.get("networks", [])
 		_check(not nets.is_empty(), pack_id + " scenario describes its networks")
+		# A network is a range, a name and a gateway inside it. A duplicate
+		# range would make two segment columns share one set of hosts.
+		var known_nets: Dictionary = {}
+		for raw_net in nets:
+			var net: Dictionary = raw_net
+			var cidr := String(net.get("cidr", ""))
+			var net_gateway := String(net.get("gateway", ""))
+			_check(cidr.contains("/") and OSState.valid_ipv4(cidr.get_slice("/", 0)), "%s network has a CIDR: %s" % [pack_id, cidr])
+			_check(not known_nets.has(cidr), "%s network range is unique: %s" % [pack_id, cidr])
+			known_nets[cidr] = true
+			_check(String(net.get("name", "")).strip_edges() != "", pack_id + " network " + cidr + " has a name")
+			_check(OSState.valid_ipv4(net_gateway) and OSState.ip_in_cidr(net_gateway, cidr), "%s network %s has a gateway inside it: %s" % [pack_id, cidr, net_gateway])
 		var host_list: Array = data.get("hosts", [])
 		_check(host_list.size() >= 5, pack_id + " scenario carries hosts")
 		var known_ips: Dictionary = {}
@@ -125,6 +137,11 @@ func _ready() -> void:
 			known_ips[ip] = true
 			_check(String(h.get("hostname", "")) != "", pack_id + " host " + ip + " has a hostname")
 			_check(not (h.get("ports", []) as Array).is_empty(), pack_id + " host " + ip + " has ports")
+			# A host outside every described range would land in a segment the
+			# map cannot draw and the router cannot reach.
+			var host_subnet := String(h.get("subnet", ""))
+			_check(known_nets.has(host_subnet), "%s host %s sits in a network the pack describes" % [pack_id, ip])
+			_check(OSState.ip_in_cidr(ip, host_subnet), "%s host %s sits inside its own network" % [pack_id, ip])
 		var findings: Array = data.get("vulnerabilities", [])
 		_check(not findings.is_empty(), pack_id + " scenario carries findings")
 		# The probe table is pack data now, so the validator reads the file
@@ -187,6 +204,41 @@ func _ready() -> void:
 					if String((raw_h as Dictionary).get("hostname", "")) == String(raw_via):
 						via_ok = true
 				_check(via_ok, "%s segment is reached through a host in the pack: %s" % [pack_id, String(raw_via)])
+			for raw_via in (segment.get("via", []) as Array):
+				for raw_h in host_list:
+					if String((raw_h as Dictionary).get("hostname", "")) == String(raw_via):
+						_check(String((raw_h as Dictionary).get("subnet", "")) != String(segment.get("cidr", "")), "%s jump host %s is outside the range it opens" % [pack_id, String(raw_via)])
+		# A DNS table answers nslookup, so every row must be one of the four
+		# served types and an A row must be an address.
+		for raw_zone in (data.get("dns", []) as Array):
+			var zone: Dictionary = raw_zone
+			var zone_name := String(zone.get("zone", ""))
+			_check(zone_name.contains("."), "%s DNS zone has a dotted name: " + zone_name)
+			var records: Array = zone.get("records", [])
+			_check(not records.is_empty(), pack_id + " DNS zone " + zone_name + " carries records")
+			for raw_record in records:
+				var record: Dictionary = raw_record
+				var record_type := String(record.get("type", ""))
+				var value := String(record.get("value", ""))
+				_check(OSState.DNS_TYPES.has(record_type), "%s DNS row uses a served type: %s" % [pack_id, record_type])
+				_check(String(record.get("name", "")).strip_edges() != "", "%s DNS row has a name: %s" % [pack_id, zone_name])
+				_check(value.strip_edges() != "", "%s DNS %s row has a value" % [pack_id, record_type])
+				if record_type == "A":
+					_check(OSState.valid_ipv4(value), "%s A record is an address: %s" % [pack_id, value])
+				if record_type == "MX":
+					_check(int(record.get("priority", 10)) > 0, pack_id + " MX record has a preference")
+		# A pack route is added to a host's table, so both ends must exist.
+		for raw_route in (data.get("routes", []) as Array):
+			var route: Dictionary = raw_route
+			var route_host := String(route.get("host", ""))
+			var route_ok := known_ips.has(route_host)
+			for raw_h in host_list:
+				if String((raw_h as Dictionary).get("hostname", "")) == route_host:
+					route_ok = true
+			_check(route_ok, "%s route sits on a host in the pack: %s" % [pack_id, route_host])
+			_check(String(route.get("network", "")).contains("/"), pack_id + " route has a network")
+			var route_gateway := String(route.get("gateway", ""))
+			_check(route_gateway == "" or OSState.valid_ipv4(route_gateway), "%s route gateway is an address: %s" % [pack_id, route_gateway])
 		# A hidden port on a host the pack does not own would never be found.
 		var scan_extras: Dictionary = data.get("scan_extras", {})
 		_check(not scan_extras.is_empty(), pack_id + " scenario hides high ports for the full scan")

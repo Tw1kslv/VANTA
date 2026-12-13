@@ -811,6 +811,17 @@ func route_problem(from_ip: String, to_ip: String) -> String:
 		if via.is_empty():
 			return "no route to host " + to_ip + " (" + cidr + " is a separate segment)"
 		return "no route to host " + to_ip + " (" + cidr + " is reached through " + ", ".join(PackedStringArray(via)) + ")"
+	# A route leaves through the table the host actually has, so a host with no
+	# route to the range is refused by the same code the map draws.
+	var choice := route_choice(from_ip, to_ip)
+	return String(choice.get("problem", ""))
+
+func segment_via(cidr: String) -> String:
+	for raw in (pack_value("segments", []) as Array):
+		var segment: Dictionary = raw
+		if String(segment.get("cidr", "")) == cidr:
+			var via: Array = segment.get("via", [])
+			return String(via[0]) if not via.is_empty() else ""
 	return ""
 
 func ip_in_cidr(ip: String, cidr: String) -> bool:
@@ -828,6 +839,361 @@ func ip_in_cidr(ip: String, cidr: String) -> bool:
 		base_num = base_num * 256 + int(b[i])
 	var mask := 0 if bits <= 0 else (0xFFFFFFFF << (32 - bits)) & 0xFFFFFFFF
 	return (ip_num & mask) == (base_num & mask)
+
+# --- Topology, discovery, DNS and routing -------------------------------
+# Everything the map and nslookup show comes from this block. It reads the
+# hosts, subnets and segments the rest of the machine already uses, so the
+# picture and the terminal cannot disagree.
+
+const DNS_TYPES := ["A", "CNAME", "MX", "TXT"]
+
+func desk_subnet() -> String:
+	for raw in net_subnets:
+		var subnet: Dictionary = raw
+		var cidr := String(subnet.get("cidr", ""))
+		if cidr != "" and ip_in_cidr(local_ip, cidr):
+			return cidr
+	return ""
+
+func is_discovered(ip: String) -> bool:
+	var host := host_by_ip(ip)
+	if host.is_empty():
+		return false
+	if discovered_ips.has(ip):
+		return true
+	return String(host.get("subnet", "")) == desk_subnet()
+
+# A discovery run is state, not a message: the hosts it reaches stay known for
+# the rest of the shift and in the save.
+func discover_subnet(cidr: String) -> int:
+	_build_cyber()
+	if cidr == "":
+		return 0
+	var fresh := 0
+	for raw in hosts:
+		var host: Dictionary = raw
+		var ip := String(host["ip"])
+		if not ip_in_cidr(ip, cidr):
+			continue
+		if is_discovered(ip):
+			continue
+		discovered_ips.append(ip)
+		fresh += 1
+	if fresh > 0:
+		log_event("Network", 1006, "Information", machine_name, "Discovery found " + str(fresh) + " new host(s) on " + cidr + ".", true)
+		evidence_changed.emit()
+	return fresh
+
+# The host that routes for a range: a gateway, firewall or router in it.
+func segment_router(cidr: String) -> Dictionary:
+	for raw in hosts:
+		var host: Dictionary = raw
+		if String(host.get("subnet", "")) != cidr:
+			continue
+		var role := String(host.get("role", "")).to_lower()
+		if role.contains("gateway") or role.contains("firewall") or role.contains("router"):
+			return host
+	return {}
+
+func _segment_gateway(cidr: String) -> String:
+	for raw in net_subnets:
+		var subnet: Dictionary = raw
+		if String(subnet.get("cidr", "")) == cidr:
+			return String(subnet.get("gateway", ""))
+	return ""
+
+# Two sources: the interfaces the host really has (on-link, default) and a
+# pack's own rows, so a world can add or hide a route without new code.
+func route_table(host_ref: String) -> Array:
+	_build_cyber()
+	var host := host_by_name(host_ref)
+	if host.is_empty():
+		host = host_by_ip(host_ref)
+	var own := String(host.get("subnet", ""))
+	var rows: Array = []
+	if own != "":
+		rows.append({"network": own, "gateway": "On-link", "interface": "Ethernet", "metric": 0, "state": "up", "via": ""})
+	for raw in net_subnets:
+		var subnet: Dictionary = raw
+		var cidr := String(subnet.get("cidr", ""))
+		if cidr == "" or cidr == own:
+			continue
+		var via := segment_via(cidr)
+		rows.append({
+			"network": cidr,
+			"gateway": String(subnet.get("gateway", "")),
+			"interface": "Ethernet",
+			"metric": 25 if via != "" else 10,
+			"state": "jump" if via != "" else "up",
+			"via": via,
+		})
+	var default_gateway := _segment_gateway(own)
+	if default_gateway != "":
+		rows.append({"network": "0.0.0.0/0", "gateway": default_gateway, "interface": "Ethernet", "metric": 50, "state": "up", "via": ""})
+	var name := String(host.get("hostname", ""))
+	var ip := String(host.get("ip", ""))
+	for raw in (pack_value("routes", []) as Array):
+		var route: Dictionary = raw
+		var target := String(route.get("host", ""))
+		if target != name and target != ip:
+			continue
+		default_gateway = String(route.get("gateway", ""))
+		rows.append({
+			"network": String(route.get("network", "")),
+			"gateway": default_gateway if default_gateway != "" else "On-link",
+			"interface": String(route.get("interface", "Ethernet")),
+			"metric": int(route.get("metric", 5)),
+			"state": "up",
+			"via": "",
+		})
+	return rows
+
+# The most specific range the pack describes that holds the address.
+func internal_range(ip: String) -> String:
+	var best := ""
+	var best_bits := -1
+	for raw in net_subnets:
+		var cidr := String((raw as Dictionary).get("cidr", ""))
+		if cidr == "" or not ip_in_cidr(ip, cidr):
+			continue
+		var bits := int(cidr.get_slice("/", 1))
+		if bits > best_bits:
+			best = cidr
+			best_bits = bits
+	return best
+
+# Longest-prefix match, as a router does it: the most specific network wins.
+# A described range is reached by its own route, never by the default route.
+func route_choice(from_ip: String, to_ip: String) -> Dictionary:
+	var table := route_table(from_ip)
+	var best: Dictionary = {}
+	var best_bits := -1
+	var from_host := host_by_ip(from_ip)
+	for raw in table:
+		var row: Dictionary = raw
+		# A jump route is only usable on the jump host itself.
+		if String(row.get("state", "")) == "jump":
+			var via := String(row.get("via", ""))
+			if via != "" and String(from_host.get("hostname", "")) != via:
+				continue
+		var network := String(row.get("network", ""))
+		if network == "" or not ip_in_cidr(to_ip, network):
+			continue
+		if network == "0.0.0.0/0" and internal_range(to_ip) != "":
+			continue
+		var bits := int(network.get_slice("/", 1)) if network.contains("/") else 32
+		if bits > best_bits:
+			best = row
+			best_bits = bits
+	if best.is_empty():
+		return {"problem": "no route to host " + to_ip, "rows": table}
+	return {"problem": "", "row": best, "rows": table}
+
+# Segments, gateways, hosts and the links between them, with discovery and
+# containment applied. The map is a reading of this, not a second model.
+func topology() -> Dictionary:
+	_build_cyber()
+	var segments: Array = []
+	var host_rows: Array = []
+	var routers: Array = []
+	for raw in net_subnets:
+		var subnet: Dictionary = raw
+		var cidr := String(subnet.get("cidr", ""))
+		var router := segment_router(cidr)
+		var rows: Array = []
+		var known := 0
+		for raw_host in hosts_on(cidr):
+			var host: Dictionary = raw_host
+			var ip := String(host["ip"])
+			var discovered := is_discovered(ip)
+			if discovered:
+				known += 1
+			var row := {
+				"ip": ip,
+				"hostname": String(host["hostname"]),
+				"role": String(host.get("role", "")),
+				"os": String(host.get("os", "")),
+				"subnet": cidr,
+				"state": String(host.get("state", "online")),
+				"discovered": discovered,
+				"isolated": is_host_isolated(String(host["hostname"])),
+				"blocked": is_ip_blocked(ip),
+				"services": open_ports(ip).size(),
+				"router": not router.is_empty() and String(router["ip"]) == ip,
+			}
+			rows.append(row)
+			host_rows.append(row)
+		var gateway := String(subnet.get("gateway", ""))
+		segments.append({
+			"cidr": cidr,
+			"name": String(subnet.get("name", cidr)),
+			"gateway": gateway,
+			"vlan": int(subnet.get("vlan", 0)),
+			"purpose": String(subnet.get("purpose", "")),
+			"router": String(router.get("hostname", "")),
+			"router_ip": String(router.get("ip", "")),
+			"known": known,
+			"unknown": rows.size() - known,
+			"hosts": rows,
+			"reach": route_problem(local_ip, gateway) if gateway != "" else "",
+		})
+		if not router.is_empty():
+			routers.append({
+				"hostname": String(router["hostname"]),
+				"ip": String(router["ip"]),
+				"segment": cidr,
+				"routes": route_table(String(router["hostname"])),
+			})
+	var links: Array = []
+	for raw in segments:
+		var seg: Dictionary = raw
+		var anchor := String(seg["router_ip"]) if String(seg["router_ip"]) != "" else String(seg["gateway"])
+		for raw_host in (seg["hosts"] as Array):
+			var host_row: Dictionary = raw_host
+			if String(host_row["ip"]) == anchor:
+				continue
+			var state := "up"
+			if bool(host_row["isolated"]):
+				state = "isolated"
+			elif bool(host_row["blocked"]):
+				state = "blocked"
+			elif not bool(host_row["discovered"]):
+				state = "unknown"
+			links.append({"from": anchor, "to": String(host_row["ip"]), "kind": "host", "state": state, "reason": ""})
+	# A router pairs with a router only when its own table reaches the other
+	# segment; the map draws the refusal instead of a hopeful line.
+	for raw_a in routers:
+		var a: Dictionary = raw_a
+		for raw_b in routers:
+			var b: Dictionary = raw_b
+			if String(a["ip"]) == String(b["ip"]) or String(a["segment"]) == String(b["segment"]):
+				continue
+			if String(a["ip"]) > String(b["ip"]):
+				continue
+			var problem := route_problem(String(a["ip"]), String(b["ip"]))
+			links.append({"from": String(a["ip"]), "to": String(b["ip"]), "kind": "route", "state": "up" if problem == "" else "blocked", "reason": problem})
+	# A range with no router of its own is entered through a jump host, and the
+	# map names that host instead of pretending the range is local.
+	for raw in segments:
+		var seg2: Dictionary = raw
+		if String(seg2["router_ip"]) != "" or String(seg2["reach"]) == "":
+			continue
+		var via_name := segment_via(String(seg2["cidr"]))
+		var via_host := host_by_name(via_name)
+		if via_host.is_empty():
+			continue
+		links.append({"from": String(via_host["ip"]), "to": String(seg2["gateway"]), "kind": "jump", "state": "jump", "reason": "via " + via_name})
+	return {"segments": segments, "hosts": host_rows, "routers": routers, "links": links}
+
+# What the map's card may do with a host. A range that no scan reached can
+# only be scanned; a known host can be opened or scanned again.
+func host_actions(ip: String) -> Array:
+	_build_cyber()
+	if host_by_ip(ip).is_empty():
+		return []
+	var out: Array = []
+	if not is_discovered(ip):
+		out.append({"id": "scan", "label": "Scan range"})
+		return out
+	out.append({"id": "rdp", "label": "Open desktop"})
+	out.append({"id": "ssh", "label": "SSH"})
+	out.append({"id": "scan", "label": "Scan range"})
+	return out
+
+# --- DNS -----------------------------------------------------------------
+# The internal zone is derived from the asset list, so a new host gets a record
+# for free. A pack can add zones and rows, and a stale row is allowed on
+# purpose: an answer is not proof that a host is there.
+func dns_zones() -> Array:
+	_build_cyber()
+	var zones: Dictionary = {}
+	var internal: Array = []
+	for raw in hosts:
+		var host: Dictionary = raw
+		internal.append({"name": String(host["hostname"]), "type": "A", "value": String(host["ip"]), "ttl": 3600})
+	var mail_host: Dictionary = {}
+	for raw in hosts:
+		var host: Dictionary = raw
+		if String(host.get("role", "")).to_lower().contains("mail") and mail_host.is_empty():
+			mail_host = host
+	if not mail_host.is_empty():
+		internal.append({"name": "@", "type": "MX", "value": String(mail_host["fqdn"]), "priority": 10, "ttl": 3600})
+		internal.append({"name": "@", "type": "TXT", "value": "v=spf1 mx -all", "ttl": 3600})
+	zones[domain.to_lower()] = internal
+	for raw in (pack_value("dns", []) as Array):
+		var entry: Dictionary = raw
+		var zone_name := String(entry.get("zone", "")).to_lower()
+		if zone_name == "":
+			continue
+		var records: Array = zones.get(zone_name, [])
+		for raw_record in (entry.get("records", []) as Array):
+			var record: Dictionary = raw_record
+			var slot := -1
+			for i in range(records.size()):
+				var existing: Dictionary = records[i]
+				if String(existing.get("name", "")) == String(record.get("name", "")) and String(existing.get("type", "")) == String(record.get("type", "")):
+					slot = i
+			if slot >= 0:
+				records[slot] = record.duplicate(true)
+			else:
+				records.append(record.duplicate(true))
+		zones[zone_name] = records
+	var out: Array = []
+	for key in zones.keys():
+		out.append({"zone": String(key), "records": zones[key]})
+	out.sort_custom(_zone_before)
+	return out
+
+func _zone_before(a: Dictionary, b: Dictionary) -> bool:
+	return String(a["zone"]) < String(b["zone"])
+
+func _dns_record(records: Array, fqdn: String, zone_name: String, record_type: String) -> Dictionary:
+	for raw in records:
+		var record: Dictionary = raw
+		if String(record.get("type", "")) != record_type:
+			continue
+		var name := String(record.get("name", ""))
+		var full := zone_name if name == "@" else name.to_lower() + "." + zone_name
+		if full == fqdn:
+			return record.duplicate(true)
+	return {}
+
+# A short name is looked up inside the internal zone, a dotted name is taken as
+# written. CNAME chains stop after four hops, like a resolver.
+func dns_lookup(query: String, record_type: String = "A") -> Dictionary:
+	var text := query.strip_edges().to_lower()
+	if text == "":
+		return {}
+	if not text.contains("."):
+		text = text + "." + domain.to_lower()
+	for raw in dns_zones():
+		var zone: Dictionary = raw
+		var zone_name := String(zone["zone"])
+		if text != zone_name and not text.ends_with("." + zone_name):
+			continue
+		var name := text
+		for _hop in range(5):
+			# An alias is followed before the address is asked for, so a CNAME
+			# chain answers an A query like a resolver does.
+			if record_type == "A":
+				var alias := _dns_record(zone["records"], name, zone_name, "CNAME")
+				if not alias.is_empty():
+					name = String(alias.get("value", "")).to_lower()
+					continue
+			var hit := _dns_record(zone["records"], name, zone_name, record_type)
+			if hit.is_empty():
+				break
+			hit["zone"] = zone_name
+			hit["query"] = text
+			return hit
+	return {}
+
+func dns_zone_rows(zone_name: String) -> Array:
+	for raw in dns_zones():
+		var zone: Dictionary = raw
+		if String(zone["zone"]) == zone_name.to_lower():
+			return zone["records"]
+	return []
 
 # --- Live remediation ----------------------------------------------------
 # A config change on a host changes the finding. The scanner reads the status,
@@ -2794,6 +3160,9 @@ var interfaces: Array = []
 var routes: Array = []
 var connections: Array = []
 var dns_cache: Array = []
+# Hosts a discovery run has found. The workstation's own range is known from
+# the previous pass; a client range stays unknown until a scan reaches it.
+var discovered_ips: Array = []
 
 func _build_interfaces() -> void:
 	if not interfaces.is_empty():
@@ -6879,7 +7248,7 @@ func sandbox_identity() -> Dictionary:
 const SAVE_FILE := "session.save"
 # Saves move forward, never sideways: a file written by an older build is
 # upgraded key by key, and only a file from a newer build is refused.
-const SAVE_VERSION := 8
+const SAVE_VERSION := 9
 const SAVE_MIN_VERSION := 3
 const MIN_BRIGHTNESS := 15
 const SHIFT_START_MIN := 9 * 60
@@ -7679,6 +8048,7 @@ func _reset_session() -> void:
 	alert_owner = {}
 	blocked_ips = []
 	isolated_hosts = []
+	discovered_ips = []
 	containment_log = []
 	vuln_checks = {}
 	campaign = {}
@@ -7968,6 +8338,11 @@ func _migrate_step(data: Dictionary, from: int) -> void:
 		# v8 added the Case File's hypotheses. An older save opens with none.
 		if typeof(data.get("casefile")) != TYPE_DICTIONARY:
 			data["casefile"] = {"notes": [], "seq": 0}
+	if from < 9:
+		# v9 added discovery: an older save knows its own range only, and the
+		# next scan fills the map.
+		if typeof(data.get("topology")) != TYPE_DICTIONARY:
+			data["topology"] = {"discovered": []}
 
 func _payload() -> Dictionary:
 	return {
@@ -7995,6 +8370,7 @@ func _payload() -> Dictionary:
 		"report_review": _report_review.duplicate(true),
 		"case": case_steps.duplicate(true),
 		"casefile": {"notes": casefile_notes.duplicate(true), "seq": _casefile_seq},
+		"topology": {"discovered": discovered_ips.duplicate()},
 		"terminal": {"history": terminal_history.duplicate()},
 		"soc": {"status": alert_status.duplicate(true), "owner": alert_owner.duplicate(true), "blocked": blocked_ips.duplicate(), "isolated": isolated_hosts.duplicate(), "log": containment_log.duplicate(true), "checks": vuln_checks.duplicate(true)},
 		"firewall": firewall_rules.duplicate(true),
@@ -8150,6 +8526,11 @@ func _apply_saved(data: Dictionary) -> void:
 		var saved_history = (terminal_data as Dictionary).get("history")
 		if typeof(saved_history) == TYPE_ARRAY:
 			terminal_history = (saved_history as Array).duplicate()
+	var topology_data = data.get("topology")
+	if typeof(topology_data) == TYPE_DICTIONARY:
+		var found = (topology_data as Dictionary).get("discovered")
+		if typeof(found) == TYPE_ARRAY:
+			discovered_ips = (found as Array).duplicate()
 	var soc_data = data.get("soc")
 	if typeof(soc_data) == TYPE_DICTIONARY:
 		var soc: Dictionary = soc_data
