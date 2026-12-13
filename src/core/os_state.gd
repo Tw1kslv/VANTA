@@ -1450,6 +1450,7 @@ func delete_scheduled_task(id: String) -> String:
 
 func _build_cyber() -> void:
 	_build_network()
+	_build_domain()
 	_build_company()
 	if not vulnerabilities.is_empty():
 		return
@@ -1951,6 +1952,27 @@ func _build_filesystem() -> void:
 	_add_folder(_root, "Music")
 	_add_folder(_root, "Videos")
 	_add_folder(_root, "Recycle Bin")
+	# The file server's shares live in the same disk, so a share is a path with
+	# two permissions on it, not a second machine with its own tree.
+	var shares_root := _add_folder(_root, "Shares")
+	var finance_share := _add_folder(shares_root, "Finance")
+	_add_file(finance_share, "close_checklist.md", """# Month-end close checklist
+
+- [x] Bank reconciliation
+- [ ] Accruals posted
+- [ ] Payroll approved by the controller
+- [ ] Forecast signed off
+""")
+	_add_file(finance_share, "payroll_2026.csv", """employee,department,gross,net
+r.okada,Finance,6400,4820
+a.mensah,Finance,5200,3980
+""")
+	var public_share := _add_folder(shares_root, "Public")
+	_add_file(public_share, "it_handbook.md", """# IT handbook
+
+Shared drives are mapped with net use. A share has its own permission, and the
+folder ACL underneath it decides what happens inside.
+""")
 	var docs := resolve("/Documents")
 	var clients := _add_folder(docs, "Clients")
 	_seed_pack_files(clients)
@@ -3742,6 +3764,11 @@ func account_principals(account_name: String) -> Array:
 	for group in groups_for_account(account_name):
 		if not out.has(group):
 			out.append(group)
+	# Domain groups are principals too, so a share rule and a folder ACL see the
+	# same membership the domain page shows.
+	for group in domain_groups_for(account_name):
+		if not out.has(group):
+			out.append(group)
 	if account_name == "SYSTEM":
 		out.append("Administrators")
 	return out
@@ -3823,6 +3850,391 @@ func rights_summary(path: String, account_name: String = "") -> String:
 	if granted.is_empty():
 		return "No access"
 	return ", ".join(PackedStringArray(granted))
+
+# --- Domain, shares and group policy ------------------------------------
+# The domain is the other half of the permission engine. A share is gated by
+# the group that owns it, then by the folder's own ACL, then by any policy
+# linked to the server. Nothing here is a second file tree.
+const DOMAIN_GROUP_NAMES := ["Domain Users", "Finance", "IT Operations", "Server Operators"]
+const SHARE_LEVELS := ["Read", "Change", "Full"]
+const SHARE_LEVEL_RIGHTS := {
+	"Read": ["read", "traverse"],
+	"Change": ["read", "traverse", "write", "delete"],
+	"Full": ["read", "traverse", "write", "delete", "execute", "admin"],
+}
+const SHARE_ROOT := "/Shares"
+var domain_groups: Array = []
+var domain_users: Array = []
+var domain_ous: Array = []
+var group_policies: Array = []
+var shares: Array = []
+var drive_mappings: Array = []
+var share_sessions: Array = []
+var share_seq := 0
+var password_policy: Dictionary = {}
+
+func _file_server_host() -> Dictionary:
+	for raw in hosts:
+		var host: Dictionary = raw
+		if String(host.get("role", "")).to_lower().contains("file server"):
+			return host
+	return {}
+
+func _build_domain() -> void:
+	if not domain_groups.is_empty():
+		return
+	domain_ous = [
+		{"name": "VANTA", "path": "DC=" + domain.replace(".", ",DC="), "parent": ""},
+		{"name": "Workstations", "path": "OU=Workstations,DC=" + domain.replace(".", ",DC="), "parent": "VANTA"},
+		{"name": "Servers", "path": "OU=Servers,DC=" + domain.replace(".", ",DC="), "parent": "VANTA"},
+		{"name": "Finance", "path": "OU=Finance,DC=" + domain.replace(".", ",DC="), "parent": "VANTA"},
+	]
+	domain_users = [
+		{"name": username, "full": user_name, "title": "Security analyst", "department": "IT Operations", "enabled": true, "last": "Today 08:52"},
+		{"name": "r.okada", "full": "Rae Okada", "title": "Finance controller", "department": "Finance", "enabled": true, "last": "Today 09:06"},
+		{"name": "a.mensah", "full": "Amara Mensah", "title": "Accounts payable", "department": "Finance", "enabled": true, "last": "Yesterday 17:21"},
+		{"name": "helpdesk", "full": "IT Helpdesk", "title": "Tier 1 support", "department": "IT Operations", "enabled": true, "last": "Today 09:14"},
+	]
+	domain_groups = [
+		{"name": "Domain Users", "description": "Every domain account", "members": [username, "r.okada", "a.mensah", "helpdesk"], "parents": []},
+		{"name": "Finance", "description": "Close, payroll and forecasts", "members": ["r.okada", "a.mensah"], "parents": ["Domain Users"]},
+		{"name": "IT Operations", "description": "Server and workstation administration", "members": [username, "helpdesk"], "parents": ["Domain Users"]},
+		{"name": "Server Operators", "description": "Member server maintenance", "members": ["helpdesk"], "parents": ["Domain Users"]},
+	]
+	password_policy = {"min_length": 8, "lockout_threshold": LOGON_FAILURE_LIMIT, "lockout_minutes": 3, "max_age_days": PASSWORD_EXPIRY_DAYS, "complexity": true}
+	# The folder under the share grants the owning group, so a share permission
+	# and a folder permission are two separate gates on the same path.
+	if not acl_overrides.has(SHARE_ROOT + "/Finance"):
+		acl_overrides[SHARE_ROOT + "/Finance"] = [
+			{"principal": "Finance", "level": "Modify", "allow": true, "inherited": false},
+		]
+	if not acl_overrides.has(SHARE_ROOT + "/Public"):
+		acl_overrides[SHARE_ROOT + "/Public"] = [
+			{"principal": "Domain Users", "level": "Read", "allow": true, "inherited": false},
+		]
+	var server := _file_server_host()
+	var server_name := String(server.get("hostname", "fs-01"))
+	shares = [
+		{"host": server_name, "name": "Finance", "path": SHARE_ROOT + "/Finance", "group": "Finance", "level": "Change", "comment": "Close checklists, payroll and forecasts"},
+		{"host": server_name, "name": "Public", "path": SHARE_ROOT + "/Public", "group": "Domain Users", "level": "Read", "comment": "Handbook and templates for every account"},
+	]
+	group_policies = [
+		{"name": "Server baseline", "ou": "Servers", "setting": "SMB signing", "value": "Required", "enabled": true, "description": "Server Message Block connections must be signed."},
+		{"name": "Share access restriction", "ou": "Servers", "setting": "Share access", "value": "Finance", "enabled": false, "description": "Only the named group may open a share on these servers."},
+		{"name": "Workstation screen lock", "ou": "Workstations", "setting": "Screen saver timeout", "value": "600", "enabled": true, "description": "A workstation locks itself after ten idle minutes."},
+	]
+	# A pack can publish its own shares, groups and policies. The rows above stay
+	# as the fallback, so a pack without these keys still has a working domain.
+	var pack_shares = pack_value("shares", [])
+	if typeof(pack_shares) == TYPE_ARRAY and not (pack_shares as Array).is_empty():
+		shares = (pack_shares as Array).duplicate(true)
+	var pack_groups = pack_value("domain_groups", [])
+	if typeof(pack_groups) == TYPE_ARRAY and not (pack_groups as Array).is_empty():
+		domain_groups = (pack_groups as Array).duplicate(true)
+	var pack_policies = pack_value("group_policies", [])
+	if typeof(pack_policies) == TYPE_ARRAY and not (pack_policies as Array).is_empty():
+		group_policies = (pack_policies as Array).duplicate(true)
+
+func domain_group_by_name(group_name: String) -> Dictionary:
+	for raw in domain_groups:
+		var group: Dictionary = raw
+		if String(group.get("name", "")).to_lower() == group_name.strip_edges().to_lower():
+			return group
+	return {}
+
+func domain_groups_for(account_name: String) -> Array:
+	if domain_groups.is_empty():
+		return []
+	var out: Array = []
+	var seen: Dictionary = {}
+	var queue: Array = []
+	for raw in domain_groups:
+		var group: Dictionary = raw
+		if (group.get("members", []) as Array).has(account_name):
+			queue.append(String(group.get("name", "")))
+	while not queue.is_empty():
+		var name := String(queue.pop_front())
+		if name == "" or seen.has(name):
+			continue
+		seen[name] = true
+		out.append(name)
+		var group := domain_group_by_name(name)
+		for parent in (group.get("parents", []) as Array):
+			if not seen.has(String(parent)) and not domain_group_by_name(String(parent)).is_empty():
+				queue.append(String(parent))
+	return out
+
+func add_domain_member(group_name: String, account_name: String) -> String:
+	var group := domain_group_by_name(group_name)
+	if group.is_empty():
+		return "No domain group named " + group_name + "."
+	if account_name.strip_edges() == "":
+		return "Choose an account first."
+	if not can("admin", "/"):
+		return deny("admin", "/")
+	var members: Array = group["members"]
+	if members.has(account_name):
+		return ""
+	members.append(account_name)
+	log_event("Security", 4728, "Information", "dc-01", account_name + " was added to the domain group " + group_name + ".", true)
+	accounts_changed.emit()
+	return ""
+
+func remove_domain_member(group_name: String, account_name: String) -> String:
+	var group := domain_group_by_name(group_name)
+	if group.is_empty():
+		return "No domain group named " + group_name + "."
+	if not can("admin", "/"):
+		return deny("admin", "/")
+	var members: Array = group["members"]
+	if not members.has(account_name):
+		return ""
+	members.erase(account_name)
+	log_event("Security", 4732, "Warning", "dc-01", account_name + " was removed from the domain group " + group_name + ".", true)
+	accounts_changed.emit()
+	return ""
+
+func host_ou(hostname: String) -> String:
+	var host := host_by_name(hostname)
+	var role := String(host.get("role", "")).to_lower()
+	if role.contains("workstation"):
+		return "Workstations"
+	if String(host.get("hostname", "")).to_lower() == machine_name.to_lower():
+		return "Workstations"
+	return "Servers"
+
+func joined_computers() -> Array:
+	_build_cyber()
+	var out: Array = []
+	for raw in hosts:
+		var host: Dictionary = raw
+		var role := String(host.get("role", "")).to_lower()
+		if not String(host.get("os", "")).contains("Windows"):
+			continue
+		if role.contains("gateway") or role.contains("firewall"):
+			continue
+		var name := String(host["hostname"])
+		var applied: Array = []
+		for raw_policy in group_policies:
+			var policy: Dictionary = raw_policy
+			if bool(policy.get("enabled", true)) and String(policy.get("ou", "")) == host_ou(name):
+				applied.append(String(policy.get("name", "")))
+		out.append({"hostname": name, "ip": String(host["ip"]), "role": String(host["role"]), "ou": host_ou(name), "policies": applied})
+	return out
+
+func policy_hosts(policy_name: String) -> Array:
+	var policy: Dictionary = {}
+	for raw in group_policies:
+		if String((raw as Dictionary).get("name", "")) == policy_name:
+			policy = raw
+	if policy.is_empty():
+		return []
+	# The link is the OU, not the enabled flag: a disabled policy still applies to
+	# its computers, it just does not take effect until it is enabled.
+	var out: Array = []
+	for raw in joined_computers():
+		var host: Dictionary = raw
+		if String(host.get("ou", "")) == String(policy.get("ou", "")):
+			out.append(String(host["hostname"]))
+	return out
+
+func set_group_policy_enabled(policy_name: String, enabled: bool) -> bool:
+	if not can("admin", "/"):
+		deny("admin", "/")
+		return false
+	for raw in group_policies:
+		var policy: Dictionary = raw
+		if String(policy.get("name", "")) != policy_name:
+			continue
+		policy["enabled"] = enabled
+		log_event("Policy", 4739, "Information", "dc-01", "Group Policy " + policy_name + " was " + ("enabled" if enabled else "disabled") + " for OU " + String(policy.get("ou", "")) + ".", true)
+		settings_changed.emit()
+		return true
+	return false
+
+# A policy linked to a server can restrict which group may open a share there.
+func share_policy_for(hostname: String) -> String:
+	for raw in group_policies:
+		var policy: Dictionary = raw
+		if not bool(policy.get("enabled", true)) or String(policy.get("setting", "")) != "Share access":
+			continue
+		if not policy_hosts(String(policy.get("name", ""))).has(hostname):
+			continue
+		return String(policy.get("value", ""))
+	return ""
+
+func share_by_unc(unc: String) -> Dictionary:
+	var text := unc.strip_edges().replace("/", "\\").trim_prefix("\\")
+	var parts := text.split("\\", false)
+	if parts.size() < 2:
+		return {}
+	var host_name := String(parts[0]).to_lower()
+	var share_name := String(parts[1]).to_lower()
+	for raw in shares:
+		var share: Dictionary = raw
+		if String(share.get("host", "")).to_lower() == host_name and String(share.get("name", "")).to_lower() == share_name:
+			return share
+	return {}
+
+func share_unc(share: Dictionary) -> String:
+	return "\\\\" + String(share.get("host", "")) + "\\" + String(share.get("name", ""))
+
+func share_rows() -> Array:
+	_build_cyber()
+	var out: Array = []
+	for raw in shares:
+		var share: Dictionary = raw
+		var copy: Dictionary = (share as Dictionary).duplicate(true)
+		copy["unc"] = share_unc(share)
+		copy["access"] = share_effective(String(copy["unc"]))
+		out.append(copy)
+	return out
+
+func share_level_allows(level: String, right: String) -> bool:
+	return (SHARE_LEVEL_RIGHTS.get(level, []) as Array).has(right)
+
+# The whole chain in one place: account, domain and local groups, the share's
+# own permission, the server policy, then the folder ACL.
+func share_effective(unc: String, account_name: String = "") -> Dictionary:
+	_build_cyber()
+	var who := account_name if account_name != "" else session_user()
+	var share := share_by_unc(unc)
+	if share.is_empty():
+		return {"allowed": false, "reason": "No share named " + unc + " is published.", "share_level": "None", "filesystem": "None", "path": ""}
+	var host_name := String(share.get("host", ""))
+	var host := host_by_name(host_name)
+	if host.is_empty():
+		return {"allowed": false, "reason": host_name + " is not on the network, so the share cannot be opened.", "share_level": "None", "filesystem": "None", "path": String(share.get("path", ""))}
+	if is_host_isolated(host_name):
+		return {"allowed": false, "reason": host_name + " is isolated from the network; the share is unreachable.", "share_level": "None", "filesystem": "None", "path": String(share.get("path", ""))}
+	var principals := account_principals(who)
+	var level := String(share.get("level", "Read"))
+	var owner_group := String(share.get("group", ""))
+	var path := String(share.get("path", ""))
+	var rights: Array = SHARE_LEVEL_RIGHTS.get(level, [])
+	var fs_rights := effective_rights(path, who)
+	var fs_level := "Read" if bool(fs_rights.get("read", false)) else "None"
+	if bool(fs_rights.get("write", false)):
+		fs_level = "Change"
+	if bool(fs_rights.get("admin", false)):
+		fs_level = "Full"
+	var base := {"share_level": level, "filesystem": fs_level, "path": path, "host": host_name, "name": String(share.get("name", "")), "rights": rights, "group": owner_group}
+	var restricted := share_policy_for(host_name)
+	if restricted != "" and not principals.has(restricted):
+		base["allowed"] = false
+		base["reason"] = "Group Policy on " + host_name + " allows only the " + restricted + " group to open a share; " + who + " is not in it."
+		return base
+	if not principals.has(owner_group):
+		base["allowed"] = false
+		base["reason"] = "The share permission belongs to the " + owner_group + " group; " + who + " is not in it."
+		return base
+	if not bool(fs_rights.get("read", false)):
+		base["allowed"] = false
+		base["reason"] = "The folder ACL on " + path + " does not grant Read to " + who + "."
+		return base
+	base["allowed"] = true
+	base["reason"] = ""
+	return base
+
+func share_files(unc: String) -> Array:
+	var access := share_effective(unc)
+	if not bool(access.get("allowed", false)):
+		last_denial = String(access.get("reason", "Access is denied."))
+		return []
+	return children_of(String(access.get("path", "")))
+
+func read_share_file(unc: String, relative: String, account_name: String = "") -> String:
+	var access := share_effective(unc, account_name)
+	if not bool(access.get("allowed", false)):
+		deny("read", unc.trim_suffix("\\") + "\\" + relative)
+		return ""
+	return read_file(String(access.get("path", "")) + "/" + relative)
+
+func map_drive(letter: String, unc: String) -> String:
+	var clean := letter.strip_edges().to_upper()
+	if not clean.ends_with(":"):
+		clean += ":"
+	if clean.length() != 2 or not "ABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(clean.substr(0, 1)):
+		return "The drive letter must be one letter, like Z:"
+	var access := share_effective(unc)
+	if not bool(access.get("allowed", false)):
+		last_denial = String(access.get("reason", "Access is denied."))
+		return last_denial
+	for i in range(drive_mappings.size() - 1, -1, -1):
+		if String((drive_mappings[i] as Dictionary).get("letter", "")) == clean:
+			drive_mappings.remove_at(i)
+	drive_mappings.append({"letter": clean, "unc": unc.strip_edges()})
+	share_seq += 1
+	share_sessions.append({"id": "S-%02d" % share_seq, "unc": unc.strip_edges(), "user": session_user(), "opened": sim_clock_text(), "files": []})
+	log_event("Security", 5140, "Information", machine_name, "A network share " + unc.strip_edges() + " was mapped as " + clean + " by " + session_user() + ".", true)
+	files_changed.emit("/")
+	return ""
+
+func unmap_drive(letter: String) -> bool:
+	var clean := letter.strip_edges().to_upper()
+	if not clean.ends_with(":"):
+		clean += ":"
+	var kept: Array = []
+	var removed := false
+	for raw in drive_mappings:
+		if String((raw as Dictionary).get("letter", "")) == clean:
+			removed = true
+			continue
+		kept.append(raw)
+	if not removed:
+		return false
+	drive_mappings = kept
+	log_event("Security", 5141, "Information", machine_name, "The network drive " + clean + " was disconnected by " + session_user() + ".", true)
+	return true
+
+func create_share(host_name: String, share_name: String, path: String, group_name: String, level: String) -> String:
+	if not can("admin", "/"):
+		return deny("admin", "/")
+	if host_by_name(host_name).is_empty():
+		return "No machine named " + host_name + " on the network."
+	if share_name.strip_edges() == "":
+		return "A share needs a name."
+	if not path.begins_with(SHARE_ROOT + "/"):
+		return "A share path must sit under " + SHARE_ROOT + "."
+	if resolve(path).is_empty() or resolve(path).get("type", "") != "folder":
+		return "No folder at " + path + " to publish."
+	if domain_group_by_name(group_name).is_empty():
+		return "No domain group named " + group_name + "."
+	if not SHARE_LEVELS.has(level):
+		return "The share permission must be Read, Change or Full."
+	for raw in shares:
+		var existing: Dictionary = raw
+		if String(existing.get("host", "")).to_lower() == host_name.to_lower() and String(existing.get("name", "")).to_lower() == share_name.strip_edges().to_lower():
+			return "That server already publishes a share named " + share_name.strip_edges() + "."
+	shares.append({"host": host_name, "name": share_name.strip_edges(), "path": path, "group": group_name, "level": level, "comment": "Created by " + session_user()})
+	log_event("Security", 5142, "Information", host_name, "Share " + share_name.strip_edges() + " was published on " + path + " for the " + group_name + " group.", true)
+	storage_changed.emit()
+	return ""
+
+func delete_share(share_name: String, host_name: String = "") -> String:
+	if not can("admin", "/"):
+		return deny("admin", "/")
+	var kept: Array = []
+	var removed := false
+	for raw in shares:
+		var share: Dictionary = raw
+		var host_match: bool = host_name == "" or String(share.get("host", "")).to_lower() == host_name.to_lower()
+		if host_match and String(share.get("name", "")).to_lower() == share_name.strip_edges().to_lower():
+			removed = true
+			continue
+		kept.append(raw)
+	if not removed:
+		return "No share named " + share_name.strip_edges() + "."
+	shares = kept
+	log_event("Security", 5143, "Warning", "dc-01", "The share " + share_name.strip_edges() + " was removed.", true)
+	storage_changed.emit()
+	return ""
+
+func share_session_rows() -> Array:
+	var out: Array = []
+	for raw in share_sessions:
+		out.append((raw as Dictionary).duplicate(true))
+	return out
 
 # Application execution is a right on the install tree, not a hidden switch.
 const TASK_MANAGER_POLICY := "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\System"
@@ -7248,7 +7660,7 @@ func sandbox_identity() -> Dictionary:
 const SAVE_FILE := "session.save"
 # Saves move forward, never sideways: a file written by an older build is
 # upgraded key by key, and only a file from a newer build is refused.
-const SAVE_VERSION := 9
+const SAVE_VERSION := 10
 const SAVE_MIN_VERSION := 3
 const MIN_BRIGHTNESS := 15
 const SHIFT_START_MIN := 9 * 60
@@ -8049,6 +8461,15 @@ func _reset_session() -> void:
 	blocked_ips = []
 	isolated_hosts = []
 	discovered_ips = []
+	domain_groups = []
+	domain_users = []
+	domain_ous = []
+	group_policies = []
+	shares = []
+	drive_mappings = []
+	share_sessions = []
+	share_seq = 0
+	password_policy = {}
 	containment_log = []
 	vuln_checks = {}
 	campaign = {}
@@ -8343,6 +8764,11 @@ func _migrate_step(data: Dictionary, from: int) -> void:
 		# next scan fills the map.
 		if typeof(data.get("topology")) != TYPE_DICTIONARY:
 			data["topology"] = {"discovered": []}
+	if from < 10:
+		# v10 added the domain: shares, domain groups, policy and drives. An
+		# older save opens with the seeded domain and nothing mapped.
+		if typeof(data.get("domain")) != TYPE_DICTIONARY:
+			data["domain"] = {}
 
 func _payload() -> Dictionary:
 	return {
@@ -8371,6 +8797,17 @@ func _payload() -> Dictionary:
 		"case": case_steps.duplicate(true),
 		"casefile": {"notes": casefile_notes.duplicate(true), "seq": _casefile_seq},
 		"topology": {"discovered": discovered_ips.duplicate()},
+		"domain": {
+			"groups": domain_groups.duplicate(true),
+			"users": domain_users.duplicate(true),
+			"ous": domain_ous.duplicate(true),
+			"policies": group_policies.duplicate(true),
+			"shares": shares.duplicate(true),
+			"drives": drive_mappings.duplicate(true),
+			"sessions": share_sessions.duplicate(true),
+			"seq": share_seq,
+			"password": password_policy.duplicate(true),
+		},
 		"terminal": {"history": terminal_history.duplicate()},
 		"soc": {"status": alert_status.duplicate(true), "owner": alert_owner.duplicate(true), "blocked": blocked_ips.duplicate(), "isolated": isolated_hosts.duplicate(), "log": containment_log.duplicate(true), "checks": vuln_checks.duplicate(true)},
 		"firewall": firewall_rules.duplicate(true),
@@ -8531,6 +8968,26 @@ func _apply_saved(data: Dictionary) -> void:
 		var found = (topology_data as Dictionary).get("discovered")
 		if typeof(found) == TYPE_ARRAY:
 			discovered_ips = (found as Array).duplicate()
+	var domain_data = data.get("domain")
+	if typeof(domain_data) == TYPE_DICTIONARY:
+		var saved_domain: Dictionary = domain_data
+		if typeof(saved_domain.get("groups")) == TYPE_ARRAY and not (saved_domain["groups"] as Array).is_empty():
+			domain_groups = (saved_domain["groups"] as Array).duplicate(true)
+		if typeof(saved_domain.get("users")) == TYPE_ARRAY and not (saved_domain["users"] as Array).is_empty():
+			domain_users = (saved_domain["users"] as Array).duplicate(true)
+		if typeof(saved_domain.get("ous")) == TYPE_ARRAY and not (saved_domain["ous"] as Array).is_empty():
+			domain_ous = (saved_domain["ous"] as Array).duplicate(true)
+		if typeof(saved_domain.get("policies")) == TYPE_ARRAY and not (saved_domain["policies"] as Array).is_empty():
+			group_policies = (saved_domain["policies"] as Array).duplicate(true)
+		if typeof(saved_domain.get("shares")) == TYPE_ARRAY and not (saved_domain["shares"] as Array).is_empty():
+			shares = (saved_domain["shares"] as Array).duplicate(true)
+		if typeof(saved_domain.get("drives")) == TYPE_ARRAY:
+			drive_mappings = (saved_domain["drives"] as Array).duplicate(true)
+		if typeof(saved_domain.get("sessions")) == TYPE_ARRAY:
+			share_sessions = (saved_domain["sessions"] as Array).duplicate(true)
+		share_seq = int(saved_domain.get("seq", 0))
+		if typeof(saved_domain.get("password")) == TYPE_DICTIONARY:
+			password_policy = (saved_domain["password"] as Dictionary).duplicate(true)
 	var soc_data = data.get("soc")
 	if typeof(soc_data) == TYPE_DICTIONARY:
 		var soc: Dictionary = soc_data

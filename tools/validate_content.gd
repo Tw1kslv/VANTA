@@ -183,7 +183,7 @@ func _ready() -> void:
 		for raw_file in pack_files:
 			var file_entry: Dictionary = raw_file
 			var file_path := String(file_entry.get("path", ""))
-			_check(file_path.begins_with(folder + "/") or file_path.begins_with("/Downloads/"), "%s file sits in the client folder or Downloads: %s" % [pack_id, file_path])
+			_check(file_path.begins_with(folder + "/") or file_path.begins_with("/Downloads/") or file_path.begins_with(OSState.SHARE_ROOT + "/"), "%s file sits in the client folder, Downloads or a share: %s" % [pack_id, file_path])
 			_check(file_path.get_file() != "", pack_id + " file has a name")
 		# A pack page must point at a site the pack or the base build carries.
 		for raw_site in (data.get("web_sites", []) as Array):
@@ -227,6 +227,40 @@ func _ready() -> void:
 					_check(OSState.valid_ipv4(value), "%s A record is an address: %s" % [pack_id, value])
 				if record_type == "MX":
 					_check(int(record.get("priority", 10)) > 0, pack_id + " MX record has a preference")
+		# A share names a host in the pack and a group that exists; a group parent
+		# that is not in the pack would silently do nothing.
+		var domain_group_names: Array = []
+		for raw_group in (data.get("domain_groups", []) as Array):
+			var dgroup: Dictionary = raw_group
+			var dgroup_name := String(dgroup.get("name", ""))
+			_check(dgroup_name != "", pack_id + " domain group has a name")
+			_check(not domain_group_names.has(dgroup_name), "%s domain group is unique: %s" % [pack_id, dgroup_name])
+			domain_group_names.append(dgroup_name)
+			_check(not (dgroup.get("members", []) as Array).is_empty(), "%s domain group %s carries members" % [pack_id, dgroup_name])
+		for raw_group in (data.get("domain_groups", []) as Array):
+			for raw_parent in ((raw_group as Dictionary).get("parents", []) as Array):
+				_check(domain_group_names.has(String(raw_parent)), "%s domain group parent resolves: %s" % [pack_id, String(raw_parent)])
+		var share_names: Dictionary = {}
+		for raw_share in (data.get("shares", []) as Array):
+			var share: Dictionary = raw_share
+			var share_host := String(share.get("host", ""))
+			var host_known := known_ips.has(share_host)
+			for raw_h in host_list:
+				if String((raw_h as Dictionary).get("hostname", "")) == share_host:
+					host_known = true
+			_check(host_known, "%s share sits on a host in the pack: %s" % [pack_id, share_host])
+			var share_key := share_host + "\\" + String(share.get("name", ""))
+			_check(not share_names.has(share_key), "%s share name is unique on its host: %s" % [pack_id, share_key])
+			share_names[share_key] = true
+			_check(String(share.get("path", "")).begins_with(OSState.SHARE_ROOT + "/"), "%s share path sits under /Shares: %s" % [pack_id, String(share.get("path", ""))])
+			var share_level := String(share.get("level", ""))
+			_check(OSState.SHARE_LEVELS.has(share_level), "%s share uses a known permission: %s" % [pack_id, share_level])
+			var owner_group := String(share.get("group", ""))
+			_check(OSState.DOMAIN_GROUP_NAMES.has(owner_group) or domain_group_names.has(owner_group), "%s share names a group that exists: %s" % [pack_id, owner_group])
+		for raw_policy in (data.get("group_policies", []) as Array):
+			var policy: Dictionary = raw_policy
+			for field in ["name", "ou", "setting", "value"]:
+				_check(String(policy.get(field, "")).strip_edges() != "", "%s policy has %s" % [pack_id, field])
 		# A pack route is added to a host's table, so both ends must exist.
 		for raw_route in (data.get("routes", []) as Array):
 			var route: Dictionary = raw_route

@@ -160,7 +160,7 @@ func _ready() -> void:
 	_check(OSState.save_game(), "the SOC surface saves")
 	OSState.session_ready = false
 	_check(OSState.load_game(), "a format 7 save loads")
-	_check(int(OSState._payload()["version"]) == 9, "the save format is 9")
+	_check(int(OSState._payload()["version"]) == 10, "the save format is 10")
 	_check(OSState.is_ip_blocked("198.51.100.77"), "a blocked address survives a reload")
 	_check(String(OSState.alert_by_id(queued_id)["status"]) == "Investigating", "triage survives a reload")
 
@@ -194,6 +194,68 @@ func _ready() -> void:
 	_check(OSState.save_upgraded_from == 8, "the format 8 upgrade is reported")
 	_check(not OSState.is_discovered("10.20.8.10"), "an upgraded save starts with no scanned range")
 	_check(OSState.is_ip_blocked("198.51.100.77"), "a format 8 save keeps its containment")
+
+	# The domain is the permission engine's other half: a share is gated by the
+	# domain group that owns it, then by the folder ACL, then by policy.
+	var finance_unc := ""
+	var public_unc := ""
+	for raw in OSState.share_rows():
+		var row: Dictionary = raw
+		if String(row["name"]) == "Finance":
+			finance_unc = String(row["unc"])
+		if String(row["name"]) == "Public":
+			public_unc = String(row["unc"])
+	_check(finance_unc == "\\\\fs-01\\Finance", "the file server publishes its Finance share")
+	_check(public_unc != "", "the file server publishes its Public share")
+	_check(OSState.domain_groups_for("r.okada").has("Finance"), "domain membership is transitive")
+	_check(OSState.domain_groups_for("r.okada").has("Domain Users"), "a parent group is inherited")
+	var insider := OSState.share_effective(finance_unc, "r.okada")
+	_check(bool(insider.get("allowed", false)), "a member of the owning group opens the share")
+	_check(String(insider.get("share_level", "")) == "Change" and String(insider.get("filesystem", "")) != "None", "share and folder permission are reported separately")
+	var outsider := OSState.share_effective(finance_unc, "helpdesk")
+	_check(not bool(outsider.get("allowed", true)), "an account outside the group is refused")
+	_check(String(outsider.get("reason", "")).contains("Finance"), "the refusal names the owning group")
+	_check(OSState.read_share_file(finance_unc, "payroll_2026.csv", "r.okada").contains("r.okada"), "a member reads a file inside the share")
+	OSState.last_denial = ""
+	_check(OSState.read_share_file(finance_unc, "payroll_2026.csv", "helpdesk") == "", "an outsider reads nothing")
+	_check(OSState.last_denial.contains("Finance"), "the read refusal explains itself")
+	# Joining the group moves access on every share that group owns.
+	_check(OSState.add_domain_member("Finance", OSState.session_user()) == "", "the analyst can join a domain group")
+	_check(bool(OSState.share_effective(finance_unc).get("allowed", false)), "the new member opens the share")
+	# The folder ACL is a second gate under the share permission.
+	var share_path := String(OSState.share_effective(finance_unc).get("path", ""))
+	_check(OSState.set_acl_entry(share_path, "Finance", "Read", false), "a folder deny entry is written")
+	var denied := OSState.share_effective(finance_unc, "r.okada")
+	_check(not bool(denied.get("allowed", true)) and String(denied.get("reason", "")).contains("ACL"), "the folder ACL refuses under an allowed share")
+	_check(String(denied.get("share_level", "")) == "Change", "the share permission itself is unchanged")
+	OSState.remove_acl_entry(share_path, "Finance")
+	# A policy linked to the server OU reaches every joined server.
+	var policy_servers := OSState.policy_hosts("Share access restriction")
+	_check(policy_servers.size() >= 2, "one policy applies to more than one server")
+	_check(OSState.set_group_policy_enabled("Share access restriction", true), "the share policy can be enabled")
+	var restricted := OSState.share_effective(public_unc, "helpdesk")
+	_check(not bool(restricted.get("allowed", true)) and String(restricted.get("reason", "")).contains("Group Policy"), "an enabled policy refuses the share with its reason")
+	OSState.set_group_policy_enabled("Share access restriction", false)
+	_check(bool(OSState.share_effective(public_unc, "helpdesk").get("allowed", false)), "disabling the policy restores the share")
+	# A mapped drive is session state.
+	_check(OSState.map_drive("Z:", finance_unc) == "", "a share maps to a drive letter")
+	_check(OSState.share_sessions.size() == 1, "the mapping opens a session")
+	_check(OSState.save_game(), "the mapped drive saves")
+	OSState.session_ready = false
+	_check(OSState.load_game(), "the save with a drive mapping loads")
+	_check(OSState.drive_mappings.size() == 1 and OSState.share_sessions.size() == 1, "the drive and its session survive a reload")
+	_check(OSState.unmap_drive("Z:"), "a drive can be disconnected")
+
+	# Format 9 saves open with the seeded domain and nothing mapped.
+	var v9: Dictionary = OSState._payload()
+	v9["version"] = 9
+	v9.erase("domain")
+	_write_save("normal", v9)
+	OSState.session_ready = false
+	_check(OSState.load_game(), "a format 9 save opens")
+	_check(OSState.save_upgraded_from == 9, "the format 9 upgrade is reported")
+	_check(not OSState.shares.is_empty(), "an upgraded save still has its domain")
+	_check(OSState.drive_mappings.is_empty(), "an upgraded save starts with no mapped drive")
 
 	# The campaign runs on the clock, not on a script.
 	var campaign_minutes := OSState.shift_minutes

@@ -1872,5 +1872,9 @@
 			"path": "/Documents/Clients/ACME/evidence/README.txt",
 			"content": "Evidence handling for the ACME assessment\n\n1. Save captures and exports here, named by tool and timestamp.\n2. Hash every file with the Hash Calculator before it is attached.\n3. Keep the original untouched; work on a copy in the lab.\n4. Record the request/response pair for every web finding.\n\nThe final report links back to the files in this folder.\n"
 		}
+	],
+	"shares": [
+		{"host": "fs-01", "name": "Finance", "path": "/Shares/Finance", "group": "Finance", "level": "Change", "comment": "Close checklists, payroll and forecasts"},
+		{"host": "fs-01", "name": "Public", "path": "/Shares/Public", "group": "Domain Users", "level": "Read", "comment": "Handbook and templates for every account"}
 	]
 }

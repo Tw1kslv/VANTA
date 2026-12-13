@@ -21,6 +21,7 @@
   "mkdir": "mkdir <path> creates a directory and any missing parents. It is refused when the account lacks write permission on the parent.",
   "mv": "mv <src> <dst> moves or renames an item. Your rights are checked at both ends.",
   "notes": "notes [list|open <id>|new <title>] works with the Notes app without leaving the shell.",
+  "net": "net use maps a share to a drive letter and net share publishes or removes one. The share permission and the folder ACL are both checked, and a refusal names the group that owns the share.",
   "nslookup": "nslookup <name> resolves a hostname through the simulated DNS resolver, then shows the cached answer.",
   "open": "open <path> hands a file or folder to the desktop's default application, the same association File Explorer uses.",
   "photos": "photos [list|open <name>] browses the simulated photo library.",

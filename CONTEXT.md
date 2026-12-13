@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-13 · Branch `main` · HEAD `ef99c25`, the topology batch follows it
+Last updated: 2026-12-13 · Branch `main` · HEAD `d69f9bd`, the domain batch follows it
 
 ---
 
@@ -64,6 +64,17 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
+- **Phase 3 of the fourth list is in.** The domain is joined to the permission
+  engine. `account_principals()` includes domain groups, so one list decides a
+  folder ACL and a share rule. `share_effective()` walks account → domain and
+  local groups → share permission → server policy → folder ACL and returns each
+  level with a reason. Shares are paths under `/Shares`, published per server
+  with a group and a Read/Change/Full permission; `map_drive()` adds a session.
+  Explorer has a Network view (all shares, then a share's files), `net use` and
+  `net share` work in the terminal, and Computer Management has Domain Users &
+  Groups and Group Policy pages. A policy is linked to an OU, so enabling
+  "Share access restriction" changes what both joined servers allow. Save
+  format is now **10** (domain, shares, drives and sessions).
 - **Phase 2 of the fourth list is in.** The Attack Map is now the network:
   `OSState.topology()` turns the pack's ranges, gateways, routers and hosts
   into segments with links, a host is unknown until a discovery run reaches
@@ -83,14 +94,14 @@ Source plans (read for intent, not as a task list):
   client estates**, a web proxy inspector sits inside the Browser, segmented
   networks need a jump host, a config fix over SSH remediates the finding, and
   the launcher previews a pack and can import a community JSON file.
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **416 passes,
-  `FAILS=0`**; `tests/golden_path_check.tscn` **245 passes,
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **425 passes,
+  `FAILS=0`**; `tests/golden_path_check.tscn` **275 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
   `ENGAGEMENTS=6`, `STRINGS=25`, `WARNINGS=0`; `tools/perf_check.tscn`
-  **`PERF_FAILS=0`** (session 34 ms, save 2 ms);
+  **`PERF_FAILS=0`** (session 41 ms, save 6 ms);
   `tests/locale_stress_check.tscn` **`LOCALE_FAILS=0`**. The screenshot-diff
-  check was **not run**; the new map, the SOC card and `nslookup` have not been
-  seen on screen.
+  check was **not run**; the topology map, the domain pages, the Network view
+  and `net` have not been seen on screen.
 - **Six packs, four worlds.** `VANTA-2026-0417` and `0433` are the ACME
   assessments; `0451` is the ACME incident; `0462` is Northgate Clinic
   (ransomware triage, 172.16.10.0/24), `0478` is Meridian Pay (API key leak,
@@ -104,9 +115,10 @@ Source plans (read for intent, not as a task list):
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
   shift summary. They have not been seen on a real GPU at another window size.
-- Save format is **9**. Triage, containment, finding validation, firewall
-  rules, scheduled tasks, the campaign, the Case File's hypotheses and the
-  hosts a scan has discovered are saved. The report is scored, the
+- Save format is **10**. Triage, containment, finding validation, firewall
+  rules, scheduled tasks, the campaign, the Case File's hypotheses, the hosts a
+  scan has discovered, and the domain's groups, shares, mapped drives and
+  sessions are saved. The report is scored, the
   day advances only on request, and the case chain, terminal history and report
   review are saved.
 - Local playthrough 2026-12-08 (Windows host, 1920×1080, driven through
@@ -283,6 +295,20 @@ engagement packs, 25 interface strings**.
   pack's `dns` zones, where a pack row replaces a derived row of the same name
   and type; `dns_lookup()` follows a CNAME chain (four hops) and answers A,
   CNAME, MX or TXT. `nslookup` prints the record, not the asset list.
+- **Domain, shares and policy.** `domain_groups`, `domain_users`, `domain_ous`,
+  `group_policies`, `shares`, `drive_mappings` and `share_sessions` are built
+  once per session from the seeded rows plus a pack's optional `shares`,
+  `domain_groups` and `group_policies` keys. Domain membership is transitive
+  (`domain_groups_for`) and joins the principals list, so a share rule and a
+  folder ACL read the same groups. `joined_computers()` derives the domain
+  members from the asset list (Windows hosts, no gateway or firewall) and
+  `host_ou()` puts each in Workstations or Servers; `policy_hosts()` returns the
+  computers linked to a policy's OU, enabled or not. `share_effective()` walks
+  the chain and returns share level, filesystem level, the reason and the
+  folder path; `share_files()`, `read_share_file()` and `map_drive()` ask it
+  first. `create_share()` / `delete_share()` need admin rights, and a share path
+  must sit under `/Shares`. The folder under a share carries the owning group's
+  ACL, so the two permissions are separately visible and separately deniable.
 - **Network and remote hosts.** Hosts with role, OS, ports, power state; SSH and
   Remote Desktop create a *separate* remote session with its own accounts, log,
   wallpaper and filesystem. Remote sessions are built lazily and back-filled for
@@ -351,11 +377,12 @@ engagement packs, 25 interface strings**.
 - One save per mode: `user://session.save` (normal), `session.learning.save`,
   `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
   A sandbox experiment can never overwrite the live engagement.
-- `SAVE_VERSION = 9`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
+- `SAVE_VERSION = 10`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
   version at a time, adding the keys each build expects (objectives, reviewed,
   settings, learning assessments, onboarding, engagement, report review, case
   steps, terminal history, then `soc`, `firewall`, `schedule`, `campaign`, the
-  Case File's `casefile` block and the `topology` block with discovered hosts)
+  Case File's `casefile` block, the `topology` block with discovered hosts, and
+  the `domain` block with groups, shares, drives and sessions)
   and keeping unknown keys. A file newer than the build is refused.
 - `tests/fixtures/save_v3.txt` and `save_v4.txt` are checked-in old-format
   saves, generated by `tools/make_save_fixtures.tscn` and loaded by the golden
@@ -482,6 +509,22 @@ engagement packs, 25 interface strings**.
 - **Reachability follows the table.** Longest-prefix match, a jump route usable
   only on the jump host, and no default route into a described range: three
   small rules that make a refused SSH connect the same decision the map draws.
+- **The domain is the permission engine, not a second access model.** Domain
+  groups are appended to `account_principals`, so a folder ACL can name
+  `Finance` and a share rule can name `Finance` and both read the same
+  membership. A separate domain-only check would let the two disagree.
+- **A share is a path with two permissions.** The share permission belongs to a
+  group and the folder ACL belongs underneath it; `share_effective()` reports
+  both, and a denial says which gate refused. A share row that carried its own
+  copy of the files would be a second file system.
+- **A policy is linked to an OU.** Enabling "Share access restriction" lands on
+  every joined server in Servers at once, which is what makes a policy a
+  policy rather than a per-host switch. The enable flag changes effect, not the
+  link.
+- **The share lives in the same disk.** `/Shares/Finance` is a real folder in
+  the VFS, so Explorer, the terminal and the ACL editor already work on it; the
+  share layer adds the gate in front. A remote file tree for a file server the
+  simulation never SSHes into would be a second machine for no gain.
 - **A capture is a file plus an evidence row.** The PNG goes to
   `user://captures` and the row cites the absolute path, so the report can be
   checked against something that exists.
@@ -625,6 +668,11 @@ manual screenshot job.
 - **The screenshot baseline is 8.2 MB of PNGs.** It is committed on purpose;
   if the repository size becomes a problem, capture at 1280×720 instead of
   dropping the comparison.
+- **The domain pages, the Network view and `net` have not been seen.** Domain
+  Users & Groups, Group Policy, the Explorer share list and share contents, and
+  the `net use` / `net share` output ran only in the headless harness. The long
+  member list and the share grid at a real window size are unchecked. No
+  capture round was run in this batch.
 - **The topology map has not been seen.** The segment columns, host dots,
   link colours, labels, the picked-host card and its actions have run only in
   the headless harness. Placement, label overlap and contrast at a real window
@@ -695,9 +743,9 @@ blue-team victory condition and the three new worlds.
 topology and DNS, domain and shares, detection rules and events, recovery and
 cloud, shared internet and OS depth, then polish and the `OSState` split — and
 says why sections 15, 16, 17 and most of 14 are not planned. **Phases 1 (the
-Case File app) and 2 (topology, DNS and routing) are done.** Phase 3 (domain,
-Active Directory and network shares) is the next batch. Nothing else in the
-plan is built.
+Case File app), 2 (topology, DNS and routing) and 3 (domain, shares and group
+policy) are done.** Phase 4 (detection rules and conditional events) is the
+next batch. Nothing else in the plan is built.
 
 1. **Look at the new screens** in a capture round: SOC views, validation block,
    Firewall, Task Scheduler, Browser consoles, shell tabs, campaign mail.
@@ -777,6 +825,45 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-13 — Phase 3: identity and shares**
+Built the third phase of `plans/Next-Improvements-Plan.md`. The domain now
+decides what a share lets a player read, and a policy changes every server in
+its OU at once.
+
+1. **Domain state.** Domain groups with transitive parents, directory users,
+   OUs, joined computers derived from the asset list, password and lockout
+   policy. Domain groups join `account_principals()`, so a folder ACL and a
+   share rule read the same membership. A pack may replace `shares`,
+   `domain_groups` and `group_policies`; the seeded rows are the fallback.
+2. **Shares.** `/Shares/Finance` and `/Shares/Public` are real folders with the
+   owning group's ACL on the folder. `share_effective()` returns share level,
+   filesystem level, path and a reason; `share_files()`, `read_share_file()`,
+   `map_drive()`, `unmap_drive()`, `create_share()` and `delete_share()` use it.
+3. **Policy.** `policy_hosts()` links by OU, `set_group_policy_enabled()`
+   changes the effect, and `share_policy_for()` makes an enabled "Share access"
+   policy refuse a share to an account outside its group.
+4. **Explorer.** A Network section and view: all shares with their access, then
+   a share's files with both permission levels in the status bar and the reason
+   when access is refused.
+5. **Terminal.** `net use`, `net share` and `net view`, with help and a
+   `content/commands.json` entry.
+6. **Computer Management.** Domain Users & Groups (OUs, groups with Join/Leave,
+   joined computers, password policy) and Group Policy (policy list, affected
+   computer count, enable toggle).
+7. **Save.** `SAVE_VERSION` 9 → 10 with a `domain` block; reset clears it and
+   `_migrate_step(from < 10)` adds an empty block. Golden path proves the 9 → 10
+   path, a drive round trip and the seeded domain after the upgrade.
+8. **Validation.** The validator checks share hosts, unique share names,
+   `/Shares/` paths, permission levels, group references, domain group parents
+   and the policy fields; a pack file may now sit under `/Shares/`.
+
+Checks run at HEAD: validator `CONTENT_FAILS=0 ENGAGEMENTS=6 STRINGS=25
+WARNINGS=0`; golden **275 passes, `GOLDEN_FAILS=0`**; harness **425 passes,
+`FAILS=0`**, no script errors; locale **`LOCALE_FAILS=0`**; perf
+**`PERF_FAILS=0`** (session 41 ms, save 6 ms). **Unverified:** the domain pages,
+Group Policy, the Explorer Network view and the `net` output have not been
+viewed (no capture round), and the screenshot-diff check was not run.
 
 **2026-12-13 — Phase 2: the network is the map**
 Built the second phase of `plans/Next-Improvements-Plan.md`. The fake attack

@@ -1492,6 +1492,67 @@ func _ready() -> void:
 		main.windows.close(casefile)
 	await get_tree().process_frame
 
+	# --- Domain, policy and the Network view --------------------------------
+	var console = main.windows.open("compmgmt")
+	for i in range(4):
+		await get_tree().process_frame
+	_check(console != null and console.content != null, "computer management opens")
+	if console != null and console.content != null:
+		var cm = console.content
+		cm.show_page("domain")
+		await get_tree().process_frame
+		var domain_text := false
+		for node in cm.find_children("*", "Label", true, false):
+			if String((node as Label).text).contains("Domain groups"):
+				domain_text = true
+		_check(domain_text, "the domain page lists its groups")
+		cm.show_page("gpo")
+		await get_tree().process_frame
+		var toggle: Button = null
+		for node in cm.find_children("*", "Button", true, false):
+			var b := node as Button
+			if b.text == "Disable" or b.text == "Enable":
+				toggle = b
+				break
+		_check(toggle != null, "a policy offers its enable toggle")
+		if toggle != null:
+			var policy_before := bool((OSState.group_policies[0] as Dictionary)["enabled"])
+			await _click_now(main, toggle.get_global_rect().get_center())
+			await get_tree().process_frame
+			_check(bool((OSState.group_policies[0] as Dictionary)["enabled"]) != policy_before, "the toggle changes the policy state")
+		main.windows.close(console)
+		await get_tree().process_frame
+	# The Explorer Network view opens a share through the permission engine.
+	var share_target := ""
+	for raw in OSState.share_rows():
+		if String((raw as Dictionary)["name"]) == "Public":
+			share_target = String((raw as Dictionary)["unc"])
+	var explorer_net = main.windows.open("explorer")
+	for i in range(3):
+		await get_tree().process_frame
+	if explorer_net != null and explorer_net.content != null:
+		var ex = explorer_net.content
+		ex._open_network()
+		await get_tree().process_frame
+		_check(ex._network and ex._grid.get_child_count() > 0, "the Explorer Network view lists the shares")
+		ex._open_share(share_target)
+		await get_tree().process_frame
+		_check(ex._share == share_target and ex._grid.get_child_count() > 0, "a share opens and lists its files")
+		main.windows.close(explorer_net)
+		await get_tree().process_frame
+	# net use and net share read and write the same state.
+	var term_net = load("res://src/apps/terminal.gd").new()
+	add_child(term_net)
+	await get_tree().process_frame
+	var shares_out: Dictionary = term_net._net(["share"])
+	_check(not (shares_out["out"] as Array).is_empty(), "net share lists the published shares")
+	var use_out: Dictionary = term_net._net(["use"])
+	_check(not (use_out["out"] as Array).is_empty(), "net use lists the mapped drives")
+	var map_out: Dictionary = term_net._net(["use", "Z:", share_target])
+	_check(String(map_out["err"]) == "" and OSState.drive_mappings.size() >= 1, "net use maps a share")
+	OSState.unmap_drive("Z:")
+	term_net.queue_free()
+
 	# --- The first-day card can be dismissed --------------------------------
 	OSState.reopen_induction()
 	main._show_induction_if_needed()

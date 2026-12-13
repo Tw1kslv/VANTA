@@ -14,6 +14,8 @@ const PAGES := [
 	{"id": "processes", "label": "Processes", "icon": "activity", "hint": "Running processes, resources and termination"},
 	{"id": "services", "label": "Services", "icon": "gear", "hint": "Background services and their startup behaviour"},
 	{"id": "users", "label": "Users & Groups", "icon": "user", "hint": "Accounts, groups, permissions and privileges"},
+	{"id": "domain", "label": "Domain Users & Groups", "icon": "user", "hint": "OUs, domain groups, joined computers and password policy"},
+	{"id": "gpo", "label": "Group Policy", "icon": "shield", "hint": "Policies linked to an OU, and the computers they reach"},
 	{"id": "network", "label": "Network", "icon": "wifi", "hint": "Interfaces, routing, connections and VPN"},
 	{"id": "machines", "label": "Remote Machines", "icon": "monitor", "hint": "Independently simulated computers"},
 	{"id": "events", "label": "Event Viewer", "icon": "notes", "hint": "System, security and application events"},
@@ -198,6 +200,10 @@ func _rebuild() -> void:
 			_build_services()
 		"users":
 			_build_users()
+		"domain":
+			_build_domain()
+		"gpo":
+			_build_gpo()
 		"network":
 			_build_network()
 		"machines":
@@ -848,6 +854,135 @@ func _on_account_delete(ok: bool, name: String) -> void:
 	if OSState.remove_account(name):
 		OSState.notify(name + " was deleted.")
 		_selected_account = OSState.username
+	_rebuild()
+
+# --- Domain and Group Policy --------------------------------------------
+# The domain page is the other half of the permission engine: group membership
+# here decides what a share lets a player read.
+func _build_domain() -> void:
+	var joined := OSState.joined_computers()
+	var mine := OSState.domain_groups_for(OSState.session_user())
+	_stat_row([
+		{"title": "DOMAIN", "value": OSState.domain.to_upper(), "sub": "Directory service", "tint": Ui.TEXT},
+		{"title": "ACCOUNTS", "value": str(OSState.domain_users.size()), "sub": "in the directory", "tint": Ui.ACCENT},
+		{"title": "GROUPS", "value": str(OSState.domain_groups.size()), "sub": "security groups", "tint": Color("#b197fc")},
+		{"title": "JOINED", "value": str(joined.size()), "sub": "computers", "tint": Ui.OK},
+	])
+	var ous := _panel("Organisational units", "A policy is linked to an OU, so one change lands on every computer in it.")
+	for raw in OSState.domain_ous:
+		var ou: Dictionary = raw
+		var count := 0
+		for host in joined:
+			if String((host as Dictionary)["ou"]) == String(ou["name"]):
+				count += 1
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		ous.add_child(row)
+		row.add_child(UiIcon.new("folder", 12, Ui.TEXT_DIM))
+		var name_cell := _cell(String(ou["name"]), 110, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10)
+		row.add_child(name_cell)
+		var path_cell := _cell(String(ou["path"]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10)
+		row.add_child(path_cell)
+		row.add_child(_cell(str(count) + " computers", 96, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 10))
+	var groups := _panel("Domain groups", "Membership is transitive and feeds the permission engine: the signed-in account is " + OSState.session_user() + ", a member of " + (" · ".join(PackedStringArray(mine)) if not mine.is_empty() else "no domain group") + ".")
+	for raw in OSState.domain_groups:
+		var group: Dictionary = raw
+		var group_name := String(group["name"])
+		var members: Array = group["members"]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		groups.add_child(row)
+		row.add_child(UiIcon.new("dot", 8, Ui.OK if mine.has(group_name) else DIM))
+		row.add_child(_cell(group_name, 128, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10))
+		var desc := _cell(String(group.get("description", "")), 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10)
+		row.add_child(desc)
+		row.add_child(_cell("Members: " + ", ".join(PackedStringArray(members)), 230, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+		var account := _selected_account if _selected_account != "" else OSState.session_user()
+		var member := members.has(account)
+		row.add_child(_action("Leave" if member else "Join", _domain_membership.bind(group_name, account, member), 72))
+	var computers := _panel("Domain-joined computers", "Only a joined computer reads domain policy. A gateway or firewall appliance is not a member.")
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	computers.add_child(head)
+	head.add_child(_cell("Computer", 150, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Role", 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("OU", 104, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	head.add_child(_cell("Applied policy", 190, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 9))
+	for raw in joined:
+		var host: Dictionary = raw
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		computers.add_child(row)
+		row.add_child(_cell(String(host["hostname"]), 150, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10))
+		row.add_child(_cell(String(host["role"]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(host["ou"]), 104, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(", ".join(PackedStringArray(host["policies"])) if not (host["policies"] as Array).is_empty() else "None", 190, false, HORIZONTAL_ALIGNMENT_LEFT, Ui.ACCENT if not (host["policies"] as Array).is_empty() else DIM, 9))
+	var password := _panel("Password and lockout policy", "The domain sets the floor for every member account; the local account page still shows the result for this machine.")
+	var policy_rows := [
+		["Minimum password length", str(int(OSState.password_policy.get("min_length", 8))) + " characters"],
+		["Lockout threshold", str(int(OSState.password_policy.get("lockout_threshold", 5))) + " failed attempts"],
+		["Lockout duration", str(int(OSState.password_policy.get("lockout_minutes", 3))) + " minutes"],
+		["Maximum password age", str(int(OSState.password_policy.get("max_age_days", 90))) + " days"],
+		["Complexity", "Required" if bool(OSState.password_policy.get("complexity", true)) else "Off"],
+	]
+	for pair in policy_rows:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		password.add_child(row)
+		row.add_child(_cell(String(pair[0]), 190, false, HORIZONTAL_ALIGNMENT_LEFT, DIM, 10))
+		row.add_child(_cell(String(pair[1]), 0, true, HORIZONTAL_ALIGNMENT_LEFT, Ui.TEXT, 10))
+
+func _domain_membership(group_name: String, account: String, member: bool) -> void:
+	var message := OSState.remove_domain_member(group_name, account) if member else OSState.add_domain_member(group_name, account)
+	if message != "":
+		OSState.notify(message)
+	_rebuild()
+
+func _build_gpo() -> void:
+	var enabled := 0
+	for raw in OSState.group_policies:
+		if bool((raw as Dictionary).get("enabled", true)):
+			enabled += 1
+	var joined := OSState.joined_computers()
+	_stat_row([
+		{"title": "POLICIES", "value": str(OSState.group_policies.size()), "sub": "linked to an OU", "tint": Ui.TEXT},
+		{"title": "ENABLED", "value": str(enabled), "sub": "applied now", "tint": Ui.OK},
+		{"title": "COMPUTERS", "value": str(joined.size()), "sub": "joined and reading policy", "tint": Ui.ACCENT},
+		{"title": "DOMAIN", "value": OSState.domain.to_upper(), "sub": "policy store", "tint": Color("#b197fc")},
+	])
+	var v := _panel("Group Policy objects", "A policy applies to every joined computer in its OU. Enabling Share access restriction changes what the share layer allows on each of those servers.")
+	for raw in OSState.group_policies:
+		var policy: Dictionary = raw
+		var policy_name := String(policy["name"])
+		var hosts: Array = OSState.policy_hosts(policy_name)
+		var on := bool(policy.get("enabled", true))
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.03), 7, Color(1, 1, 1, 0.06)))
+		v.add_child(card)
+		var m := MarginContainer.new()
+		m.add_theme_constant_override("margin_left", 10)
+		m.add_theme_constant_override("margin_right", 10)
+		m.add_theme_constant_override("margin_top", 8)
+		m.add_theme_constant_override("margin_bottom", 8)
+		card.add_child(m)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		m.add_child(row)
+		row.add_child(UiIcon.new("shield", 14, Ui.OK if on else DIM))
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 1)
+		row.add_child(col)
+		col.add_child(Ui.label(policy_name, 11, Ui.TEXT))
+		var setting := Ui.label(String(policy["setting"]) + " = " + String(policy["value"]) + " · OU " + String(policy["ou"]) + " · " + String(policy.get("description", "")), 9, DIM)
+		setting.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		col.add_child(setting)
+		row.add_child(_cell(str(hosts.size()) + " computer" + ("" if hosts.size() == 1 else "s"), 100, false, HORIZONTAL_ALIGNMENT_RIGHT, DIM, 9))
+		row.add_child(_action("Disable" if on else "Enable", _toggle_policy.bind(policy_name, on), 78))
+
+func _toggle_policy(policy_name: String, was_enabled: bool) -> void:
+	if OSState.set_group_policy_enabled(policy_name, not was_enabled):
+		OSState.notify(policy_name + (" disabled." if was_enabled else " enabled."))
 	_rebuild()
 
 # --- Network -------------------------------------------------------------

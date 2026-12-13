@@ -59,6 +59,7 @@ const HELP := [
 	["ipconfig", "Show the network configuration"],
 	["hosts [filter]", "List machines discovered on the network"],
 	["nslookup <name>", "Resolve a hostname"],
+	["net use|share|view", "Map a share, publish one or list the network"],
 	["date", "Show the current date and time"],
 	["env [name]", "Show environment variables"],
 	["set <name>=<value>", "Set an environment variable"],
@@ -422,6 +423,8 @@ func _run(stage: String, piped: Array) -> Dictionary:
 			return _hosts(args)
 		"nslookup", "resolve-dnsname":
 			return _nslookup(args)
+		"net":
+			return _net(args)
 		"date", "get-date":
 			return {"out": [_date_text()], "err": ""}
 		"env", "get-childitem-env":
@@ -903,6 +906,109 @@ func _hosts(args: Array) -> Dictionary:
 		if filter != "" and not line.to_lower().contains(filter):
 			continue
 		out.append("%-13s %-16s %-23s %-24s %s" % [String(h["ip"]), String(h["hostname"]), String(h["role"]), String(h["os"]), OSState.port_summary(String(h["ip"]))])
+	out.append("")
+	return {"out": out, "err": ""}
+
+# net is the shell's view of the domain: map a share, publish one, list what
+# the file server offers. Mapping asks the same permission engine Explorer uses.
+func _net(args: Array) -> Dictionary:
+	if args.is_empty() or String(args[0]).to_lower() == "help":
+		return {"out": ["", "net use                        list mapped drives and sessions", "net use Z: \\\\fs-01\\Finance     map a share to a drive letter", "net use Z: /delete             disconnect a drive", "net share                      list published shares", "net share Name=/Shares/Path /grant:Finance,change", "net share Name /delete         remove a share", "net view                       list the servers that publish shares", ""], "err": ""}
+	var verb := String(args[0]).to_lower()
+	var rest: Array = args.slice(1)
+	if verb == "use":
+		return _net_use(rest)
+	if verb == "share":
+		return _net_share(rest)
+	if verb == "view":
+		return _net_view()
+	return {"out": [], "err": "net: unknown command '" + verb + "'. Try net use or net share."}
+
+func _net_use(args: Array) -> Dictionary:
+	if args.is_empty():
+		var out: Array = ["", "New connections will be remembered.", "", "Status       Local     Remote", "-----------------------------------------------------------"]
+		if OSState.drive_mappings.is_empty():
+			out.append("             (no mapped drives)")
+		for raw in OSState.drive_mappings:
+			var drive: Dictionary = raw
+			out.append("OK           " + String(drive["letter"]).rpad(11) + String(drive["unc"]))
+		out.append("")
+		for raw in OSState.share_session_rows():
+			var session: Dictionary = raw
+			out.append("Session " + String(session.get("id", "")) + " · " + String(session.get("unc", "")) + " · " + String(session.get("user", "")) + " since " + String(session.get("opened", "")))
+		out.append("")
+		return {"out": out, "err": ""}
+	if String(args[0]).to_lower() == "/delete" or String(args[0]).to_lower() == "-delete":
+		if args.size() < 2:
+			return {"out": [], "err": "net use: name the drive to disconnect, like net use Z: /delete"}
+		if OSState.unmap_drive(String(args[1])):
+			return {"out": ["Drive " + String(args[1]).to_upper() + " disconnected."], "err": ""}
+		return {"out": [], "err": "net use: no drive " + String(args[1]).to_upper() + " is mapped."}
+	var letter := ""
+	var unc := String(args[0]).strip_edges()
+	if args.size() >= 2:
+		letter = unc
+		unc = String(args[1]).strip_edges()
+	if not unc.contains("\\"):
+		return {"out": [], "err": "net use: a share looks like \\\\fs-01\\Finance"}
+	if letter == "":
+		var access := OSState.share_effective(unc)
+		if not bool(access.get("allowed", false)):
+			return {"out": [], "err": String(access.get("reason", "Access is denied."))}
+		return {"out": [unc + " is open · share " + String(access.get("share_level", "Read")) + " · folder " + String(access.get("filesystem", "Read"))], "err": ""}
+	var message := OSState.map_drive(letter, unc)
+	if message != "":
+		return {"out": [], "err": message}
+	return {"out": ["Drive " + letter.to_upper() + " mapped to " + unc + "."], "err": ""}
+
+func _net_share(args: Array) -> Dictionary:
+	if args.is_empty():
+		var out: Array = ["", "Share name   Server        Permission   Group           Path", "--------------------------------------------------------------"]
+		for raw in OSState.share_rows():
+			var share: Dictionary = raw
+			out.append("%-12s %-13s %-12s %-15s %s" % [String(share["name"]), String(share["host"]), String(share["level"]), String(share["group"]), String(share["path"])])
+		out.append("")
+		return {"out": out, "err": ""}
+	var spec := String(args[0]).strip_edges()
+	if spec.to_lower() == "/delete" or spec.to_lower() == "-delete" or String(args.back()).to_lower() == "/delete":
+		var name := spec if spec.to_lower() != "/delete" else (String(args[1]) if args.size() > 1 else "")
+		if name == "":
+			return {"out": [], "err": "net share: name the share to remove."}
+		var removed := OSState.delete_share(name)
+		if removed != "":
+			return {"out": [], "err": removed}
+		return {"out": ["Share " + name + " removed."], "err": ""}
+	var eq := spec.find("=")
+	if eq < 1:
+		return {"out": [], "err": "net share: use net share Name=\\Shares\\Path /grant:Group,level"}
+	var share_name := spec.substr(0, eq).strip_edges()
+	var share_path := spec.substr(eq + 1).strip_edges()
+	var group := "Domain Users"
+	var level := "Read"
+	for raw in args.slice(1):
+		var text := String(raw)
+		if text.begins_with("/grant:"):
+			var grant := text.substr(7).split(",")
+			if grant.size() > 0 and String(grant[0]) != "":
+				group = String(grant[0])
+			if grant.size() > 1 and String(grant[1]) != "":
+				level = String(grant[1]).capitalize()
+	var server := String(OSState._file_server_host().get("hostname", "fs-01"))
+	var message := OSState.create_share(server, share_name, share_path, group, level)
+	if message != "":
+		return {"out": [], "err": message}
+	return {"out": ["Share " + share_name + " published on " + server + " for " + group + " with " + level + " permission."], "err": ""}
+
+func _net_view() -> Dictionary:
+	var seen: Dictionary = {}
+	var out: Array = ["", "Servers that publish shares", ""]
+	for raw in OSState.share_rows():
+		var share: Dictionary = raw
+		var host_name := String(share.get("host", ""))
+		if not seen.has(host_name):
+			seen[host_name] = true
+			out.append("\\\\" + host_name)
+		out.append("    " + String(share.get("name", "")) + "  ·  " + String(share.get("comment", "")))
 	out.append("")
 	return {"out": out, "err": ""}
 

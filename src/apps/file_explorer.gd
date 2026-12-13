@@ -26,6 +26,11 @@ var _selected_path := ""
 
 var _menu: PopupMenu
 var _menu_actions: Array = []
+# The Network view is a mode, not a path: a share is opened through the
+# permission engine before a single filename is read.
+var _network := false
+var _share := ""
+var _share_sub := ""
 
 func _ready() -> void:
 	OSState.files_changed.connect(_on_files_changed)
@@ -121,6 +126,12 @@ func _build() -> void:
 	sv.add_child(Ui.label("This PC", 11, Ui.TEXT_FAINT))
 	sv.add_child(Ui.gap(4))
 	sv.add_child(_side_row("Local Disk (C:)", "monitor", "/"))
+	sv.add_child(Ui.gap(10))
+	sv.add_child(Ui.label("Network", 11, Ui.TEXT_FAINT))
+	sv.add_child(Ui.gap(4))
+	sv.add_child(_network_row("All shares", "wifi", ""))
+	for raw in OSState.share_rows():
+		sv.add_child(_network_row(String((raw as Dictionary)["unc"]), "folder", String((raw as Dictionary)["unc"])))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -199,6 +210,9 @@ func _side_row(text: String, kind: String, path: String) -> Button:
 	return b
 
 func _navigate(path: String, record: bool) -> void:
+	_network = false
+	_share = ""
+	_share_sub = ""
 	var node := OSState.resolve(path)
 	if node.is_empty() or node["type"] != "folder":
 		OSState.notify("That location can't be opened.")
@@ -221,6 +235,17 @@ func _go(dir: int) -> void:
 	_refresh()
 
 func _go_up() -> void:
+	if _share != "":
+		if _share_sub == "":
+			_open_network()
+			return
+		var cut := _share_sub.rfind("/")
+		_share_sub = "" if cut < 0 else _share_sub.substr(0, cut)
+		_refresh()
+		return
+	if _network:
+		_navigate("/", true)
+		return
 	if _path == "/":
 		return
 	_navigate(OSState.parent_path(_path), true)
@@ -228,7 +253,54 @@ func _go_up() -> void:
 func _on_search(_text: String) -> void:
 	_refresh()
 
+# A share entry in the sidebar names the server and the share together, which
+# is what a player needs to type into net use as well.
+func _network_row(text: String, kind: String, unc: String) -> Button:
+	var b := Button.new()
+	b.flat = false
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 30)
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", Ui.box(HOVER, 7))
+	b.add_theme_stylebox_override("pressed", Ui.box(PRESSED, 7))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.tooltip_text = text
+	var row := HBoxContainer.new()
+	b.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 8
+	row.offset_right = -8
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(UiIcon.new(kind, 14, Ui.TEXT_DIM))
+	var l := Ui.label(text, 11, Ui.TEXT_DIM)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(l)
+	if unc == "":
+		b.pressed.connect(_open_network)
+	else:
+		b.pressed.connect(_open_share.bind(unc))
+	return b
+
+func _open_network() -> void:
+	_network = true
+	_share = ""
+	_share_sub = ""
+	_refresh()
+
+func _open_share(unc: String) -> void:
+	_network = true
+	_share = unc
+	_share_sub = ""
+	_refresh()
+
 func _refresh() -> void:
+	if _network or _share != "":
+		_refresh_network()
+		return
 	_back.disabled = _index <= 0
 	_fwd.disabled = _index >= _history.size() - 1
 	_up.disabled = _path == "/"
@@ -252,10 +324,94 @@ func _refresh() -> void:
 		shown += 1
 	_count.text = "%d item%s" % [shown, "" if shown == 1 else "s"]
 
+func _refresh_network() -> void:
+	_back.disabled = true
+	_fwd.disabled = true
+	_up.disabled = false
+	if _empty_bin != null:
+		_empty_bin.visible = false
+	_build_crumbs()
+	for c in _grid.get_children():
+		_grid.remove_child(c)
+		c.queue_free()
+	var query := ""
+	if _search != null:
+		query = _search.text.strip_edges().to_lower()
+	if _share == "":
+		_count.text = "Network · " + str(OSState.share_rows().size()) + " shares"
+		for raw in OSState.share_rows():
+			var share: Dictionary = raw
+			if query != "" and not String(share["unc"]).to_lower().contains(query):
+				continue
+			_grid.add_child(_share_button(share))
+		return
+	var access := OSState.share_effective(_share)
+	if not bool(access.get("allowed", false)):
+		# A refused share says why; the folder listing is never shown.
+		_count.text = String(access.get("reason", "Access is denied."))
+		OSState.last_denial = String(access.get("reason", "Access is denied."))
+		return
+	var base_path := String(access.get("path", ""))
+	var full := base_path if _share_sub == "" else base_path + "/" + _share_sub
+	var shown := 0
+	for item in OSState.children_of(full):
+		if query != "" and not String(item["name"]).to_lower().contains(query):
+			continue
+		_grid.add_child(_item_button(item))
+		shown += 1
+	_count.text = "%d item%s · %s permission · %s" % [shown, "" if shown == 1 else "s", String(access.get("share_level", "Read")), String(access.get("filesystem", "Read"))]
+
+func _share_button(share: Dictionary) -> Button:
+	var unc := String(share["unc"])
+	var b := Button.new()
+	b.flat = false
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(150, 96)
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", Ui.box(HOVER, 8, Color(1, 1, 1, 0.18)))
+	b.add_theme_stylebox_override("pressed", Ui.box(PRESSED, 8))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var access: Dictionary = share.get("access", {})
+	var allowed := bool(access.get("allowed", false))
+	b.tooltip_text = String(share.get("comment", "")) if allowed else String(access.get("reason", "Access is denied."))
+	var v := VBoxContainer.new()
+	b.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := UiIcon.new("wifi", 26, Ui.ACCENT if allowed else Ui.TEXT_DIM)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ic)
+	var l := Ui.label(String(share.get("name", "")), 11, Ui.TEXT if allowed else Ui.TEXT_DIM)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(l)
+	var subtitle := String(share.get("host", "")) + " · " + (String(access.get("share_level", "Read")) if allowed else "No access")
+	var s := Ui.label(subtitle, 9, Ui.TEXT_FAINT)
+	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(s)
+	b.pressed.connect(_open_share.bind(unc))
+	return b
+
 func _build_crumbs() -> void:
 	for c in _crumbs.get_children():
 		_crumbs.remove_child(c)
 		c.queue_free()
+	if _network or _share != "":
+		var net := Ui.flat_button("Network", 12)
+		net.custom_minimum_size = Vector2(0, 26)
+		net.focus_mode = Control.FOCUS_NONE
+		net.pressed.connect(_open_network)
+		_crumbs.add_child(net)
+		if _share != "":
+			_crumbs.add_child(Ui.label("›", 12, Ui.TEXT_FAINT))
+			_crumbs.add_child(Ui.label(_share, 12, Ui.TEXT))
+			if _share_sub != "":
+				_crumbs.add_child(Ui.label("›" + _share_sub, 12, Ui.TEXT_DIM))
+		return
 	_crumbs.add_child(_crumb("This PC", "/"))
 	var acc := ""
 	for part in _path.trim_prefix("/").split("/", false):
@@ -659,6 +815,18 @@ func _file_icon(name: String) -> Array:
 	return [String(kind[0]), Color(String(kind[1]))]
 
 func _activate(node: Dictionary) -> void:
+	if _share != "":
+		# Inside a share, a folder is a step inside the share, not a VFS jump.
+		var base_path := String(OSState.share_effective(_share).get("path", ""))
+		if node["type"] == "folder":
+			_share_sub = String(node["path"]).trim_prefix(base_path + "/")
+			_refresh()
+			return
+		var layer = get_tree().get_first_node_in_group("window_layer")
+		if layer != null:
+			OSState.note_file_opened(String(node["path"]))
+			layer.open_file(String(node["path"]))
+		return
 	if node["type"] == "folder":
 		_navigate(String(node["path"]), true)
 		return

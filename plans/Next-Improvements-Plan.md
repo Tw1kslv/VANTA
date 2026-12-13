@@ -147,7 +147,7 @@ what the player can do; this phase gives it a domain and a file server.
 outside it is refused with `last_denial` set; a GPO change applies to two
 hosts. Validator: group and share references resolve.
 
-**Save.** Version 9: domain objects and share sessions.
+**Save.** Version 10: domain objects, shares, drives and share sessions.
 
 ### Phase 4 — Detection and events (improvements 8 and 9)
 
