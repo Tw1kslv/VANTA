@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-14 · Branch `main` · HEAD `a024c7a` (phase 7); the fifth list (`VANTA Improvements.md`, 11 items) is built except the full state split
+Last updated: 2026-12-14 · Branch `main` · HEAD `c7a6724` (fifth list); item 11's full state split is still open
 
 ---
 
