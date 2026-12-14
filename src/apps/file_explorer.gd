@@ -155,6 +155,11 @@ func _build() -> void:
 	_grid.columns = 7
 	_grid.add_theme_constant_override("h_separation", 2)
 	_grid.add_theme_constant_override("v_separation", 2)
+	# The grid fills the pane so a click on empty space lands on it, not on the
+	# scroll margin: that click is what clears the selection.
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_grid.gui_input.connect(_on_grid_input)
 	cm.add_child(_grid)
 	_empty = Ui.label("", 12, Ui.TEXT_DIM)
 	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -559,6 +564,20 @@ func _clear_selection() -> void:
 	_selection = []
 	_selected_path = ""
 	_anchor = ""
+
+# A left click on the empty part of the list drops the selection, the way
+# Explorer does. The item buttons stop their own events, so this only runs for
+# the background.
+func _on_grid_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	if mb.button_index != MOUSE_BUTTON_LEFT or not mb.pressed:
+		return
+	if _selection.is_empty() and _error == "":
+		return
+	_clear_selection()
+	call_deferred("_refresh")
 
 func _prune_selection() -> void:
 	var kept: Array = []

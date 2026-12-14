@@ -109,6 +109,15 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
+				# Godot reports the double click on the press, never on the release.
+				# Checking it in the release branch below was why no desktop icon
+				# could open anything.
+				if mb.double_click:
+					activated.emit()
+					_dragging = false
+					clear_selection()
+					get_viewport().set_input_as_handled()
+					return
 				get_tree().call_group("desktop_icons", "clear_selection")
 				_selected = true
 				queue_redraw()
@@ -118,10 +127,6 @@ func _gui_input(event: InputEvent) -> void:
 			# A release ends a drag: snap onto the grid and let the desktop save it.
 			if _dragging:
 				release_drag()
-				return
-			if mb.double_click:
-				activated.emit()
-				clear_selection()
 			return
 	if event is InputEventMouseMotion and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT != 0:
 		if not _selected:
@@ -160,6 +165,17 @@ func clear_selection() -> void:
 	if _selected:
 		_selected = false
 		queue_redraw()
+
+# The desktop's selection box sets this from the outside; it is the same state
+# a single click sets, so both gestures look identical.
+func set_selected(on: bool) -> void:
+	if _selected == on:
+		return
+	_selected = on
+	queue_redraw()
+
+func is_selected() -> bool:
+	return _selected
 
 func _draw() -> void:
 	if not (_hovered or _selected):

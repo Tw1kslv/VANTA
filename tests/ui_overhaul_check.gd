@@ -202,22 +202,27 @@ func _ready() -> void:
 	_check(main.taskbar_center.alignment == BoxContainer.ALIGNMENT_CENTER and main.start_button.get_parent() == main.taskbar_center, "taskbar keeps its app group centered")
 	var labelled := false
 	var focus_bar := false
-	var background_dot := false
+	var background_bar := false
+	# The focused app keeps its light overlay and blue bar. An open but unfocused
+	# window keeps a bar of the same width, white, with no overlay behind it.
 	for node in main.running_box.get_children():
 		if not (node is Button):
 			continue
 		var b := node as Button
 		if b.text != "":
 			labelled = true
+		var lit := b.get_theme_stylebox("normal") is StyleBoxFlat
 		for mark in b.find_children("TaskbarIndicator", "Panel", true, false):
 			var bar := mark as Control
 			var width := bar.offset_right - bar.offset_left
-			if width >= 12.0:
+			if width < 12.0:
+				continue
+			if lit:
 				focus_bar = true
-			elif width <= 7.0:
-				background_dot = true
+			else:
+				background_bar = true
 	_check(not labelled, "taskbar icons carry no app text")
-	_check(focus_bar and background_dot, "taskbar marks the focused app with a wide bar and background apps with a dot")
+	_check(focus_bar and background_bar, "the taskbar lights only the focused app and keeps a white bar on background windows")
 	_check(main.display_dim.z_index > 90, "brightness dims app windows as well as the desktop")
 	var explorer_app = load("res://src/apps/file_explorer.gd").new()
 	add_child(explorer_app)
@@ -407,6 +412,12 @@ func _ready() -> void:
 		_check(explorer_polish._selection.size() == 3, "shift click selects a range")
 	explorer_polish._clear_selection()
 	_check(explorer_polish._selection.is_empty(), "escape clears the selection")
+	explorer_polish._select_only(String(paths[0]))
+	var background := InputEventMouseButton.new()
+	background.button_index = MOUSE_BUTTON_LEFT
+	background.pressed = true
+	explorer_polish._on_grid_input(background)
+	_check(explorer_polish._selection.is_empty(), "a click on empty list space clears the explorer selection")
 	explorer_polish._move_selection(1)
 	_check(explorer_polish._selected_path != "", "the arrow keys move the selection")
 	OSState.make_folder("/", "HarnessEmpty")
@@ -669,6 +680,30 @@ func _ready() -> void:
 	_check(drag_icon.cell == start_cell + Vector2i(2, 1), "releasing a drag snaps the icon to its grid cell")
 	_check(drag_icon.position == Vector2(drag_icon.cell) * DesktopIcon.CELL, "and the icon is drawn on that cell")
 	_check(OSState.icon_position(drag_icon.label_text, 0) == drag_icon.cell, "the desktop remembers the dropped cell")
+	main._align_desktop_icons()
+	await get_tree().process_frame
+
+	# --- Desktop shortcuts open and take a selection box -------------------
+	# A lambda captures locals by value, so the flag lives in a dictionary that
+	# the lambda keeps a reference to.
+	var icon_opened := {"value": false}
+	var probe_icon: DesktopIcon = main.desktop_icons.get_child(0)
+	probe_icon.activated.connect(func() -> void: icon_opened["value"] = true)
+	var double_click := InputEventMouseButton.new()
+	double_click.button_index = MOUSE_BUTTON_LEFT
+	double_click.pressed = true
+	double_click.double_click = true
+	probe_icon._gui_input(double_click)
+	_check(bool(icon_opened["value"]), "a double click on a desktop icon opens it")
+	main._marquee_origin = Vector2(0, 0)
+	main._finish_marquee(Vector2(400, 400))
+	var boxed := 0
+	for node in main.desktop_icons.get_children():
+		var boxed_icon := node as DesktopIcon
+		if boxed_icon != null and boxed_icon.is_selected():
+			boxed += 1
+	_check(boxed > 0, "a drag box on the desktop selects the shortcuts inside it")
+	get_tree().call_group("desktop_icons", "clear_selection")
 	main._align_desktop_icons()
 	await get_tree().process_frame
 
@@ -1537,7 +1572,7 @@ func _ready() -> void:
 			var b := node as Button
 			if b.has_meta("tab"):
 				tabs.append(String(b.get_meta("tab")))
-		_check(tabs.size() == 5, "the case file has five views")
+		_check(tabs.size() == 6, "the case file has six views")
 		var timeline_tab: Button = app._tab_button("timeline")
 		await _click_now(main, timeline_tab.get_global_rect().get_center())
 		_check(String(app._tab) == "timeline", "the timeline tab opens")

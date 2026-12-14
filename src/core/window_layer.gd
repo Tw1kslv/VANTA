@@ -47,6 +47,16 @@ func get_windows() -> Array:
 func get_active():
 	return _active
 
+# Clicking the desktop leaves no window focused, the way a real shell behaves:
+# the window stays open and running, it just stops reading as the current one.
+func deactivate() -> void:
+	if _active == null or not is_instance_valid(_active):
+		_active = null
+		return
+	_active.set_active(false)
+	_active = null
+	windows_changed.emit()
+
 func get_windows_on(desktop: int) -> Array:
 	var out: Array = []
 	for w in _windows:

@@ -546,6 +546,14 @@
 		{
 			"path": "/Shares/PatientAdmin/appointments_week.csv",
 			"content": "day,clinic,booked,walk_in\n2026-12-10,General,84,12\n2026-12-11,General,91,9\n2026-12-11,Pediatric,46,4\n2026-12-12,Dental,22,1\n"
+		},
+		{
+			"path": "/Shares/ClinicalNotes/clinical_notes_week.csv",
+			"content": "patient_id,clinician,note,date\nNG-1001,A. Osei,Follow-up in two weeks,2026-12-10\nNG-1002,A. Osei,Bloods repeated,2026-12-10\nNG-1003,L. Grant,Referral sent,2026-12-09\n"
+		},
+		{
+			"path": "/Shares/ClinicalNotes/dental_referrals.csv",
+			"content": "patient_id,referred_to,reason,date\nNG-1004,Northgate Dental,Routine,2026-12-08\nNG-1005,Northgate Dental,Urgent,2026-12-09\n"
 		}
 	],
 	"shares": [
@@ -556,6 +564,14 @@
 			"group": "Domain Users",
 			"level": "Change",
 			"purpose": "Patient administration records for the clinic staff"
+		},
+		{
+			"host": "files-clinic-01",
+			"name": "ClinicalNotes",
+			"path": "/Shares/ClinicalNotes",
+			"group": "Domain Users",
+			"level": "Change",
+			"purpose": "Clinical notes and referrals that the payload reaches on a second pass"
 		}
 	],
 	"backups": [
@@ -733,7 +749,20 @@
 		{
 			"id": "northgate-followup",
 			"when": {"condition": "time", "minute": 240, "min_open_alerts": 1},
-			"effect": {"kind": "mail", "from": "Nadia Cole", "address": "nadia.cole@northgate.example", "subject": "The clinic queue is still open", "body": "The clinic manager asked for an update. Half the shift is gone and the queue still has open alerts. Close what you can and tell me which host is still live.\n\nNadia"}
+			"effect": {"kind": "mail", "from": "Nadia Cole", "address": "nadia.cole@northgate.example", "subject": "The clinic queue is still open", 			"body": "The clinic manager asked for an update. Half the shift is gone and the queue still has open alerts. Close what you can and tell me which host is still live.\n\nNadia"}
+		},
+		{
+			"id": "northgate-second-wave",
+			"when": {"condition": "time", "minute": 150, "unless_isolated": "recv-03"},
+			"effect": {
+				"kind": "encrypt",
+				"paths": ["/Shares/ClinicalNotes/clinical_notes_week.csv", "/Shares/ClinicalNotes/dental_referrals.csv"],
+				"note": "[encrypted] The payload returned for the clinical notes. Restore this share from the same clean version.",
+				"title": "Second share encrypted: ClinicalNotes",
+				"severity": "Critical",
+				"source": "172.16.10.30",
+				"message": "recv-03 is still live; the payload reached /Shares/ClinicalNotes."
+			}
 		}
 	],
 	"performance": {

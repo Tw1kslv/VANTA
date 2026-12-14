@@ -10,7 +10,7 @@ const CARD := Color("#161a24")
 const LINE := Color("#2b3140")
 const DIM := Color("#a6adbb")
 
-const TABS := [["overview", "Overview"], ["timeline", "Timeline"], ["evidence", "Evidence"], ["forensics", "Forensics"], ["hypotheses", "Hypotheses"]]
+const TABS := [["overview", "Overview"], ["timeline", "Timeline"], ["evidence", "Evidence"], ["graph", "Graph"], ["forensics", "Forensics"], ["hypotheses", "Hypotheses"]]
 const SOURCES := ["All", "Event log", "Alert", "Evidence", "Packet", "Mail"]
 
 var _tab := "overview"
@@ -64,7 +64,7 @@ func _header() -> Control:
 	row.add_theme_constant_override("separation", 10)
 	m.add_child(row)
 	row.add_child(UiIcon.new("shield", 14, Ui.ACCENT))
-	row.add_child(Ui.label("Case File", 14, Ui.TEXT))
+	row.add_child(Ui.label(Loc.t("casefile.title", "Case File"), 14, Ui.TEXT))
 	var overview := OSState.case_overview()
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -99,7 +99,7 @@ func _tab_button(id: String) -> Button:
 	b.text = ""
 	for raw in TABS:
 		if String((raw as Array)[0]) == id:
-			b.text = String((raw as Array)[1])
+			b.text = Loc.t("casefile.tab." + id, String((raw as Array)[1]))
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 28)
 	b.add_theme_font_size_override("font_size", 11)
@@ -146,6 +146,8 @@ func _refresh() -> void:
 			_build_timeline()
 		"evidence":
 			_build_evidence()
+		"graph":
+			_build_graph()
 		"forensics":
 			_build_forensics()
 		"hypotheses":
@@ -447,19 +449,27 @@ func _build_hypotheses() -> void:
 			actions.add_child(_note_action("Reject", "Rejected", String(note["id"])))
 		if String(note["status"]) != "Open":
 			actions.add_child(_note_action("Reopen", "Open", String(note["id"])))
-		var link := Button.new()
-		link.text = "Link latest evidence"
-		link.focus_mode = Control.FOCUS_NONE
-		link.custom_minimum_size = Vector2(0, 26)
-		link.add_theme_font_size_override("font_size", 10)
-		link.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.05), 6))
-		link.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 6))
-		link.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.14), 6))
-		link.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		link.set_meta("hypothesis_id", String(note["id"]))
-		link.set_meta("hypothesis_action", "link")
-		link.pressed.connect(_on_link.bind(String(note["id"])))
-		actions.add_child(link)
+		# Any collected evidence can be cited, not only the newest item: a checker
+		# list next to each hypothesis is the point of the workspace.
+		var choices: Array = []
+		for raw_ev in OSState.case_evidence_register():
+			var ev: Dictionary = raw_ev
+			if linked.has(String(ev["id"])):
+				continue
+			choices.append(ev)
+		var picker := OptionButton.new()
+		picker.focus_mode = Control.FOCUS_NONE
+		picker.custom_minimum_size = Vector2(190, 26)
+		picker.add_theme_font_size_override("font_size", 10)
+		if choices.is_empty():
+			picker.add_item("No evidence left to cite")
+			picker.disabled = true
+		else:
+			for raw_ev in choices:
+				var ev: Dictionary = raw_ev
+				picker.add_item(String(ev["id"]) + " · " + String(ev["title"]).left(30))
+			picker.item_selected.connect(_on_evidence_picked.bind(String(note["id"]), choices))
+		actions.add_child(picker)
 
 func _status_color(status: String) -> Color:
 	match status:
@@ -509,11 +519,120 @@ func _on_status(id: String, next: String) -> void:
 		OSState.notify(id + " → " + next)
 	_refresh()
 
-func _on_link(id: String) -> void:
-	var latest := OSState.case_latest_evidence_id()
-	if latest == "":
-		OSState.notify("There is no evidence to link yet.")
+func _on_evidence_picked(index: int, id: String, choices: Array) -> void:
+	if index < 0 or index >= choices.size():
 		return
-	if OSState.case_link_evidence(id, latest):
-		OSState.notify(id + " cites " + latest + ".")
+	var ev: Dictionary = choices[index]
+	if OSState.case_link_evidence(id, String(ev["id"])):
+		OSState.notify(id + " cites " + String(ev["id"]) + ".")
 	_refresh()
+
+# The chain is a reading of the session: the indicator from the case, the host
+# the alert queue names, the account that host reports, and the evidence the
+# player has already collected. A missing step says so instead of inventing it.
+func _chain_nodes() -> Array:
+	var overview := OSState.case_overview()
+	var indicators: Array = overview["indicators"]
+	var indicator := ""
+	for raw in indicators:
+		var text := String(raw)
+		if text.contains("."):
+			indicator = text
+			break
+	if indicator == "" and not indicators.is_empty():
+		indicator = String(indicators[0])
+	var host_ip := ""
+	var host_name := ""
+	for raw in OSState.alerts:
+		var alert: Dictionary = raw
+		var candidate := String(alert.get("destination", ""))
+		var host := OSState.host_by_ip(candidate)
+		if host.is_empty():
+			continue
+		if host_ip == "" or String(alert.get("severity", "")) == "Critical":
+			host_ip = candidate
+			host_name = String(host.get("hostname", candidate))
+	var account := ""
+	if host_ip != "":
+		var users: Array = OSState.host_by_ip(host_ip).get("users", [])
+		if not users.is_empty():
+			account = String(users[0])
+	if account == "" and not (overview["accounts"] as Array).is_empty():
+		account = String((overview["accounts"] as Array)[0])
+	var evidence_id := ""
+	var evidence_title := ""
+	for raw in OSState.case_evidence_register():
+		var ev: Dictionary = raw
+		if String(ev.get("case", "")) != "" and evidence_id == "":
+			evidence_id = String(ev["id"])
+			evidence_title = String(ev["title"])
+	if evidence_id == "":
+		evidence_id = OSState.case_latest_evidence_id()
+	return [
+		{"kind": "Indicator", "value": indicator if indicator != "" else "none recorded", "sub": "case indicator", "tint": Ui.DANGER},
+		{"kind": "Host", "value": host_name if host_name != "" else "no host yet", "sub": host_ip, "tint": Ui.WARN},
+		{"kind": "Account", "value": account if account != "" else "no account yet", "sub": "signed in on the host", "tint": Ui.INFO},
+		{"kind": "Evidence", "value": evidence_id if evidence_id != "" else "none yet", "sub": evidence_title, "tint": Ui.OK},
+	]
+
+func _build_graph() -> void:
+	_body.add_child(Ui.dim("One reading of the case: the indicator that started it, the host it reached, the account it used and the evidence that proves it. A missing step stays empty until the work records it.", 10))
+	var card := _card()
+	_body.add_child(card[0])
+	var v: VBoxContainer = card[1]
+	v.add_child(Ui.label("ATTACK CHAIN", 9, DIM))
+	var graph := ChainGraph.new()
+	graph.nodes = _chain_nodes()
+	v.add_child(graph)
+	var listed := _card()
+	_body.add_child(listed[0])
+	var lv: VBoxContainer = listed[1]
+	lv.add_child(Ui.label("EVIDENCE ON THE CHAIN", 9, DIM))
+	var cited := 0
+	for raw in OSState.case_evidence_register():
+		var ev: Dictionary = raw
+		if String(ev.get("case", "")) == "":
+			continue
+		cited += 1
+		lv.add_child(_row(String(ev["id"]), String(ev["title"]) + " · " + String(ev["source"])))
+	if cited == 0:
+		lv.add_child(Ui.dim("No evidence is tied to the case yet. Hash a file, confirm a finding or correlate the case.", 10))
+
+# Four boxes and three arrows. Drawn in code like every other icon in the
+# shell, so the view needs no asset and no third-party graph library.
+class ChainGraph:
+	extends Control
+
+	var nodes: Array = []
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(0, 128)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		if nodes.is_empty():
+			return
+		var box := Vector2(158, 66)
+		var gap := 30.0
+		var total := float(nodes.size()) * box.x + float(nodes.size() - 1) * gap
+		var x := maxf(0.0, (size.x - total) / 2.0)
+		var y := 18.0
+		for i in range(nodes.size()):
+			var entry: Dictionary = nodes[i]
+			var tint: Color = entry.get("tint", Ui.ACCENT)
+			var rect := Rect2(Vector2(x, y), box)
+			Ui.box(Color(1, 1, 1, 0.04), 9, Color(tint.r, tint.g, tint.b, 0.5), 1).draw(get_canvas_item(), rect)
+			draw_string(Ui.font(), Vector2(x + 10, y + 18), String(entry["kind"]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(tint.r, tint.g, tint.b, 0.9))
+			draw_string(Ui.font(), Vector2(x + 10, y + 40), _short(String(entry["value"]), 20), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Ui.TEXT)
+			draw_string(Ui.font(), Vector2(x + 10, y + 56), _short(String(entry.get("sub", "")), 25), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Ui.TEXT_FAINT)
+			if i < nodes.size() - 1:
+				var from := Vector2(x + box.x + 4, y + box.y / 2.0)
+				var to := Vector2(x + box.x + gap - 5, y + box.y / 2.0)
+				var line := Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.55)
+				draw_line(from, to, line, 1.5)
+				draw_line(to, to + Vector2(-5, -3.5), line, 1.5)
+				draw_line(to, to + Vector2(-5, 3.5), line, 1.5)
+			x += box.x + gap
+
+	func _short(text: String, limit: int) -> String:
+		return text if text.length() <= limit else text.substr(0, limit - 1) + "…"

@@ -71,8 +71,8 @@ func show_view(id: String) -> void:
 func _view_title() -> String:
 	for v in VIEWS:
 		if String(v["id"]) == _view:
-			return String(v["label"])
-	return "Overview"
+			return Loc.t("soc.view." + _view, String(v["label"]))
+	return Loc.t("soc.view.overview", "Overview")
 
 func _rebuild() -> void:
 	if _body == null:
@@ -118,11 +118,12 @@ func _sidebar() -> Control:
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", -4)
 	head.add_child(hv)
-	hv.add_child(Ui.label("SOC Sentinel", 14, Ui.TEXT))
-	hv.add_child(Ui.label("Real-time Security Ops", 9, DIM))
+	hv.add_child(Ui.label(Loc.t("soc.title", "SOC Sentinel"), 14, Ui.TEXT))
+	hv.add_child(Ui.label(Loc.t("soc.subtitle", "Real-time Security Ops"), 9, DIM))
 	v.add_child(Ui.gap(8))
 	for def in VIEWS:
-		var b := _nav_row(String(def["id"]), String(def["label"]), String(def["icon"]))
+		var view_id := String(def["id"])
+		var b := _nav_row(view_id, Loc.t("soc.view." + view_id, String(def["label"])), String(def["icon"]))
 		_nav[String(def["id"])] = b
 		v.add_child(b)
 	var fill := Control.new()
@@ -416,6 +417,10 @@ func _map_detail() -> Control:
 	if _map_host == "":
 		var hint := Ui.label("Click a host for its card. Unknown dots are ranges a scan has not reached yet.", 10, DIM)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# A wrapping label has no minimum width, so inside a row it collapsed to
+		# one character per line and drew a column of letters under the map.
+		hint.custom_minimum_size = Vector2(240, 0)
+		hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(hint)
 		return row
 	var host := OSState.host_by_ip(_map_host)

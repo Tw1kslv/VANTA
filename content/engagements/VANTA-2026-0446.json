@@ -44,6 +44,15 @@
 		{"name": "Jill Whitfield", "role": "Finance Manager (Kestrel)", "team": "Client", "email": "j.whitfield@kestrel-logistics.example", "status": "Online"}
 	],
 	"case": {"title": "Kestrel Mail Forward", "indicators": ["kestrel", "invoice", "oauth", "forward"]},
+	"mailbox": {
+		"address": "finance@kestrel-logistics.example",
+		"rules": [
+			{"id": "R-01", "name": "invoice sync", "enabled": true, "condition": "subject or body contains 'invoice'", "action": "Forward to billing@kestrel-portal.example and mark the message read", "created": "Dec 10 · created from 203.0.113.90 after a sign-in", "finding": "VANTA-301"}
+		],
+		"consents": [
+			{"id": "C-01", "app": "Kestrel Invoice Sync", "publisher": "unverified · registered Dec 10", "scopes": ["mail.read", "offline_access"], "granted": "Dec 11 · approved by j.whitfield", "finding": "VANTA-302"}
+		]
+	},
 	"campaign": {"lure_minutes": 120, "click_minutes": 210, "callback_ip": "203.0.113.90", "callback_domain": "kestrel-portal.example", "clicked_host": "kest-desk-12", "lure": {"from": "Kestrel Payroll", "address": "payroll@kestrel-portal.example", "subject": "Payslip portal migration — sign in today", "relay": "kest-mail-01", "body": "The payslip portal has moved. Sign in with your work account to keep your details.\n\nhttp://kestrel-portal.example/signin\n\nKestrel Payroll"}},
 	"client_folder": "/Documents/Clients/Kestrel",
 	"files": [
@@ -55,8 +64,7 @@
 		{"id": "VANTA-302", "host": "172.20.6.20", "hostname": "kest-desk-12", "severity": "High", "cvss": "8.4", "port": 445, "title": "OAuth consent granted to an unverified application", "description": "The finance user approved an app with mail.read, so the attacker can read mail without a password.", "evidence": "Consent for 'Kestrel Invoice Sync' with mail.read granted four days ago", "remediation": "Revoke the consent, block the app, and require admin approval for new grants.", "status": "Open"},
 		{"id": "VANTA-303", "host": "172.20.6.30", "hostname": "kest-finance-03", "severity": "Medium", "cvss": "6.2", "port": 445, "title": "Finance share allows changed bank details without a callback", "description": "The invoice archive accepts edited payment instructions, so a forwarded invoice with a new account number looks ordinary.", "evidence": "SMB share permits invoice edits from the finance floor without a review step", "remediation": "Require a callback to a known number before any bank detail change.", "status": "Open"}
 	],
-	"vuln_probes": {
-		"VANTA-301": {"label": "Read the finance mailbox rule list", "port": 443, "trace": "OWA rules · 'invoice sync' forwards to billing@kestrel-portal.example"},
+	"vuln_probes": {"VANTA-301": {"label": "Read the finance mailbox rule list", "port": 443, "trace": "OWA rules · 'invoice sync' forwards to billing@kestrel-portal.example"},
 		"VANTA-302": {"label": "List the OAuth consents for the finance user", "port": 445, "trace": "Consent 'Kestrel Invoice Sync' · mail.read · unverified publisher"},
 		"VANTA-303": {"label": "Open the invoice archive as finance", "port": 445, "trace": "SMB share readable · no change-review control"}
 	},

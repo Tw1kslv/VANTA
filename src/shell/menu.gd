@@ -127,7 +127,7 @@ func _page_main() -> void:
 		any_save = true
 		var subtitle := "%s · rank %d · saved %s" % [String(info.get("name", "")), int(info.get("rank", 1)), String(info.get("saved_at", ""))]
 		if bool(info.get("upgraded", false)):
-			subtitle += " · will be upgraded on load"
+			subtitle += " · upgrade on load"
 		var button := _big_button("Continue · " + OSState.mode_label(mode), OSState.mode_tagline(mode) + " — " + subtitle)
 		button.pressed.connect(_on_continue.bind(mode))
 		body.add_child(button)
@@ -364,6 +364,10 @@ func _big_button(title: String, subtitle: String) -> Button:
 	v.add_child(t)
 	var s := Ui.label(subtitle, 11, Ui.TEXT_DIM)
 	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The save subtitle carries a name, a rank and a timestamp. It used to run
+	# past the window edge as one line, so it wraps inside the card now.
+	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	s.max_lines_visible = 2
 	v.add_child(s)
 	return b
 

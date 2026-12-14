@@ -14,6 +14,8 @@ var cwd := "/"
 
 var _remote_ip := ""
 var _remote_user := ""
+# sudo runs one command as root; the flag is set only around that call.
+var _remote_elevated := false
 var _remote_cwd := "/"
 
 var _log: VBoxContainer
@@ -330,7 +332,7 @@ func _execute(line: String) -> void:
 				if not node.is_empty() and node["type"] == "file":
 					var old := String(node["content"]).trim_suffix("\n")
 					text = text if old == "" else old + "\n" + text
-			var written := OSState.remote_write_file(_remote_ip, target, text) if remote else OSState.write_file(target, text)
+			var written := OSState.remote_write_file(_remote_ip, target, text, _remote_account()) if remote else OSState.write_file(target, text)
 			if not written:
 				_emit_text("Cannot write to '%s'." % (_remote_path(String(redir["path"])) if remote else _display(target)), ERR)
 		elif i == stages.size() - 1:
@@ -1315,7 +1317,18 @@ func _remote_sudo(args: Array) -> Dictionary:
 	if inner == "sudo":
 		return {"out": [], "err": "sudo: nested sudo is refused."}
 	OSState.log_event("Security", 4672, "Information", String(host.get("hostname", _remote_ip)), "sudo granted to " + account + " for '" + inner + "'.")
-	return _run_remote(inner, args.slice(1), [])
+	# The elevated call is the only place the mode digits are bypassed.
+	_remote_elevated = true
+	var result := _run_remote(inner, args.slice(1), [])
+	_remote_elevated = false
+	return result
+
+# The account the next command runs as. sudo answers root; anything else is
+# the connected account.
+func _remote_account() -> String:
+	if _remote_elevated:
+		return "root"
+	return _remote_user if _remote_user != "" else OSState.session_user()
 
 func _remote_journalctl(args: Array) -> Dictionary:
 	var unit := ""
@@ -1383,6 +1396,9 @@ func _remote_cat(args: Array) -> Dictionary:
 		return {"out": [], "err": "cat: %s: No such file or directory" % path}
 	if node["type"] != "file":
 		return {"out": [], "err": "cat: %s: Is a directory" % path}
+	var gate := OSState.remote_access(_remote_ip, path, _remote_account(), false)
+	if not bool(gate["allowed"]):
+		return {"out": [], "err": "cat: %s: %s" % [path, String(gate["reason"])]}
 	return {"out": _lines_of(String(node["content"])), "err": ""}
 
 func _remote_mkdir(args: Array) -> Dictionary:
@@ -1400,7 +1416,7 @@ func _remote_touch(args: Array) -> Dictionary:
 	for a in args:
 		var path := _remote_path(String(a))
 		if OSState.remote_resolve(_remote_ip, path).is_empty():
-			if not OSState.remote_write_file(_remote_ip, path, ""):
+			if not OSState.remote_write_file(_remote_ip, path, "", _remote_account()):
 				return {"out": [], "err": "touch: cannot touch '%s': No such file or directory" % path}
 	return {"out": [], "err": ""}
 

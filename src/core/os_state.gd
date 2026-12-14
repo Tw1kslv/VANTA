@@ -856,7 +856,7 @@ func _evaluate_detection(entry: Dictionary) -> void:
 # log line) and an effect (mail, alert, packet, log). One evaluator runs from
 # the action that completes the condition, so no second scheduler exists.
 const EVENT_CONDITIONS := ["time", "alert_triaged", "host_isolated", "ip_blocked", "service_stopped", "account_changed", "objective_done", "event"]
-const EVENT_EFFECTS := ["mail", "alert", "packet", "log"]
+const EVENT_EFFECTS := ["mail", "alert", "packet", "log", "encrypt"]
 var incident_events: Array = []
 var _events_ready := false
 var _events_busy := false
@@ -898,6 +898,10 @@ func _check_incident_events(kind: String, context: Dictionary) -> int:
 		if not _event_condition_met(when, kind, context):
 			continue
 		if when.has("min_open_alerts") and open_alert_count() < int(when["min_open_alerts"]):
+			continue
+		# A timed consequence that the player can still prevent: once the named
+		# host is isolated the payload has no host to run on.
+		if when.has("unless_isolated") and is_host_isolated(String(when["unless_isolated"])):
 			continue
 		event["fired"] = true
 		fired += 1
@@ -963,6 +967,13 @@ func _apply_incident_effect(id: String, effect: Dictionary) -> void:
 			record_traffic(String(effect.get("src", local_ip)), String(effect.get("dst", "203.0.113.1")), String(effect.get("protocol", "TCP")), String(effect.get("info", "Follow-up traffic")), 0, int(effect.get("dst_port", 443)))
 		"log":
 			log_event(String(effect.get("source", "SOC")), int(effect.get("event_id", 9100)), String(effect.get("level", "Information")), machine_name, String(effect.get("message", "A scheduled event ran.")))
+		"encrypt":
+			var encrypted := _encrypt_paths(effect.get("paths", []), String(effect.get("note", "")))
+			if encrypted > 0:
+				alerts.push_front(_alert(sim_clock_text(), String(effect.get("title", "A second share was encrypted")), String(effect.get("severity", "High")), String(effect.get("source", machine_name)), machine_name, "New"))
+				_index_alerts()
+				log_event("Backup", 4101, "Error", machine_name, "The payload encrypted " + str(encrypted) + " more file(s).")
+				push_notification("Files encrypted", str(encrypted) + " file(s) in a second share are unreadable. Restore them from the clean version.", "Backup")
 	if kind != "log":
 		log_event("SOC", 9100, "Information", machine_name, "Follow-up event ran: " + id + " (" + kind + ").")
 	_events_busy = false
@@ -5571,6 +5582,81 @@ func case_latest_evidence_id() -> String:
 		return ""
 	return String((evidence[evidence.size() - 1] as Dictionary).get("id", ""))
 
+# --- Mailbox rules and consents -----------------------------------------
+# A pack may carry the mailbox the player has to clean up. The rule and the
+# consent become state, so removing one is a real action that survives a reload
+# instead of a scanner probe that only prints a trace.
+var mailbox_rules: Array = []
+var mailbox_consents: Array = []
+var mailbox_address := ""
+var _mailbox_ready := false
+
+func _build_mailbox() -> void:
+	if _mailbox_ready:
+		return
+	_mailbox_ready = true
+	var block = pack_value("mailbox", {})
+	if typeof(block) != TYPE_DICTIONARY:
+		return
+	mailbox_address = String((block as Dictionary).get("address", ""))
+	for raw in ((block as Dictionary).get("rules", []) as Array):
+		var rule: Dictionary = (raw as Dictionary).duplicate(true)
+		rule["deleted"] = false
+		mailbox_rules.append(rule)
+	for raw in ((block as Dictionary).get("consents", []) as Array):
+		var consent: Dictionary = (raw as Dictionary).duplicate(true)
+		consent["revoked"] = false
+		mailbox_consents.append(consent)
+
+func mailbox_has_case() -> bool:
+	_build_mailbox()
+	return not mailbox_rules.is_empty() or not mailbox_consents.is_empty()
+
+func mailbox_state() -> Dictionary:
+	_build_mailbox()
+	return {"address": mailbox_address, "rules": mailbox_rules.duplicate(true), "consents": mailbox_consents.duplicate(true)}
+
+func mailbox_delete_rule(id: String) -> String:
+	_build_mailbox()
+	for raw in mailbox_rules:
+		var rule: Dictionary = raw
+		if String(rule.get("id", "")) != id:
+			continue
+		if bool(rule.get("deleted", false)):
+			return "That rule is already removed from the mailbox."
+		rule["deleted"] = true
+		rule["removed_at"] = sim_clock_text()
+		log_event("Mailbox", 4301, "Warning", machine_name, "Removed rule '" + String(rule.get("name", id)) + "' from " + mailbox_address + ".")
+		_credit_finding_slot(String(rule.get("finding", "")), "mailbox", "Mailbox rule removed: " + String(rule.get("name", id)), String(rule.get("action", "")), "Mail")
+		return "Rule removed. Its text is preserved in the log and the evidence locker."
+	return "No rule with that id."
+
+func mailbox_revoke_consent(id: String) -> String:
+	_build_mailbox()
+	for raw in mailbox_consents:
+		var consent: Dictionary = raw
+		if String(consent.get("id", "")) != id:
+			continue
+		if bool(consent.get("revoked", false)):
+			return "That consent is already revoked."
+		consent["revoked"] = true
+		consent["revoked_at"] = sim_clock_text()
+		log_event("Mailbox", 4302, "Warning", machine_name, "Revoked OAuth consent for " + String(consent.get("app", id)) + " (" + ", ".join(PackedStringArray(consent.get("scopes", []))) + ").")
+		_credit_finding_slot(String(consent.get("finding", "")), "mailbox", "OAuth consent revoked: " + String(consent.get("app", id)), "Publisher " + String(consent.get("publisher", "")) + " · scopes " + ", ".join(PackedStringArray(consent.get("scopes", []))), "Mail")
+		return "Consent revoked. The app can no longer read the mailbox."
+	return "No consent with that id."
+
+# A mailbox action closes the same objective a confirmed finding would, because
+# both name the work in the pack's vuln_evidence table.
+func _credit_finding_slot(finding_id: String, kind: String, title: String, body: String, source: String) -> void:
+	if finding_id == "":
+		return
+	var table: Dictionary = pack_value("vuln_evidence", {})
+	if not table.has(finding_id):
+		return
+	var target: Array = table[finding_id]
+	collect_evidence(String(target[0]), int(target[1]), kind, title, body, source)
+
 # --- Report review -------------------------------------------------------
 # Submission used to prove only that the boxes were ticked. The review reads
 # the delivered work and returns a score, so the last step of the engagement
@@ -5603,7 +5689,19 @@ func report_review() -> Dictionary:
 	var case_done := case_complete()
 	checks.append(_review_check("case", "The case is correlated across four tools", case_done, "%d of %d steps" % [int(case_progress()["done"]), int(case_progress()["total"])], 10))
 	var document := String(resolve(report_path()).get("content", ""))
-	checks.append(_review_check("document", "The report document is written", document.length() > 400, "%d characters" % document.length(), 15))
+	checks.append(_review_check("document", "The report document is written", document.length() > 400, "%d characters" % document.length(), 5))
+	# A hypothesis counts when it is confirmed and cites the evidence that
+	# supports it, so the Case File has to be used, not only opened.
+	var cited := 0
+	var confirmed := 0
+	for raw in casefile_notes:
+		var note: Dictionary = raw
+		if String(note.get("status", "")) != "Confirmed":
+			continue
+		confirmed += 1
+		if not (note.get("evidence", []) as Array).is_empty():
+			cited += 1
+	checks.append(_review_check("hypotheses", "A confirmed hypothesis that cites evidence", cited > 0, "%d confirmed, %d with evidence" % [confirmed, cited], 10))
 	var score := 0
 	var gaps: Array = []
 	for raw in checks:
@@ -8060,6 +8158,39 @@ func _apply_ransomware() -> void:
 		version["files"] = originals.size()
 		placed = true
 
+# A later wave of the same payload. The clean copies join the same backup
+# version, so one restore brings the whole share back rather than a special
+# case the player has to know about.
+func _encrypt_paths(paths: Array, note: String) -> int:
+	_build_backup()
+	var originals: Dictionary = {}
+	for raw in paths:
+		var path := String(raw)
+		var node := resolve(path)
+		if node.is_empty() or String(node["type"]) != "file":
+			continue
+		if encrypted_paths.has(path):
+			continue
+		originals[path] = String(node["content"])
+		node["content"] = note if note != "" else ENCRYPTED_NOTE
+		encrypted_paths.append(path)
+	if originals.is_empty():
+		return 0
+	for raw in backup_jobs:
+		var job: Dictionary = raw
+		var versions: Array = job.get("versions", [])
+		if versions.is_empty():
+			continue
+		var version: Dictionary = versions[0]
+		var kept: Dictionary = version.get("paths", {})
+		for path in originals.keys():
+			kept[String(path)] = originals[path]
+		version["paths"] = kept
+		version["files"] = kept.size()
+		break
+	files_changed.emit("/")
+	return originals.size()
+
 func restore_backup(version_id: String) -> String:
 	for raw in backup_jobs:
 		var job: Dictionary = raw
@@ -8199,7 +8330,7 @@ func _cloud_after_fix(kind: String, id: String, message: String) -> String:
 const SAVE_FILE := "session.save"
 # Saves move forward, never sideways: a file written by an older build is
 # upgraded key by key, and only a file from a newer build is refused.
-const SAVE_VERSION := 13
+const SAVE_VERSION := 14
 const SAVE_MIN_VERSION := 3
 const MIN_BRIGHTNESS := 15
 const SHIFT_START_MIN := 9 * 60
@@ -8338,12 +8469,18 @@ func remote_read_file(ip: String, path: String) -> String:
 		return ""
 	return String(node["content"])
 
-func remote_write_file(ip: String, path: String, content: String) -> bool:
+func remote_write_file(ip: String, path: String, content: String, account: String = "") -> bool:
 	var name := path.get_file()
 	var parent := remote_resolve(ip, parent_path(path))
 	if name == "" or parent.is_empty() or parent["type"] != "folder":
 		return false
 	var existing := _remote_child(parent, name)
+	# A caller that names an account gets the same mode check a shell applies:
+	# a new file needs write on the folder, an existing one needs write on it.
+	if account != "":
+		var gate := remote_access(ip, path, account, true) if not existing.is_empty() else remote_access(ip, parent_path(path), account, true)
+		if not bool(gate["allowed"]):
+			return false
 	if not existing.is_empty():
 		if existing["type"] != "file":
 			return false
@@ -8723,6 +8860,29 @@ func _remote_seed_meta(node: Dictionary, owner_name: String) -> void:
 	var kids: Dictionary = node["children"]
 	for key in kids.keys():
 		_remote_seed_meta(kids[key], owner_name)
+
+# The mode digit decides a remote read or write, the same way it does on a
+# real Linux host. root bypasses the digits; every other account uses its
+# owner digit when it owns the file and the other digit otherwise.
+func remote_access(ip: String, path: String, account: String, write: bool) -> Dictionary:
+	var node := remote_resolve(ip, path)
+	if node.is_empty():
+		return {"allowed": false, "reason": "No such file or directory"}
+	if account == "" or account == "root":
+		return {"allowed": true, "reason": ""}
+	var digits := String(node.get("mode", "755" if String(node["type"]) == "folder" else "644")).strip_edges()
+	if digits.length() < 3:
+		return {"allowed": true, "reason": ""}
+	var owner := String(node.get("owner", "root"))
+	var is_owner := account == owner
+	var at := digits.length() - (3 if is_owner else 1)
+	var value := int(digits.substr(at, 1))
+	var needed := 2 if write else 4
+	if value & needed != 0:
+		return {"allowed": true, "reason": ""}
+	if write:
+		return {"allowed": false, "reason": "Permission denied (mode " + digits + ", owner " + owner + ")"}
+	return {"allowed": false, "reason": "Permission denied (mode " + digits + ", owner " + owner + ")"}
 
 func remote_mode(ip: String, path: String) -> String:
 	var node := remote_resolve(ip, path)
@@ -9186,6 +9346,10 @@ func _reset_session() -> void:
 	case_steps = {}
 	casefile_notes = []
 	_casefile_seq = 0
+	mailbox_rules = []
+	mailbox_consents = []
+	mailbox_address = ""
+	_mailbox_ready = false
 	alert_status = {}
 	alert_owner = {}
 	blocked_ips = []
@@ -9540,6 +9704,11 @@ func _migrate_step(data: Dictionary, from: int) -> void:
 		# forensics view reads. An older save opens with none of it.
 		if typeof(data.get("forensics")) != TYPE_DICTIONARY:
 			data["forensics"] = {}
+	if from < 14:
+		# v14 added the mailbox rules and OAuth consents the Mail app edits.
+		# An older save opens with the pack's own mailbox, untouched.
+		if typeof(data.get("mailbox")) != TYPE_DICTIONARY:
+			data["mailbox"] = {}
 
 func _payload() -> Dictionary:
 	return {
@@ -9586,6 +9755,7 @@ func _payload() -> Dictionary:
 		"backup": {"jobs": backup_jobs.duplicate(true), "encrypted": encrypted_paths.duplicate(), "applied": ransomware_applied},
 		"cloud": {"assets": cloud.duplicate(true), "fixes": cloud_fixes.duplicate(true)},
 		"forensics": {"browser": web_history.duplicate(true), "usb": usb_history.duplicate(true), "deleted": deleted_files.duplicate(true)},
+		"mailbox": {"address": mailbox_address, "rules": mailbox_rules.duplicate(true), "consents": mailbox_consents.duplicate(true), "ready": _mailbox_ready},
 		"firewall": firewall_rules.duplicate(true),
 		"schedule": scheduled_tasks.duplicate(true),
 		"campaign": campaign.duplicate(true),
@@ -9667,6 +9837,16 @@ func _apply_saved(data: Dictionary) -> void:
 	var denied = data.get("denied_paths")
 	if typeof(denied) == TYPE_ARRAY:
 		denied_paths = (denied as Array).duplicate()
+	var mailbox_data = data.get("mailbox")
+	if typeof(mailbox_data) == TYPE_DICTIONARY and not (mailbox_data as Dictionary).is_empty():
+		var saved_mailbox: Dictionary = mailbox_data
+		mailbox_address = String(saved_mailbox.get("address", ""))
+		if typeof(saved_mailbox.get("rules")) == TYPE_ARRAY:
+			mailbox_rules = (saved_mailbox["rules"] as Array).duplicate(true)
+		if typeof(saved_mailbox.get("consents")) == TYPE_ARRAY:
+			mailbox_consents = (saved_mailbox["consents"] as Array).duplicate(true)
+		# The saved lists are the live ones; do not seed them again from the pack.
+		_mailbox_ready = bool(saved_mailbox.get("ready", true))
 	var forensics_data = data.get("forensics")
 	if typeof(forensics_data) == TYPE_DICTIONARY:
 		var saved_browser = (forensics_data as Dictionary).get("browser")

@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-13 · Branch `main` · HEAD `a024c7a` (phase 7); the plan is complete and the next batch is unplanned
+Last updated: 2026-12-14 · Branch `main` · HEAD `a024c7a` (phase 7); the fifth list (`VANTA Improvements.md`, 11 items) is built except the full state split
 
 ---
 
@@ -64,6 +64,24 @@ Source plans (read for intent, not as a task list):
 
 ## 2. Current status
 
+- **The fifth list (`VANTA Improvements.md`) is mostly in, in one batch.** The
+  launcher's Continue card wraps its subtitle, Explorer deselects on a click in
+  empty space, desktop shortcuts open on a double click (the check looked at
+  the release event, which never carries `double_click`), a drag box on the
+  desktop selects the icons it touches, the SOC map's hint no longer collapses
+  into a column of letters, the taskbar lights only the focused app (an open
+  but unfocused window keeps a white bar and no wash), the Network Scanner
+  profile rows put name over detail, and quick settings has one way into
+  Settings. The Clinic pack gained a second ransomware wave at minute 150 that
+  encrypts `/Shares/ClinicalNotes` unless recv-03 is isolated, with a new
+  `encrypt` pack effect. The Kestrel BEC pack carries a `mailbox` block, and
+  the Mail app has a **Mailbox rules & consents** view where the rule is
+  removed and the OAuth consent revoked; both actions close the same objective
+  a confirmed finding used to. A remote read and write now obey the mode digits
+  (`sudo` is the way past `/etc/shadow`), the Case File cites any evidence item
+  and has a **Graph** view (indicator → host → account → evidence), and
+  `report_review()` scores a confirmed hypothesis that cites evidence. Save
+  format is **14**. **The full state split is not done** (see §10).
 - **Phase 7 of the fourth list is in.** The plan is complete. Explorer now
   selects more than one item (Ctrl toggles, Shift takes a range), moves with
   arrows/Home/End, opens with Enter, recycles with Delete, selects all with
@@ -138,16 +156,14 @@ Source plans (read for intent, not as a task list):
   client estates**, a web proxy inspector sits inside the Browser, segmented
   networks need a jump host, a config fix over SSH remediates the finding, and
   the launcher previews a pack and can import a community JSON file.
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **443 passes,
-  `FAILS=0`**, no script errors; `tests/golden_path_check.tscn` **413 passes,
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **446 passes,
+  `FAILS=0`**, no script errors; `tests/golden_path_check.tscn` **458 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
-  `ENGAGEMENTS=9`, `STRINGS=34`, `WARNINGS=0`; `tools/perf_check.tscn`
-  **`PERF_FAILS=0`** (session 29 ms, save 5 ms);
-  `tests/locale_stress_check.tscn` **`LOCALE_FAILS=0`**. The screenshot-diff
-  check was **not run**; the topology map, the domain pages, the Network view,
-  `net`, the Detection Rules view, the Backup & Recovery page, the Cloud
-  Console, the Forensics tab and the browser search page have not been seen on
-  screen.
+  `ENGAGEMENTS=9`, `STRINGS=55`, `WARNINGS=0`;
+  `tests/locale_stress_check.tscn` **`LOCALE_FAILS=0`** (run with the 21 new
+  keys). The perf check was **not re-run** in this batch (the previous numbers
+  stand: session 29 ms, save 5 ms). The screenshot-diff check was **not run**;
+  the new screens are listed in §10 with what was and was not viewed.
 - **Nine packs, seven worlds.** `VANTA-2026-0417` and `0433` are the ACME
   assessments; `0451` is the ACME incident; `0462` is Northgate Clinic
   (ransomware triage and restore, 172.16.10.0/24), `0478` is Meridian Pay (API
@@ -165,7 +181,7 @@ Source plans (read for intent, not as a task list):
   changed screens have now been seen in software-rendered captures: Task Board,
   Network Scanner, desktop captions, the report and its quality review, and the
   shift summary. They have not been seen on a real GPU at another window size.
-- Save format is **13**. Triage, containment, finding validation, firewall
+- Save format is **14**. Triage, containment, finding validation, firewall
   rules, scheduled tasks, the campaign, the Case File's hypotheses, the hosts a
   scan has discovered, the detection rules with their fired flags, the pack
   events that already ran, the backup jobs with their versions and the files a
@@ -173,7 +189,8 @@ Source plans (read for intent, not as a task list):
   shares, mapped drives and sessions, and the forensics block (browser
   history, USB history, deleted files) are saved. The report is scored, the
   day advances only on request, and the case chain, terminal history and report
-  review are saved.
+  review, and the mailbox rules and consents with their removed/revoked flags
+  are saved.
 - Local playthrough 2026-12-08 (Windows host, 1920×1080, driven through
   computer use): launcher → Continue → one shift played to its 17:00 end, using
   Start/search, Network Scanner, Task Board, Terminal, the idle lock and the
@@ -290,6 +307,15 @@ Computer Management now also has a Backup & Recovery page (jobs, versions,
 integrity, off-site, restore).
 Opening an app calls `OSState.note_app_opened`, which feeds onboarding.
 
+### Mailbox state
+
+A pack may carry a `mailbox` block (address, `rules`, `consents`).
+`mailbox_state()` returns the live rows, `mailbox_delete_rule()` and
+`mailbox_revoke_consent()` mark them removed/revoked, log a Mailbox event and
+credit the objective named in the rule's `finding` through `vuln_evidence`, so
+the same work a confirmed probe did is now a real action in the Mail app. The
+rows are saved under `mailbox`.
+
 ### Content pipeline
 
 `src/core/learning_catalog.gd` loads `content/*.json` and exposes `lessons()`,
@@ -322,7 +348,10 @@ engagement packs, 25 interface strings**.
   every player name and workstation. A new scenario is a new JSON file plus a
   framing entry; no GDScript. `tools/export_engagement.tscn` dumps the seeded
   build for every pack, which is how these files were first produced.
-- `content/strings.en.json` — interface table read by `Loc`.
+- `content/strings.en.json` — interface table read by `Loc`. **55 keys**: the
+  launcher, the three modes, Settings headers, Explorer (9), SOC Sentinel (11:
+  title, subtitle and the nine views), the Case File (7: title and six tabs),
+  Computer Management's title, and the Report (2: title and brand).
 - `src/core/loc.gd` — `Loc.t(key, english_fallback)`, `Loc.REQUIRED` keys and
   `Loc.set_locale()` for the pseudo-locale stress check. Readiness, not
   translation: missing keys degrade to English, and the validator fails if a
@@ -483,8 +512,18 @@ engagement packs, 25 interface strings**.
 - **Campaign.** `advance_campaign()` runs from `tick_shift`: a lure mail at
   11:00, and at 12:30 a process and a beacon on acme-app-01 unless the player
   blocked `185.220.101.45` or warned the team in chat.
+- **Mailbox rules and consents.** A pack's `mailbox` block seeds the rules and
+  consents; `mailbox_delete_rule()` and `mailbox_revoke_consent()` mark them
+  removed/revoked, log a Mailbox event and credit the objective the rule's
+  `finding` names through `vuln_evidence`. The Mail app's **Mailbox rules &
+  consents** view is the only caller, and the flags are saved.
+- **Remote permissions.** `remote_access()` reads the mode digit (owner or
+  other) and returns `allowed` with a `Permission denied (mode …, owner …)`
+  reason. `cat` and `remote_write_file(ip, path, text, account)` ask it; `sudo`
+  sets the elevated flag for one command, so `sudo cat /etc/shadow` works and a
+  plain read does not.
 - **Report review.** `report_review()` scores the delivered work out of 100
-  across seven checks (evidence count, tool variety, source variety, findings
+  across eight checks (evidence count, tool variety, source variety, findings
   reviewed, tasks closed, case correlated, document written) and returns a
   grade and a gap list. The score is saved at submission and shown in the
   report app and the shift summary.
@@ -497,15 +536,15 @@ engagement packs, 25 interface strings**.
 - One save per mode: `user://session.save` (normal), `session.learning.save`,
   `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
   A sandbox experiment can never overwrite the live engagement.
-- `SAVE_VERSION = 13` (unchanged by phase 7), `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
+- `SAVE_VERSION = 14`, `SAVE_MIN_VERSION = 3`. `_migrate_save()` walks forward a
   version at a time, adding the keys each build expects (objectives, reviewed,
   settings, learning assessments, onboarding, engagement, report review, case
   steps, terminal history, then `soc`, `firewall`, `schedule`, `campaign`, the
   Case File's `casefile` block, the `topology` block with discovered hosts, the
   `domain` block with groups, shares, drives and sessions, the `detection`
   	  rule list with the pack's fired `incident_events`, the `backup` and
-	  `cloud` blocks, and the `forensics` block with browser history, USB
-	  history and deleted files)
+	  `cloud` blocks, the `forensics` block with browser history, USB history and
+	  deleted files, and the `mailbox` block with its rules and consents)
 - **Ordering trap (pack).** `load_game()` must know the save's engagement id
   *before* `_build_session_defaults()`, or the default pack's hosts and alert
   queue are built and kept. It now reads `engagement` from the payload first;
@@ -584,6 +623,21 @@ engagement packs, 25 interface strings**.
 - **The day is a player action.** Rolling the day on load showed day 2 with day
   1's finished board. The clock now stops at 17:00 until the player asks for
   the next day, which also makes the handover to a new pack explicit.
+- **A second wave the player can prevent.** The clinic's extra encryption is a
+  pack `encrypt` effect guarded by `unless_isolated`, so the escalation is data
+  and the counter is the containment action the mission already teaches. The
+  clean copies join the same backup version, so one restore brings both shares
+  back instead of a special case.
+- **The mailbox is state, not a probe.** A BEC case confirmed only in the
+  Vulnerability Scanner teaches that the scanner is the game. Removing the rule
+  and revoking the consent are the acts the story describes, and they write
+  evidence through `vuln_evidence`, so the two paths agree on what counts.
+- **A mode digit is a rule, not decoration.** `cat` and `>` read the mode and
+  owner through `remote_access()`; `sudo` is the one call that runs as root.
+  Without that, chmod and chown were metadata that no tool respected.
+- **The Case File graph is a reading, not a model.** Indicator, host, account
+  and evidence come from the case, the alert queue, the host row and the
+  register; a missing step prints empty instead of inventing an edge.
 - **Screenshots are compared, not described.** A committed baseline plus a
   mean-pixel diff gives the headless agent a way to prove layout work; a
   tolerance of 3/255 ignores font rasterisation and catches a moved card.
@@ -669,7 +723,7 @@ GODOT=~/bin/Godot_v4.7.2-stable_linux.x86_64
 
 # Content validator (fast)
 "$GODOT" --headless --path . res://tools/validate_content.tscn
-# expect: CONTENT_FAILS=0 ... ENGAGEMENTS=6 STRINGS=25 WARNINGS=0
+# expect: CONTENT_FAILS=0 ... ENGAGEMENTS=9 STRINGS=55 WARNINGS=0
 
 # End-to-end career path (fast-ish)
 "$GODOT" --headless --path . res://tests/golden_path_check.tscn
@@ -748,11 +802,22 @@ manual screenshot job.
   hand-over into it has not been played by hand. The two files also repeat the
   same 15-host estate, which is intended (one estate, two engagements) but
   doubles the content volume; a third pack is the real test of the loader.
-- **The `OSState` split covers the stateless layer only.** Address, path,
-  event, account, career and web-content rules now live in `src/core/state/`,
-  but the session state itself (filesystem, network, telemetry, career and the
-  save) is still one autoload file. A full state split needs each module to own
-  its vars and the save payload, which is a mechanical but large follow-up.
+- **The `OSState` split still covers the stateless layer only.** Address, path,
+  event, account, career and web-content rules live in `src/core/state/`, but
+  the session state itself (filesystem, network, telemetry, career, mailbox and
+  the save) is still one ~10k-line autoload. The fifth list asked for the full
+  move; it was **not attempted in this batch**, because each module must own its
+  vars and its slice of the payload and none of the 26 apps or headless tests
+  may change their call sites. Every wrapper still has to keep its exact
+  signature, and the save migration has to move with the state. Treat this as a
+  separate batch with its own golden run, not as polish.
+- **The fifth list's new screens were not all viewed.** The capture round did
+  view the SOC overview (the map hint is a single line again) and the Network
+  Scanner profile rows (name over detail, no overlap). Not viewed: the
+  launcher's wrapped Continue subtitle, the Explorer deselect click, the desktop
+  double click and selection box, the unfocused taskbar bar, the quick-settings
+  header without its gear, the Mail **Mailbox rules & consents** view, the Case
+  File **Graph** view and the second ransomware wave.
 - **Explorer multi-select and the empty/error lines have not been viewed.** The
   Ctrl/Shift logic, keyboard moves and the two new lines are covered by the
   harness only. No capture round was run in this batch.
@@ -872,9 +937,9 @@ manual screenshot job.
 
 ## 12. Where the next work would go (not started)
 
-Candidates only; nothing here is promised or in progress. All three improvement
-lists are done as of 2026-12-13, including the career-track packs, the
-blue-team victory condition and the three new worlds.
+Candidates only; nothing here is promised or in progress. Four improvement
+lists are done; the fifth (`VANTA Improvements.md`, 11 items) is built except
+item 11's full state split, which is deliberately a batch of its own.
 
 **The fourth list (`VANTA_Improvements.md`, 19 sections) now has a plan:**
 `plans/Next-Improvements-Plan.md`. It picks seven phases — Case File, network
@@ -966,6 +1031,65 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-14 — Fifth list: the 11-item polish and depth batch**
+Worked `VANTA Improvements.md` in one batch. Save format 13 → 14.
+
+1. **Launcher.** The Continue subtitle wraps inside the card and the upgrade
+   note is shorter, so the text no longer runs past the window.
+2. **Desktop and Explorer.** A click on empty Explorer space clears the
+   selection (the grid now fills the pane and handles the click). Desktop icons
+   open on a double click — the old check read the release event, which never
+   carries `double_click` — and a drag on the wallpaper draws a selection box
+   that selects every shortcut it touches. A desktop click also leaves no
+   window focused.
+3. **Taskbar.** Only the focused app gets the light wash. An open, unfocused
+   window keeps a bar of the same width, now white.
+4. **Small layout defects.** The SOC map's hint had no minimum width, so it
+   wrapped to one character per line; it is a normal line again. Network
+   Scanner profile rows put the name over the detail instead of squeezing two
+   labels and a dot into 210 px. Quick settings lost its header gear, so
+   "All settings" is the only door.
+5. **Live escalation.** New pack effect `encrypt` (paths, note, alert, log) and
+   a `unless_isolated` guard on a timed event. Northgate's
+   `northgate-second-wave` runs at minute 150 and encrypts
+   `/Shares/ClinicalNotes` unless `recv-03` was isolated first. The clean copies
+   join the same backup version, so the existing restore closes it. The pack
+   seeds the ClinicalNotes files and a second share.
+6. **Interactive mailbox.** Pack key `mailbox` (address, rules, consents);
+   `mailbox_state()`, `mailbox_delete_rule()` and `mailbox_revoke_consent()`
+   mark the rows, log a Mailbox event and credit the objective named in
+   `vuln_evidence`. The Mail app gained **Inbox / Mailbox rules & consents**
+   tabs. Kestrel carries one rule and one consent.
+7. **Shell and forensics depth.** `remote_access()` enforces the mode digit for
+   `cat` and `>`; `sudo` runs one command as root. `remote_write_file()` takes
+   an optional account and refuses a write the mode forbids.
+8. **Case File.** Each hypothesis has an evidence picker for any unlinked item
+   (not only the newest). A **Graph** view draws indicator → host → account →
+   evidence from live state, with the case evidence listed underneath.
+9. **Report.** `report_review()` gained an eighth check: a confirmed hypothesis
+   that cites evidence. The document check dropped from 15 to 5 points so the
+   total stays 100.
+10. **Localisation.** 21 keys moved into `strings.en.json`, `strings.xx.json`
+    and `Loc.REQUIRED`: SOC Sentinel's title, subtitle and nine views, the Case
+    File's title and six tabs, Computer Management's title, and the Report's
+    title and brand. STRINGS is now 55.
+11. **Not done.** The full `OSState` state-ownership split (item 11's first
+    half). It needs its own batch; a half-moved autoload would be worse than
+    the current seam.
+
+Checks run at HEAD: validator `CONTENT_FAILS=0 ENGAGEMENTS=9 STRINGS=55
+WARNINGS=0` (new rules: an `encrypt` effect must name files the pack seeds, an
+`unless_isolated` host must exist); golden **458 passes, `GOLDEN_FAILS=0`**
+(mode 640 refuses `/etc/shadow` to a non-root account, root passes, the second
+wave fires at 150 and is prevented by isolation, the Kestrel rule/consent close
+their objectives and survive a reload, a format 13 save opens with a mailbox);
+harness **446 passes, `FAILS=0`** (taskbar rule rewritten, Explorer deselect,
+desktop double click and selection box, Case File at six views); locale
+**`LOCALE_FAILS=0`**. A capture round ran and regenerated
+`screenshots/live/`; the SOC overview and Network Scanner were inspected.
+**Unverified:** the perf check was not re-run; every screen listed in §10 under
+"not all viewed" has no capture; the screenshot-diff check was not run.
 
 **2026-12-13 — Phase 7: Explorer polish, pack joins and the `OSState` split**
 Built the last phase of `plans/Next-Improvements-Plan.md`. No save key was

@@ -73,6 +73,9 @@ var _quick_open := false
 var _idle := 0.0
 var _sleep_layer: Control = null
 var desktop_icons: Control = null
+var _marquee: Panel = null
+var _marquee_origin := Vector2.ZERO
+var _marquee_on := false
 var _start_mode := "pinned"
 var _start_category := "All"
 var _icon_size_menu: ShellMenu = null
@@ -83,6 +86,7 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	theme = Ui.theme()
 	_build_background()
+	_build_marquee()
 	_build_desktop_icons()
 	windows = WindowLayer.new()
 	windows.name = "Windows"
@@ -636,7 +640,9 @@ func _style_running_button(b: Button, w, active) -> void:
 		b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.16), 7))
 		b.add_child(_running_indicator(16.0, 5.0, Color("#5cc8ff")))
 	else:
-		b.add_child(_running_indicator(5.0, 5.0, Color(1, 1, 1, 0.55)))
+		# An open but unfocused window keeps its bar, now white, and loses the
+		# background wash so only the focused app reads as current.
+		b.add_child(_running_indicator(16.0, 5.0, Color(1, 1, 1, 0.7)))
 
 func _running_indicator(width: float, height: float, color: Color) -> Panel:
 	var bar := Panel.new()
@@ -806,11 +812,8 @@ func _build_quick_settings() -> void:
 	var title := Ui.strong("Quick settings", 14, Ui.TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	var gear := Ui.flat_button("", 12)
-	gear.custom_minimum_size = Vector2(28, 24)
-	gear.add_child(Ui.icon("gear", 14, Ui.TEXT_DIM))
-	gear.pressed.connect(_open_settings_from_quick)
-	head.add_child(gear)
+	# One way into Settings from this panel: the All settings button below. A
+	# second gear in the header just made the choice look like two doors.
 	var toggles := HBoxContainer.new()
 	toggles.add_theme_constant_override("separation", 8)
 	v.add_child(toggles)
@@ -2146,9 +2149,77 @@ func _drop_toast(p: Control) -> void:
 	if is_instance_valid(p):
 		p.queue_free()
 
+# The desktop's selection box. It starts on empty wallpaper, follows the mouse
+# and selects every shortcut it touches on release.
+func _build_marquee() -> void:
+	_marquee = Panel.new()
+	_marquee.name = "DesktopMarquee"
+	_marquee.add_theme_stylebox_override("panel", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.12), 0, Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.7), 1))
+	_marquee.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marquee.z_index = 5
+	_marquee.visible = false
+	add_child(_marquee)
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		get_tree().call_group("desktop_icons", "clear_selection")
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var mb := event as InputEventMouseButton
+		if mb.pressed:
+			get_tree().call_group("desktop_icons", "clear_selection")
+			if _desktop_clickable(get_global_mouse_position()):
+				_marquee_origin = get_global_mouse_position()
+				_marquee_on = true
+				_marquee.visible = false
+				if windows != null:
+					windows.deactivate()
+		elif _marquee_on:
+			_finish_marquee(get_global_mouse_position())
+	elif event is InputEventMouseMotion and _marquee_on:
+		_update_marquee(get_global_mouse_position())
+
+# True only for a point on the wallpaper: no window, no shell flyout and no
+# desktop shortcut under it.
+func _desktop_clickable(mp: Vector2) -> bool:
+	if windows == null or not windows.available_rect().has_point(mp):
+		return false
+	if _over_shell(mp):
+		return false
+	for w in windows.get_windows():
+		if is_instance_valid(w) and w.visible and w.get_global_rect().has_point(mp):
+			return false
+	if desktop_icons != null and desktop_icons.visible:
+		for node in desktop_icons.get_children():
+			var ic := node as DesktopIcon
+			if ic != null and ic.get_global_rect().has_point(mp):
+				return false
+	return true
+
+func _marquee_rect(now: Vector2) -> Rect2:
+	# The shell fills the viewport from (0, 0), so a canvas point and a point
+	# relative to this control are the same pair of numbers.
+	var rect := Rect2(_marquee_origin, now - _marquee_origin).abs()
+	var limit := Vector2(size.x, size.y - TASKBAR_H)
+	rect.position = rect.position.clamp(Vector2.ZERO, limit)
+	rect.size = rect.size.min(limit - rect.position)
+	return rect
+
+func _update_marquee(now: Vector2) -> void:
+	var rect := _marquee_rect(now)
+	_marquee.position = rect.position
+	_marquee.size = rect.size
+	_marquee.visible = rect.size.x > 4.0 or rect.size.y > 4.0
+
+func _finish_marquee(now: Vector2) -> void:
+	var rect := _marquee_rect(now)
+	_marquee.visible = false
+	if rect.size.x < 4.0 and rect.size.y < 4.0:
+		return
+	if desktop_icons == null:
+		return
+	for node in desktop_icons.get_children():
+		var ic := node as DesktopIcon
+		if ic == null:
+			continue
+		ic.set_selected(rect.intersects(ic.get_global_rect()))
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
@@ -2162,6 +2233,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		get_tree().call_group("desktop_icons", "clear_selection")
+		if windows != null and _desktop_clickable(get_global_mouse_position()):
+			windows.deactivate()
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
 		_open_desktop_at()
 		return

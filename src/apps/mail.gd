@@ -17,6 +17,11 @@ var _compose_body := ""
 var _compose_to_edit: LineEdit = null
 var _compose_subject_edit: LineEdit = null
 var _compose_body_edit: TextEdit = null
+# The reader shows either the selected message or the mailbox itself. The
+# mailbox is where the rule and the OAuth consent are actually removed, so a
+# BEC case is not only a scanner probe.
+var _tab := "inbox"
+var _tab_row: HBoxContainer = null
 
 func _ready() -> void:
 	OSState._build_company()
@@ -56,6 +61,7 @@ func _ready() -> void:
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(right)
+	right.add_child(_tab_bar())
 	var rscroll := ScrollContainer.new()
 	rscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -164,10 +170,52 @@ func _select(id: String) -> void:
 	_refresh_list()
 	_refresh_reader()
 
+func _tab_bar() -> Control:
+	_tab_row = HBoxContainer.new()
+	_tab_row.add_theme_constant_override("separation", 6)
+	_fill_tabs()
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Ui.box(Color("#12151e"), 0, Color(1, 1, 1, 0.05)))
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 20)
+	m.add_theme_constant_override("margin_right", 20)
+	m.add_theme_constant_override("margin_top", 8)
+	m.add_theme_constant_override("margin_bottom", 8)
+	p.add_child(m)
+	m.add_child(_tab_row)
+	return p
+
+func _fill_tabs() -> void:
+	if _tab_row == null:
+		return
+	for c in _tab_row.get_children():
+		_tab_row.remove_child(c)
+		c.queue_free()
+	for raw in [["inbox", "Inbox"], ["mailbox", "Mailbox rules & consents"]]:
+		var id := String(raw[0])
+		var b := Ui.flat_button(String(raw[1]), 11)
+		b.custom_minimum_size = Vector2(0, 26)
+		b.focus_mode = Control.FOCUS_NONE
+		if id == _tab:
+			b.add_theme_color_override("font_color", Ui.ACCENT)
+			b.add_theme_stylebox_override("normal", Ui.box(Color(Ui.ACCENT.r, Ui.ACCENT.g, Ui.ACCENT.b, 0.16), 6))
+		else:
+			b.add_theme_color_override("font_color", Ui.TEXT_DIM)
+		b.pressed.connect(_set_tab.bind(id))
+		_tab_row.add_child(b)
+
+func _set_tab(id: String) -> void:
+	_tab = id
+	_fill_tabs()
+	_refresh_reader()
+
 func _refresh_reader() -> void:
 	for c in _reader.get_children():
 		_reader.remove_child(c)
 		c.queue_free()
+	if _tab == "mailbox":
+		_reader_mailbox()
+		return
 	var message := {}
 	for item in OSState.mail:
 		if String(item["id"]) == _selected:
@@ -212,6 +260,90 @@ func _refresh_reader() -> void:
 			_reader.add_child(b)
 	if _compose_open:
 		_reader.add_child(_compose_card())
+
+# The mailbox view. It reads and writes OSState, so removing the rule is the
+# same act a real analyst performs in OWA, and the objective closes from it.
+func _reader_mailbox() -> void:
+	_reader.add_child(Ui.label("Mailbox rules & consents", 18, Ui.TEXT))
+	if not OSState.mailbox_has_case():
+		_reader.add_child(Ui.label("This engagement has no managed mailbox. A pack that carries a mailbox block fills this view with its rules and consents.", 11, DIM))
+		return
+	var state := OSState.mailbox_state()
+	_reader.add_child(Ui.label(String(state["address"]), 11, Ui.TEXT_FAINT))
+	_reader.add_child(Ui.gap(6))
+	_reader.add_child(Ui.label("FORWARDING RULES", 9, DIM))
+	var rules: Array = state["rules"]
+	if rules.is_empty():
+		_reader.add_child(Ui.label("No forwarding rules on this mailbox.", 11, DIM))
+	for raw in rules:
+		_reader.add_child(_rule_card(raw))
+	_reader.add_child(Ui.gap(8))
+	_reader.add_child(Ui.label("OAUTH CONSENTS", 9, DIM))
+	var consents: Array = state["consents"]
+	if consents.is_empty():
+		_reader.add_child(Ui.label("No third-party consents on this tenant.", 11, DIM))
+	for raw in consents:
+		_reader.add_child(_consent_card(raw))
+
+func _rule_card(rule: Dictionary) -> Control:
+	var deleted := bool(rule.get("deleted", false))
+	var lines: Array = [
+		"Condition: " + String(rule.get("condition", "")),
+		"Action: " + String(rule.get("action", "")),
+		"Created: " + String(rule.get("created", "")),
+	]
+	return _mailbox_card(String(rule.get("name", "Rule")), "Forwarding rule · " + String(rule.get("id", "")), lines, "Removed " + String(rule.get("removed_at", "")) if deleted else "Active", "Preserve text and remove rule", _delete_rule.bind(String(rule.get("id", ""))), deleted)
+
+func _consent_card(consent: Dictionary) -> Control:
+	var revoked := bool(consent.get("revoked", false))
+	var scopes: Array = consent.get("scopes", [])
+	var lines: Array = [
+		"Publisher: " + String(consent.get("publisher", "")),
+		"Scopes: " + ", ".join(PackedStringArray(scopes)),
+		"Granted: " + String(consent.get("granted", "")),
+	]
+	return _mailbox_card(String(consent.get("app", "App")), "OAuth consent · " + String(consent.get("id", "")), lines, "Revoked " + String(consent.get("revoked_at", "")) if revoked else "Granted", "Revoke consent", _revoke_consent.bind(String(consent.get("id", ""))), revoked)
+
+func _mailbox_card(title: String, subtitle: String, lines: Array, status: String, action_label: String, action: Callable, done: bool) -> Control:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", Ui.box(CARD, 10, LINE))
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 14)
+	m.add_theme_constant_override("margin_right", 14)
+	m.add_theme_constant_override("margin_top", 10)
+	m.add_theme_constant_override("margin_bottom", 10)
+	card.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	m.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	var t := Ui.label(title, 13, Ui.TEXT)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head.add_child(t)
+	head.add_child(Ui.pill(status, Ui.TEXT_FAINT if done else Ui.OK))
+	v.add_child(Ui.label(subtitle, 9, DIM))
+	for line in lines:
+		var l := Ui.label(String(line), 11, Ui.TEXT_DIM)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+	var b := Ui.flat_button(action_label if not done else "Done", 11)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.focus_mode = Control.FOCUS_NONE
+	b.disabled = done
+	b.pressed.connect(action)
+	v.add_child(b)
+	return card
+
+func _delete_rule(id: String) -> void:
+	OSState.notify(OSState.mailbox_delete_rule(id))
+	_refresh_reader()
+
+func _revoke_consent(id: String) -> void:
+	OSState.notify(OSState.mailbox_revoke_consent(id))
+	_refresh_reader()
 
 # Attachments open through the shared file associations, and a copy is saved
 # into Downloads the first time, the way a mail client saves an attachment.

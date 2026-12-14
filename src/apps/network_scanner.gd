@@ -117,13 +117,23 @@ func _profile_row(profile: Dictionary) -> Button:
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.07), 5))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.12), 5))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	# Name over detail, never side by side: in a 210 px sidebar the two labels
+	# and the dot were squeezed into each other and overlapped.
+	b.custom_minimum_size = Vector2(0, 38)
 	var row := CyberUi.row_content(b)
 	row.add_child(UiIcon.new("dot", 7, Ui.ACCENT if active else DIM))
+	var text := VBoxContainer.new()
+	text.add_theme_constant_override("separation", -4)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(text)
 	var label := Ui.label(String(profile["name"]), 10, Ui.TEXT if active else DIM)
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(label)
-	row.add_child(Ui.label(String(profile["detail"]), 8, DIM))
+	text.add_child(label)
+	var detail := Ui.label(String(profile["detail"]), 8, DIM)
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.add_child(detail)
 	b.pressed.connect(_pick_profile.bind(id))
 	return b
 

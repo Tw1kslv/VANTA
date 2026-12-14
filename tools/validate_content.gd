@@ -322,6 +322,23 @@ func _ready() -> void:
 				_check(OSState.SEVERITIES.has(String(effect.get("severity", ""))), "%s event %s alert has a known severity" % [pack_id, event_id])
 			if effect_kind == "packet":
 				_check(OSState.valid_ipv4(String(effect.get("src", ""))) and OSState.valid_ipv4(String(effect.get("dst", ""))), "%s event %s packet names two addresses" % [pack_id, event_id])
+			if effect_kind == "encrypt":
+				# A timed second wave has to reach files that exist, or the effect
+				# encrypts nothing and the escalation is invisible.
+				var wave: Array = effect.get("paths", [])
+				_check(not wave.is_empty(), pack_id + " event " + event_id + " names the files it encrypts")
+				var seeded: Dictionary = {}
+				for raw_file in (data.get("files", []) as Array):
+					seeded[String((raw_file as Dictionary).get("path", ""))] = true
+				for raw_path in wave:
+					_check(seeded.has(String(raw_path)), "%s event %s encrypts a file the pack seeds: %s" % [pack_id, event_id, String(raw_path)])
+			if when.has("unless_isolated"):
+				var guarded := String(when["unless_isolated"])
+				var guarded_known := known_ips.has(guarded)
+				for raw_h in host_list:
+					if String((raw_h as Dictionary).get("hostname", "")) == guarded:
+						guarded_known = true
+				_check(guarded_known, "%s event %s is prevented by isolating a host in the pack: %s" % [pack_id, event_id, guarded])
 			if effect_kind == "log":
 				_check(String(effect.get("message", "")).strip_edges() != "", pack_id + " event " + event_id + " log carries a message")
 		# A backup job is state the page writes and the restore reads. A job with

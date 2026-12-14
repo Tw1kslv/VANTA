@@ -107,7 +107,7 @@ func _top() -> Control:
 	col.add_theme_constant_override("separation", 0)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
-	_title = Ui.strong("Computer Management", 14, Ui.TEXT)
+	_title = Ui.strong(Loc.t("computer.title", "Computer Management"), 14, Ui.TEXT)
 	col.add_child(_title)
 	_subtitle = Ui.label("", 9, DIM)
 	_subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

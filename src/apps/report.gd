@@ -41,7 +41,7 @@ func _build() -> void:
 	add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_theme_constant_override("separation", 0)
-	root.add_child(CyberUi.header("Assessment Report", "VANTA ReportForge · " + String(OSState.mission["id"]) + " · " + String(OSState.mission["client"]), "notes", GOOD))
+	root.add_child(CyberUi.header(Loc.t("report.title", "Assessment Report"), Loc.t("report.brand", "VANTA ReportForge") + " · " + String(OSState.mission["id"]) + " · " + String(OSState.mission["client"]), "notes", GOOD))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

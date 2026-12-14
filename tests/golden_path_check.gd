@@ -160,7 +160,7 @@ func _ready() -> void:
 	_check(OSState.save_game(), "the SOC surface saves")
 	OSState.session_ready = false
 	_check(OSState.load_game(), "a format 7 save loads")
-	_check(int(OSState._payload()["version"]) == 13, "the save format is 13")
+	_check(int(OSState._payload()["version"]) == 14, "the save format is 14")
 	_check(OSState.is_ip_blocked("198.51.100.77"), "a blocked address survives a reload")
 	_check(String(OSState.alert_by_id(queued_id)["status"]) == "Investigating", "triage survives a reload")
 
@@ -622,6 +622,51 @@ func _ready() -> void:
 	_check(OSState.mail.size() == clinic_mail + 1, "the event delivers its mail")
 	_check(OSState.evaluate_incident_events("time", {}) == 0, "a fired event does not run twice")
 
+	# The second wave: leaving recv-03 live past minute 150 lets the payload
+	# reach the clinical notes. Isolating the host first prevents it.
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.start_session({"name": "Rae Okafor", "role": "SOC Analyst", "mode": "normal", "engagement": "VANTA-2026-0462"})
+	_check(not OSState.read_file("/Shares/ClinicalNotes/clinical_notes_week.csv").contains("encrypted"), "the clinical notes start readable")
+	OSState.shift_minutes = 149.0
+	_check(OSState.evaluate_incident_events("time", {}) == 0, "the second wave waits for its minute")
+	var wave_alerts := OSState.alerts.size()
+	OSState.shift_minutes = 150.0
+	_check(OSState.evaluate_incident_events("time", {}) >= 1, "the second wave fires after minute 150")
+	_check(OSState.read_file("/Shares/ClinicalNotes/clinical_notes_week.csv").contains("encrypted"), "the payload reaches the second share")
+	_check(OSState.encrypted_paths.size() == 4, "both shares are locked")
+	_check(OSState.alerts.size() == wave_alerts + 1, "the second wave raises an alert")
+
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.start_session({"name": "Rae Okafor", "role": "SOC Analyst", "mode": "normal", "engagement": "VANTA-2026-0462"})
+	OSState.contain("host", "recv-03")
+	OSState.shift_minutes = 150.0
+	OSState.evaluate_incident_events("time", {})
+	_check(not OSState.read_file("/Shares/ClinicalNotes/clinical_notes_week.csv").contains("encrypted"), "isolating the host prevents the second wave")
+
+	# The mailbox is state: the Kestrel rule and consent are removed from the
+	# Mail app and the objective closes from that action, not from a probe.
+	OSState.discard_save()
+	OSState.session_ready = false
+	OSState.start_session({"name": "Rae Okafor", "role": "SOC Analyst", "mode": "normal", "engagement": "VANTA-2026-0446"})
+	var mailbox := OSState.mailbox_state()
+	_check(OSState.mailbox_has_case(), "the BEC pack carries a mailbox")
+	_check((mailbox["rules"] as Array).size() == 1 and (mailbox["consents"] as Array).size() == 1, "the mailbox has one rule and one consent")
+	var rule_id := String(((mailbox["rules"] as Array)[0] as Dictionary)["id"])
+	var consent_id := String(((mailbox["consents"] as Array)[0] as Dictionary)["id"])
+	_check(OSState.mailbox_delete_rule(rule_id).contains("removed"), "the forwarding rule can be removed")
+	_check(OSState.objective_done("t3", 0), "removing the rule closes its objective")
+	_check(OSState.mailbox_delete_rule(rule_id).contains("already"), "a removed rule cannot be removed twice")
+	_check(OSState.mailbox_revoke_consent(consent_id).contains("revoked"), "the OAuth consent can be revoked")
+	_check(OSState.objective_done("t4", 0), "revoking the consent closes its objective")
+	_check(OSState.save_game(), "the mailbox state saves")
+	OSState.session_ready = false
+	_check(OSState.load_game(), "the mailbox save loads")
+	var reloaded_mailbox := OSState.mailbox_state()
+	_check(bool(((reloaded_mailbox["rules"] as Array)[0] as Dictionary).get("deleted", false)), "a removed rule stays removed after a reload")
+	_check(bool(((reloaded_mailbox["consents"] as Array)[0] as Dictionary).get("revoked", false)), "a revoked consent stays revoked after a reload")
+
 	# A second world: isolating the insider host answers with its own event.
 	OSState.discard_save()
 	OSState.session_ready = false
@@ -637,7 +682,7 @@ func _ready() -> void:
 	_check(OSState.save_game(), "the detection state saves")
 	OSState.session_ready = false
 	_check(OSState.load_game(), "the detection save loads")
-	_check(int(OSState._payload()["version"]) == 13, "the save format is 13")
+	_check(int(OSState._payload()["version"]) == 14, "the save format is 14")
 	_check(int(OSState.detection_rule("dr-c2")["threshold"]) == 2, "a tuned threshold survives a reload")
 	_check(OSState.conditional_event_fired("halden-beacon-stopped"), "a fired event stays fired after a reload")
 	_check(OSState.is_host_isolated("ws-042"), "the isolation that fired it survives too")
@@ -692,7 +737,7 @@ func _ready() -> void:
 	OSState.session_ready = false
 	_check(OSState.load_game(), "a format 11 save opens")
 	_check(OSState.save_upgraded_from == 11, "the format 11 upgrade is reported")
-	_check(int(OSState._payload()["version"]) == 13, "the save format is 13")
+	_check(int(OSState._payload()["version"]) == 14, "the save format is 14")
 	_check(not OSState.cloud_findings().is_empty(), "an upgraded save starts with the pack's open findings")
 	_check(OSState.backup_rows().size() >= 1, "an upgraded save still has a backup job")
 
@@ -763,6 +808,14 @@ func _ready() -> void:
 		_check(OSState.remote_chmod(linux_ip, "/tmp", "9999") != "", "chmod refuses a bad mode")
 		_check(OSState.remote_chown(linux_ip, "/tmp", "backup") == "", "chown accepts an owner")
 		_check(OSState.remote_owner(linux_ip, "/tmp") == "backup", "chown changes the owner")
+		# The mode digits decide a read: shadow is 640 root, so the account that
+		# owns the box cannot read it until it uses sudo.
+		_check(OSState.remote_mode(linux_ip, "/etc/shadow") == "640", "shadow is mode 640")
+		var shadow_gate := OSState.remote_access(linux_ip, "/etc/shadow", String(users[0]), false)
+		_check(not bool(shadow_gate["allowed"]) and String(shadow_gate["reason"]).contains("Permission denied"), "a non-root account is refused /etc/shadow")
+		_check(bool(OSState.remote_access(linux_ip, "/etc/shadow", "root", false)["allowed"]), "root bypasses the mode digits")
+		_check(not OSState.remote_write_file(linux_ip, "/etc/sudoers", "# harness\n", "harness-other"), "a write to a root-owned file is refused for another account")
+		_check(OSState.remote_write_file(linux_ip, "/etc/sudoers", OSState.remote_read_file(linux_ip, "/etc/sudoers"), String(users[0])), "the owner may rewrite its own file")
 		var journal := OSState.remote_journal(linux_ip, "telemetry", 20)
 		var stopped := false
 		for raw in journal:
@@ -800,8 +853,18 @@ func _ready() -> void:
 	OSState.session_ready = false
 	_check(OSState.load_game(), "a format 12 save opens")
 	_check(OSState.save_upgraded_from == 12, "the format 12 upgrade is reported")
-	_check(int(OSState._payload()["version"]) == 13, "the save format is 13")
+	_check(int(OSState._payload()["version"]) == 14, "the save format is 14")
 	_check((OSState.forensics_report()["browser"] as Array).is_empty(), "an upgraded save starts with no browser history")
+	# A format 13 save opens with the pack's mailbox untouched, so an older
+	# session still has a rule to remove.
+	var v13: Dictionary = OSState._payload()
+	v13["version"] = 13
+	v13.erase("mailbox")
+	_write_save("normal", v13)
+	OSState.session_ready = false
+	_check(OSState.load_game(), "a format 13 save opens")
+	_check(OSState.save_upgraded_from == 13, "the format 13 upgrade is reported")
+	_check(OSState.mailbox_state().has("rules"), "an upgraded save exposes a mailbox block")
 
 	# The three new packs are data only: each one must land its own estate, tasks
 	# and mail, so the loader is proven on three more worlds.
