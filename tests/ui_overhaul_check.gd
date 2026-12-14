@@ -597,6 +597,16 @@ func _ready() -> void:
 		if b.get_theme_stylebox("normal") is StyleBoxFlat and bars.size() == 1 and (bars[0] as Control).offset_right - (bars[0] as Control).offset_left >= 12.0:
 			power_line += 1
 	_check(power_line >= 1, "a focused app keeps a lit overlay and the wide accent bar")
+	# Minimizing the focused app used to leave it as the active window, because
+	# the focus picker still saw it as visible during the animation.
+	main.windows.open("notes")
+	await get_tree().process_frame
+	var doomed_win = main.windows.get_active()
+	main.windows.minimize(doomed_win)
+	await get_tree().process_frame
+	_check(doomed_win != null and main.windows.get_active() != doomed_win, "minimizing the focused app hands the focus to another window")
+	main.windows.close(doomed_win)
+	await get_tree().process_frame
 
 	# --- Pinned and All Apps are separate, and pins persist -------------------
 	main._set_start(true)
@@ -695,8 +705,43 @@ func _ready() -> void:
 	double_click.double_click = true
 	probe_icon._gui_input(double_click)
 	_check(bool(icon_opened["value"]), "a double click on a desktop icon opens it")
-	main._marquee_origin = Vector2(0, 0)
-	main._finish_marquee(Vector2(400, 400))
+	# The box starts from a real press on the wallpaper. Calling the handler
+	# directly is what let the shipped build pass while the shell root swallowed
+	# the click, so this drives the viewport instead.
+	for stale_win in main.windows.get_windows():
+		main.windows.close(stale_win)
+	await get_tree().process_frame
+	var marquee_spot := Vector2(900, 700)
+	var marquee_screen: Vector2 = main.get_viewport().get_final_transform() * marquee_spot
+	var hover := InputEventMouseMotion.new()
+	hover.position = marquee_screen
+	hover.global_position = marquee_screen
+	main.get_viewport().push_input(hover)
+	await get_tree().process_frame
+	var box_press := InputEventMouseButton.new()
+	box_press.button_index = MOUSE_BUTTON_LEFT
+	box_press.button_mask = MOUSE_BUTTON_MASK_LEFT
+	box_press.pressed = true
+	box_press.position = marquee_screen
+	box_press.global_position = marquee_screen
+	main.get_viewport().push_input(box_press)
+	await get_tree().process_frame
+	_check(main._marquee_on, "a press on the wallpaper starts the desktop selection box")
+	var corner_screen: Vector2 = main.get_viewport().get_final_transform() * Vector2(2, 2)
+	var drag := InputEventMouseMotion.new()
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	drag.position = corner_screen
+	drag.global_position = corner_screen
+	main.get_viewport().push_input(drag)
+	await get_tree().process_frame
+	_check(main._marquee != null and main._marquee.visible, "dragging the wallpaper draws the selection box")
+	var box_release := InputEventMouseButton.new()
+	box_release.button_index = MOUSE_BUTTON_LEFT
+	box_release.pressed = false
+	box_release.position = corner_screen
+	box_release.global_position = corner_screen
+	main.get_viewport().push_input(box_release)
+	await get_tree().process_frame
 	var boxed := 0
 	for node in main.desktop_icons.get_children():
 		var boxed_icon := node as DesktopIcon

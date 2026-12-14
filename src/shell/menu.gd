@@ -79,7 +79,9 @@ func _build() -> void:
 	left.add_child(fill)
 	left.add_child(Ui.label(OSState.os_name + "  ·  " + OSState.os_build + "  ·  " + OSState.company, 10, Ui.TEXT_FAINT))
 	var right := VBoxContainer.new()
-	right.custom_minimum_size = Vector2(392, 0)
+	# Wider than before: every session button sits in this column, and the
+	# subtitles need the room to stay on one or two lines.
+	right.custom_minimum_size = Vector2(470, 0)
 	right.add_theme_constant_override("separation", 10)
 	row.add_child(right)
 	body = right
@@ -107,7 +109,7 @@ func _page_main() -> void:
 	if _error != "":
 		var warn := Ui.label(_error, 11, Ui.DANGER)
 		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		warn.custom_minimum_size = Vector2(392, 0)
+		warn.custom_minimum_size = Vector2(470, 0)
 		body.add_child(warn)
 		body.add_child(Ui.gap(4))
 	# Each mode keeps its own save, so the menu continues one explicitly rather
@@ -121,7 +123,7 @@ func _page_main() -> void:
 			if problem != "":
 				var warn := Ui.label(problem, 10, Ui.WARN)
 				warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				warn.custom_minimum_size = Vector2(392, 0)
+				warn.custom_minimum_size = Vector2(470, 0)
 				body.add_child(warn)
 			continue
 		any_save = true
@@ -198,7 +200,7 @@ func _page_new() -> void:
 		mode_row.add_child(_mode_button(String(raw)))
 	var mode_note := Ui.label(OSState.mode_description(_mode_pick), 10, Ui.TEXT_FAINT)
 	mode_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mode_note.custom_minimum_size = Vector2(392, 0)
+	mode_note.custom_minimum_size = Vector2(470, 0)
 	body.add_child(mode_note)
 	body.add_child(Ui.gap(6))
 	body.add_child(Ui.label(Loc.t("menu.engagement", "Engagement"), 11, Ui.TEXT_DIM))
@@ -340,7 +342,7 @@ func _big_button(title: String, subtitle: String) -> Button:
 	var b := Button.new()
 	b.flat = false
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 62)
+	b.custom_minimum_size = Vector2(0, 84)
 	b.add_theme_stylebox_override("normal", Ui.box(Color(1, 1, 1, 0.05), 10, Color(1, 1, 1, 0.08)))
 	b.add_theme_stylebox_override("hover", Ui.box(Color(1, 1, 1, 0.1), 10, Color(1, 1, 1, 0.18)))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(1, 1, 1, 0.14), 10, Ui.ACCENT))
@@ -352,10 +354,10 @@ func _big_button(title: String, subtitle: String) -> Button:
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	m.add_theme_constant_override("margin_left", 18)
 	m.add_theme_constant_override("margin_right", 18)
-	m.add_theme_constant_override("margin_top", 10)
-	m.add_theme_constant_override("margin_bottom", 10)
+	m.add_theme_constant_override("margin_top", 13)
+	m.add_theme_constant_override("margin_bottom", 13)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
+	v.add_theme_constant_override("separation", 4)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.add_child(v)
@@ -443,7 +445,7 @@ func _fill_pack_preview() -> void:
 	v.add_child(Ui.label("Lead " + String(pack.get("lead", "")) + " · about " + str(int(pack.get("shift_hours", 8))) + " hours", 10, Ui.TEXT_DIM))
 	var brief := Ui.label(String(pack.get("brief", "")), 10, Ui.TEXT_FAINT)
 	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	brief.custom_minimum_size = Vector2(392, 0)
+	brief.custom_minimum_size = Vector2(470, 0)
 	v.add_child(brief)
 	# The seeded world, not only the framing: what the player opens is the
 	# estate, its ranges and the work attached to it.

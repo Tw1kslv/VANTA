@@ -20,22 +20,375 @@ signal mode_changed(mode: String)
 signal learning_changed
 signal environment_reset
 
-var user_name := "Alex Johnson"
-var user_role := "Security Analyst · Tier 1"
-var company := "VANTA Security"
-var product := "SOC Sentinel"
-var machine_name := "WKS-ANALYST-07"
-var os_name := "VANTA OS 4.7.2"
-var os_build := "Build 26200.4471"
-var email := "alex.johnson@vanta.security"
-var username := "a.johnson"
-var local_ip := "10.20.4.17"
-var subnet_mask := "255.255.255.0"
-var gateway := "10.20.4.1"
-var dns_servers := "10.20.0.10, 10.20.0.11"
-var domain := "vanta.local"
+# --- State owners --------------------------------------------------------
+# The mutable session state lives in src/core/state/ modules, one per surface:
+# identity, network, telemetry and mailbox. Each owns its fields and its slice
+# of the save. OSState exposes the fields as properties, so every app and test
+# keeps writing `OSState.hosts` and calling the same functions.
+var _identity_store := IdentityStore.new()
+var _network_store := NetworkStore.new()
+var _telemetry_store := TelemetryStore.new()
+var _mailbox_store := MailboxStore.new()
 
-var env_vars: Dictionary = {}
+var user_name: String:
+	get:
+		return _identity_store.user_name
+	set(value):
+		_identity_store.user_name = value
+
+var user_role: String:
+	get:
+		return _identity_store.user_role
+	set(value):
+		_identity_store.user_role = value
+
+var company: String:
+	get:
+		return _identity_store.company
+	set(value):
+		_identity_store.company = value
+
+var product: String:
+	get:
+		return _identity_store.product
+	set(value):
+		_identity_store.product = value
+
+var machine_name: String:
+	get:
+		return _identity_store.machine_name
+	set(value):
+		_identity_store.machine_name = value
+
+var os_name: String:
+	get:
+		return _identity_store.os_name
+	set(value):
+		_identity_store.os_name = value
+
+var os_build: String:
+	get:
+		return _identity_store.os_build
+	set(value):
+		_identity_store.os_build = value
+
+var email: String:
+	get:
+		return _identity_store.email
+	set(value):
+		_identity_store.email = value
+
+var username: String:
+	get:
+		return _identity_store.username
+	set(value):
+		_identity_store.username = value
+
+var local_ip: String:
+	get:
+		return _identity_store.local_ip
+	set(value):
+		_identity_store.local_ip = value
+
+var subnet_mask: String:
+	get:
+		return _identity_store.subnet_mask
+	set(value):
+		_identity_store.subnet_mask = value
+
+var gateway: String:
+	get:
+		return _identity_store.gateway
+	set(value):
+		_identity_store.gateway = value
+
+var dns_servers: String:
+	get:
+		return _identity_store.dns_servers
+	set(value):
+		_identity_store.dns_servers = value
+
+var domain: String:
+	get:
+		return _identity_store.domain
+	set(value):
+		_identity_store.domain = value
+
+var env_vars: Dictionary:
+	get:
+		return _identity_store.env_vars
+	set(value):
+		_identity_store.env_vars = value
+
+var accounts: Array:
+	get:
+		return _identity_store.accounts
+	set(value):
+		_identity_store.accounts = value
+
+var local_groups: Array:
+	get:
+		return _identity_store.local_groups
+	set(value):
+		_identity_store.local_groups = value
+
+var session_account: String:
+	get:
+		return _identity_store.session_account
+	set(value):
+		_identity_store.session_account = value
+
+var logon_sessions: Array:
+	get:
+		return _identity_store.logon_sessions
+	set(value):
+		_identity_store.logon_sessions = value
+
+var logon_seq: int:
+	get:
+		return _identity_store.logon_seq
+	set(value):
+		_identity_store.logon_seq = value
+
+var last_auth_error: String:
+	get:
+		return _identity_store.last_auth_error
+	set(value):
+		_identity_store.last_auth_error = value
+
+var domain_groups: Array:
+	get:
+		return _identity_store.domain_groups
+	set(value):
+		_identity_store.domain_groups = value
+
+var domain_users: Array:
+	get:
+		return _identity_store.domain_users
+	set(value):
+		_identity_store.domain_users = value
+
+var domain_ous: Array:
+	get:
+		return _identity_store.domain_ous
+	set(value):
+		_identity_store.domain_ous = value
+
+var group_policies: Array:
+	get:
+		return _identity_store.group_policies
+	set(value):
+		_identity_store.group_policies = value
+
+var shares: Array:
+	get:
+		return _identity_store.shares
+	set(value):
+		_identity_store.shares = value
+
+var drive_mappings: Array:
+	get:
+		return _identity_store.drive_mappings
+	set(value):
+		_identity_store.drive_mappings = value
+
+var share_sessions: Array:
+	get:
+		return _identity_store.share_sessions
+	set(value):
+		_identity_store.share_sessions = value
+
+var share_seq: int:
+	get:
+		return _identity_store.share_seq
+	set(value):
+		_identity_store.share_seq = value
+
+var password_policy: Dictionary:
+	get:
+		return _identity_store.password_policy
+	set(value):
+		_identity_store.password_policy = value
+
+var net_subnets: Array:
+	get:
+		return _network_store.net_subnets
+	set(value):
+		_network_store.net_subnets = value
+
+var hosts: Array:
+	get:
+		return _network_store.hosts
+	set(value):
+		_network_store.hosts = value
+
+var alerts: Array:
+	get:
+		return _network_store.alerts
+	set(value):
+		_network_store.alerts = value
+
+var remote_state: Dictionary:
+	get:
+		return _network_store.remote_state
+	set(value):
+		_network_store.remote_state = value
+
+var vulnerabilities: Array:
+	get:
+		return _network_store.vulnerabilities
+	set(value):
+		_network_store.vulnerabilities = value
+
+var packet_capture: Array:
+	get:
+		return _network_store.packet_capture
+	set(value):
+		_network_store.packet_capture = value
+
+var alert_status: Dictionary:
+	get:
+		return _network_store.alert_status
+	set(value):
+		_network_store.alert_status = value
+
+var alert_owner: Dictionary:
+	get:
+		return _network_store.alert_owner
+	set(value):
+		_network_store.alert_owner = value
+
+var blocked_ips: Array:
+	get:
+		return _network_store.blocked_ips
+	set(value):
+		_network_store.blocked_ips = value
+
+var isolated_hosts: Array:
+	get:
+		return _network_store.isolated_hosts
+	set(value):
+		_network_store.isolated_hosts = value
+
+var containment_log: Array:
+	get:
+		return _network_store.containment_log
+	set(value):
+		_network_store.containment_log = value
+
+var vuln_checks: Dictionary:
+	get:
+		return _network_store.vuln_checks
+	set(value):
+		_network_store.vuln_checks = value
+
+var interfaces: Array:
+	get:
+		return _network_store.interfaces
+	set(value):
+		_network_store.interfaces = value
+
+var routes: Array:
+	get:
+		return _network_store.routes
+	set(value):
+		_network_store.routes = value
+
+var connections: Array:
+	get:
+		return _network_store.connections
+	set(value):
+		_network_store.connections = value
+
+var dns_cache: Array:
+	get:
+		return _network_store.dns_cache
+	set(value):
+		_network_store.dns_cache = value
+
+var discovered_ips: Array:
+	get:
+		return _network_store.discovered_ips
+	set(value):
+		_network_store.discovered_ips = value
+
+var machine_overrides: Dictionary:
+	get:
+		return _network_store.machine_overrides
+	set(value):
+		_network_store.machine_overrides = value
+
+var remote_sessions: Array:
+	get:
+		return _network_store.remote_sessions
+	set(value):
+		_network_store.remote_sessions = value
+
+var custom_hosts: Array:
+	get:
+		return _network_store.custom_hosts
+	set(value):
+		_network_store.custom_hosts = value
+
+var event_log: Array:
+	get:
+		return _telemetry_store.event_log
+	set(value):
+		_telemetry_store.event_log = value
+
+var event_seq: int:
+	get:
+		return _telemetry_store.event_seq
+	set(value):
+		_telemetry_store.event_seq = value
+
+var detection_rules: Array:
+	get:
+		return _telemetry_store.detection_rules
+	set(value):
+		_telemetry_store.detection_rules = value
+
+var incident_events: Array:
+	get:
+		return _telemetry_store.incident_events
+	set(value):
+		_telemetry_store.incident_events = value
+
+var _events_ready: bool:
+	get:
+		return _telemetry_store.events_ready
+	set(value):
+		_telemetry_store.events_ready = value
+
+var _events_busy: bool:
+	get:
+		return _telemetry_store.events_busy
+	set(value):
+		_telemetry_store.events_busy = value
+
+var mailbox_rules: Array:
+	get:
+		return _mailbox_store.rules
+	set(value):
+		_mailbox_store.rules = value
+
+var mailbox_consents: Array:
+	get:
+		return _mailbox_store.consents
+	set(value):
+		_mailbox_store.consents = value
+
+var mailbox_address: String:
+	get:
+		return _mailbox_store.address
+	set(value):
+		_mailbox_store.address = value
+
+var _mailbox_ready: bool:
+	get:
+		return _mailbox_store.ready
+	set(value):
+		_mailbox_store.ready = value
 
 var volume := 64
 var brightness := 80
@@ -53,13 +406,6 @@ const PRIORITY_WEIGHT := {"Low": 0.5, "Below normal": 0.75, "Normal": 1.0, "Abov
 # Bookmarks per document path, so a reader remembers where the reader left off.
 var pdf_bookmarks: Dictionary = {}
 var services: Array = []
-var net_subnets: Array = []
-var hosts: Array = []
-var alerts: Array = []
-var remote_state: Dictionary = {}
-var vulnerabilities: Array = []
-var packet_capture: Array = []
-var event_log: Array = []
 
 var apps: Array = []
 var placeholder_apps: Array = []
@@ -638,12 +984,7 @@ func recent_alerts(limit: int = 5) -> Array:
 # session state: triage, ownership, blocked addresses and isolated hosts are
 # saved by id so a reloaded shift keeps the work.
 const ALERT_STATUSES := ["New", "Investigating", "Closed", "Blocked"]
-var alert_status: Dictionary = {}
-var alert_owner: Dictionary = {}
-var blocked_ips: Array = []
-var isolated_hosts: Array = []
-var containment_log: Array = []
-var vuln_checks: Dictionary = {}
+
 
 # --- Time-based campaign ------------------------------------------------
 # One lure arrives at 11:00. If nobody warns the team or blocks the
@@ -721,7 +1062,7 @@ const DETECTION_DEFS := [
 	{"id": "dr-c2", "name": "Endpoint sensor sees command and control", "source": "EDR", "event_id": 4104, "match": "", "threshold": 1, "window": 10, "severity": "Critical"},
 	{"id": "dr-firewall", "name": "Repeated firewall denials", "source": "Firewall", "event_id": 5157, "match": "denied", "threshold": 4, "window": 60, "severity": "Medium"},
 ]
-var detection_rules: Array = []
+
 
 func _build_detection() -> void:
 	if not detection_rules.is_empty():
@@ -857,9 +1198,7 @@ func _evaluate_detection(entry: Dictionary) -> void:
 # the action that completes the condition, so no second scheduler exists.
 const EVENT_CONDITIONS := ["time", "alert_triaged", "host_isolated", "ip_blocked", "service_stopped", "account_changed", "objective_done", "event"]
 const EVENT_EFFECTS := ["mail", "alert", "packet", "log", "encrypt"]
-var incident_events: Array = []
-var _events_ready := false
-var _events_busy := false
+
 
 func _build_incident_events() -> void:
 	if _events_ready:
@@ -3004,7 +3343,7 @@ func disk_usage_bytes(path: String = "/") -> int:
 # Every subsystem writes here, so Event Viewer and Log Analyzer read one log
 # instead of each inventing their own history.
 const EVENT_MAX := 300
-var event_seq := 0
+
 
 func log_event(source: String, event_id: int, level: String, computer: String, message: String, notify: bool = false) -> Dictionary:
 	event_seq += 1
@@ -3045,9 +3384,7 @@ const ACCOUNT_TYPES := ["Administrator", "Standard"]
 const GROUP_NAMES := ["Administrators", "Users", "Remote Desktop Users", "Backup Operators", "Guests"]
 const ADMIN_PRIVILEGES := ["SeDebugPrivilege", "SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege", "SeTcbPrivilege", "SeLoadDriverPrivilege"]
 const USER_PRIVILEGES := ["SeChangeNotifyPrivilege", "SeIncreaseWorkingSetPrivilege", "SeShutdownPrivilege"]
-var accounts: Array = []
-var local_groups: Array = []
-var session_account := ""
+
 
 # Account rows are shaped in IdentityState; the defaults stay with the policy.
 func _account_seed(account_name: String, full: String, kind: String, enabled: bool, description: String, last: String, age: int, password: String = DEFAULT_PASSWORD, expires: int = PASSWORD_EXPIRY_DAYS) -> Dictionary:
@@ -3140,9 +3477,7 @@ const PASSWORD_EXPIRY_DAYS := 90
 const LOGON_FAILURE_LIMIT := 5
 const LOCKOUT_SECONDS := 180
 
-var logon_sessions: Array = []
-var logon_seq := 0
-var last_auth_error := ""
+
 
 func session_user() -> String:
 	if session_account != "" and not account_by_name(session_account).is_empty():
@@ -3448,13 +3783,10 @@ func remove_account_from_group(account_name: String, group_name: String) -> bool
 	return true
 
 # --- Network interfaces, routing and connections -------------------------
-var interfaces: Array = []
-var routes: Array = []
-var connections: Array = []
-var dns_cache: Array = []
+
 # Hosts a discovery run has found. The workstation's own range is known from
 # the previous pass; a client range stays unknown until a scan reaches it.
-var discovered_ips: Array = []
+
 
 func _build_interfaces() -> void:
 	if not interfaces.is_empty():
@@ -3657,9 +3989,7 @@ func flush_dns() -> int:
 # --- Remote machines -----------------------------------------------------
 # Each host keeps its own power, uptime and load, so a remote machine is a
 # simulated computer rather than a row in a scan table.
-var machine_overrides: Dictionary = {}
-var remote_sessions: Array = []
-var custom_hosts: Array = []
+
 
 func _host_seed(ip: String) -> int:
 	var total := 17
@@ -4121,15 +4451,7 @@ const SHARE_LEVEL_RIGHTS := {
 	"Full": ["read", "traverse", "write", "delete", "execute", "admin"],
 }
 const SHARE_ROOT := "/Shares"
-var domain_groups: Array = []
-var domain_users: Array = []
-var domain_ous: Array = []
-var group_policies: Array = []
-var shares: Array = []
-var drive_mappings: Array = []
-var share_sessions: Array = []
-var share_seq := 0
-var password_policy: Dictionary = {}
+
 
 func _file_server_host() -> Dictionary:
 	for raw in hosts:
@@ -5586,10 +5908,7 @@ func case_latest_evidence_id() -> String:
 # A pack may carry the mailbox the player has to clean up. The rule and the
 # consent become state, so removing one is a real action that survives a reload
 # instead of a scanner probe that only prints a trace.
-var mailbox_rules: Array = []
-var mailbox_consents: Array = []
-var mailbox_address := ""
-var _mailbox_ready := false
+
 
 func _build_mailbox() -> void:
 	if _mailbox_ready:
@@ -9299,21 +9618,15 @@ func _reset_session() -> void:
 	ended_processes.clear()
 	process_priorities.clear()
 	pdf_bookmarks.clear()
-	event_log = []
-	event_seq = 0
-	accounts = []
-	local_groups = []
-	interfaces = []
-	machine_overrides = {}
-	custom_hosts = []
-	remote_sessions = []
+	# Each state owner clears its own fields, so a new key added to a module is
+	# reset in the same place it is declared.
+	_telemetry_store.reset()
+	_identity_store.reset()
+	_network_store.reset()
+	_mailbox_store.reset()
 	storage_disks = []
 	storage_volumes = []
 	acl_overrides = {}
-	session_account = ""
-	logon_sessions = []
-	logon_seq = 0
-	last_auth_error = ""
 	registry = {}
 	process_runtime = {}
 	correlation_seen = {}
@@ -9346,30 +9659,6 @@ func _reset_session() -> void:
 	case_steps = {}
 	casefile_notes = []
 	_casefile_seq = 0
-	mailbox_rules = []
-	mailbox_consents = []
-	mailbox_address = ""
-	_mailbox_ready = false
-	alert_status = {}
-	alert_owner = {}
-	blocked_ips = []
-	isolated_hosts = []
-	discovered_ips = []
-	domain_groups = []
-	domain_users = []
-	domain_ous = []
-	group_policies = []
-	shares = []
-	drive_mappings = []
-	share_sessions = []
-	share_seq = 0
-	password_policy = {}
-	containment_log = []
-	vuln_checks = {}
-	detection_rules = []
-	incident_events = []
-	_events_ready = false
-	_events_busy = false
 	backup_jobs = []
 	encrypted_paths = []
 	ransomware_applied = false
@@ -9393,13 +9682,6 @@ func _reset_session() -> void:
 	web_sites = []
 	web_pages = {}
 	chat_sent = 0
-	net_subnets = []
-	hosts = []
-	alerts = []
-	vulnerabilities = []
-	packet_capture = []
-	event_log = []
-	remote_state = {}
 	system_processes = []
 	services = []
 	apps = []
@@ -9433,7 +9715,6 @@ func _reset_session() -> void:
 	induction_done = false
 	induction_dismissed = false
 	startup_disabled = {}
-	env_vars = {}
 	_root = {}
 	volume = 64
 	brightness = 80
@@ -9449,15 +9730,6 @@ func _reset_session() -> void:
 	resumed = false
 	save_issue = ""
 	save_upgraded_from = 0
-	product = "SOC Sentinel"
-	company = "VANTA Security"
-	os_name = "VANTA OS 4.7.2"
-	os_build = "Build 26200.4471"
-	local_ip = "10.20.4.17"
-	subnet_mask = "255.255.255.0"
-	gateway = "10.20.4.1"
-	dns_servers = "10.20.0.10, 10.20.0.11"
-	domain = "vanta.local"
 
 func _apply_profile(profile: Dictionary) -> void:
 	var name_text := String(profile.get("name", "Alex Johnson")).strip_edges()
@@ -9711,7 +9983,7 @@ func _migrate_step(data: Dictionary, from: int) -> void:
 			data["mailbox"] = {}
 
 func _payload() -> Dictionary:
-	return {
+	var data := {
 		"version": SAVE_VERSION,
 		"saved_at": sim_long_stamp(),
 		"profile": {"name": user_name, "role": profile_role, "mode": game_mode},
@@ -9736,26 +10008,10 @@ func _payload() -> Dictionary:
 		"report_review": _report_review.duplicate(true),
 		"case": case_steps.duplicate(true),
 		"casefile": {"notes": casefile_notes.duplicate(true), "seq": _casefile_seq},
-		"topology": {"discovered": discovered_ips.duplicate()},
-		"domain": {
-			"groups": domain_groups.duplicate(true),
-			"users": domain_users.duplicate(true),
-			"ous": domain_ous.duplicate(true),
-			"policies": group_policies.duplicate(true),
-			"shares": shares.duplicate(true),
-			"drives": drive_mappings.duplicate(true),
-			"sessions": share_sessions.duplicate(true),
-			"seq": share_seq,
-			"password": password_policy.duplicate(true),
-		},
 		"terminal": {"history": terminal_history.duplicate()},
-		"soc": {"status": alert_status.duplicate(true), "owner": alert_owner.duplicate(true), "blocked": blocked_ips.duplicate(), "isolated": isolated_hosts.duplicate(), "log": containment_log.duplicate(true), "checks": vuln_checks.duplicate(true)},
-		"detection": detection_rules.duplicate(true),
-		"incident_events": incident_events.duplicate(true),
 		"backup": {"jobs": backup_jobs.duplicate(true), "encrypted": encrypted_paths.duplicate(), "applied": ransomware_applied},
 		"cloud": {"assets": cloud.duplicate(true), "fixes": cloud_fixes.duplicate(true)},
 		"forensics": {"browser": web_history.duplicate(true), "usb": usb_history.duplicate(true), "deleted": deleted_files.duplicate(true)},
-		"mailbox": {"address": mailbox_address, "rules": mailbox_rules.duplicate(true), "consents": mailbox_consents.duplicate(true), "ready": _mailbox_ready},
 		"firewall": firewall_rules.duplicate(true),
 		"schedule": scheduled_tasks.duplicate(true),
 		"campaign": campaign.duplicate(true),
@@ -9770,21 +10026,9 @@ func _payload() -> Dictionary:
 		"tasks": tasks,
 		"web_pages": web_pages,
 		"startup": startup_disabled,
-		"remote": remote_state,
-		"events": event_log.duplicate(true),
-		"event_seq": event_seq,
-		"accounts": accounts.duplicate(true),
-		"groups": local_groups.duplicate(true),
-		"interfaces": interfaces.duplicate(true),
-		"machines": machine_overrides.duplicate(true),
-		"custom_hosts": custom_hosts.duplicate(true),
 		"acl": acl_overrides.duplicate(true),
 		"services": services.duplicate(true),
 		"registry": registry.duplicate(true),
-		"logons": logon_sessions.duplicate(true),
-		"logon_seq": logon_seq,
-		"account": session_account,
-		"remote_sessions": remote_sessions.duplicate(true),
 		"process_runtime": process_runtime.duplicate(true),
 		"denials": denial_count,
 		"notes": notes,
@@ -9816,6 +10060,13 @@ func _payload() -> Dictionary:
 		"failed_accounts": failed_accounts.duplicate(),
 		"denied_paths": denied_paths.duplicate(),
 	}
+	# Each owner writes and reads its own slice, so a key added to a module never
+	# has to be taught to this function.
+	data.merge(_identity_store.save_slice())
+	data.merge(_network_store.save_slice())
+	data.merge(_telemetry_store.save_slice())
+	data.merge(_mailbox_store.save_slice())
+	return data
 
 func _apply_saved(data: Dictionary) -> void:
 	var saved_learning = data.get("learning")
@@ -9837,16 +10088,7 @@ func _apply_saved(data: Dictionary) -> void:
 	var denied = data.get("denied_paths")
 	if typeof(denied) == TYPE_ARRAY:
 		denied_paths = (denied as Array).duplicate()
-	var mailbox_data = data.get("mailbox")
-	if typeof(mailbox_data) == TYPE_DICTIONARY and not (mailbox_data as Dictionary).is_empty():
-		var saved_mailbox: Dictionary = mailbox_data
-		mailbox_address = String(saved_mailbox.get("address", ""))
-		if typeof(saved_mailbox.get("rules")) == TYPE_ARRAY:
-			mailbox_rules = (saved_mailbox["rules"] as Array).duplicate(true)
-		if typeof(saved_mailbox.get("consents")) == TYPE_ARRAY:
-			mailbox_consents = (saved_mailbox["consents"] as Array).duplicate(true)
-		# The saved lists are the live ones; do not seed them again from the pack.
-		_mailbox_ready = bool(saved_mailbox.get("ready", true))
+	_mailbox_store.apply_slice(data)
 	var forensics_data = data.get("forensics")
 	if typeof(forensics_data) == TYPE_DICTIONARY:
 		var saved_browser = (forensics_data as Dictionary).get("browser")
@@ -9930,60 +10172,22 @@ func _apply_saved(data: Dictionary) -> void:
 		var saved_history = (terminal_data as Dictionary).get("history")
 		if typeof(saved_history) == TYPE_ARRAY:
 			terminal_history = (saved_history as Array).duplicate()
-	var topology_data = data.get("topology")
-	if typeof(topology_data) == TYPE_DICTIONARY:
-		var found = (topology_data as Dictionary).get("discovered")
-		if typeof(found) == TYPE_ARRAY:
-			discovered_ips = (found as Array).duplicate()
-	var domain_data = data.get("domain")
-	if typeof(domain_data) == TYPE_DICTIONARY:
-		var saved_domain: Dictionary = domain_data
-		if typeof(saved_domain.get("groups")) == TYPE_ARRAY and not (saved_domain["groups"] as Array).is_empty():
-			domain_groups = (saved_domain["groups"] as Array).duplicate(true)
-		if typeof(saved_domain.get("users")) == TYPE_ARRAY and not (saved_domain["users"] as Array).is_empty():
-			domain_users = (saved_domain["users"] as Array).duplicate(true)
-		if typeof(saved_domain.get("ous")) == TYPE_ARRAY and not (saved_domain["ous"] as Array).is_empty():
-			domain_ous = (saved_domain["ous"] as Array).duplicate(true)
-		if typeof(saved_domain.get("policies")) == TYPE_ARRAY and not (saved_domain["policies"] as Array).is_empty():
-			group_policies = (saved_domain["policies"] as Array).duplicate(true)
-		if typeof(saved_domain.get("shares")) == TYPE_ARRAY and not (saved_domain["shares"] as Array).is_empty():
-			shares = (saved_domain["shares"] as Array).duplicate(true)
-		if typeof(saved_domain.get("drives")) == TYPE_ARRAY:
-			drive_mappings = (saved_domain["drives"] as Array).duplicate(true)
-		if typeof(saved_domain.get("sessions")) == TYPE_ARRAY:
-			share_sessions = (saved_domain["sessions"] as Array).duplicate(true)
-		share_seq = int(saved_domain.get("seq", 0))
-		if typeof(saved_domain.get("password")) == TYPE_DICTIONARY:
-			password_policy = (saved_domain["password"] as Dictionary).duplicate(true)
-	var soc_data = data.get("soc")
-	if typeof(soc_data) == TYPE_DICTIONARY:
-		var soc: Dictionary = soc_data
-		var status_map = soc.get("status")
-		if typeof(status_map) == TYPE_DICTIONARY:
-			alert_status = (status_map as Dictionary).duplicate(true)
-		var owner_map = soc.get("owner")
-		if typeof(owner_map) == TYPE_DICTIONARY:
-			alert_owner = (owner_map as Dictionary).duplicate(true)
-		var blocked = soc.get("blocked")
-		if typeof(blocked) == TYPE_ARRAY:
-			blocked_ips = (blocked as Array).duplicate()
-		var isolated = soc.get("isolated")
-		if typeof(isolated) == TYPE_ARRAY:
-			isolated_hosts = (isolated as Array).duplicate()
-		var contained = soc.get("log")
-		if typeof(contained) == TYPE_ARRAY:
-			containment_log = (contained as Array).duplicate(true)
-		var checks = soc.get("checks")
-		if typeof(checks) == TYPE_DICTIONARY:
-			vuln_checks = (checks as Dictionary).duplicate(true)
-	var saved_detection = data.get("detection")
-	if typeof(saved_detection) == TYPE_ARRAY and not (saved_detection as Array).is_empty():
-		var rules: Array = []
-		for raw in (saved_detection as Array):
-			if typeof(raw) == TYPE_DICTIONARY:
-				rules.append((raw as Dictionary).duplicate(true))
-		if not rules.is_empty():
-			detection_rules = rules
+	_identity_store.apply_slice(data)
+	_network_store.apply_slice(data)
+	_telemetry_store.apply_slice(data)
+	# A remote tree's paths and the online check use rules that stay in OSState,
+	# so they run once the raw rows are in their owner.
+	for key in remote_state.keys():
+		var remote_entry: Dictionary = remote_state[key]
+		if typeof(remote_entry.get("root")) == TYPE_DICTIONARY:
+			_repath(remote_entry["root"])
+	if typeof(data.get("remote_sessions")) == TYPE_ARRAY:
+		var online_sessions: Array = []
+		for raw in remote_sessions:
+			if typeof(raw) == TYPE_DICTIONARY and machine_online(String((raw as Dictionary).get("ip", ""))):
+				online_sessions.append(raw)
+		remote_sessions = online_sessions
+	_merge_custom_hosts()
 	var backup_data = data.get("backup")
 	if typeof(backup_data) == TYPE_DICTIONARY:
 		var saved_backup: Dictionary = backup_data
@@ -10009,17 +10213,9 @@ func _apply_saved(data: Dictionary) -> void:
 	if typeof(saved_pack_events) == TYPE_ARRAY and not (saved_pack_events as Array).is_empty():
 		# The pack owns the event list, the save owns which ones already ran, so
 		# a pack that gained an event after the save still carries it.
-		var fired_ids: Dictionary = {}
-		for raw in (saved_pack_events as Array):
-			if typeof(raw) == TYPE_DICTIONARY:
-				var saved_event: Dictionary = raw
-				if bool(saved_event.get("fired", false)):
-					fired_ids[String(saved_event.get("id", ""))] = true
+		var fired_ids := _telemetry_store.fired_ids_from_save(data)
 		_build_incident_events()
-		for raw in incident_events:
-			var event: Dictionary = raw
-			if fired_ids.has(String(event.get("id", ""))):
-				event["fired"] = true
+		_telemetry_store.restore_fired(fired_ids)
 	_index_alerts()
 	var saved_rules = data.get("firewall")
 	if typeof(saved_rules) == TYPE_ARRAY and not (saved_rules as Array).is_empty():
@@ -10103,85 +10299,6 @@ func _apply_saved(data: Dictionary) -> void:
 	var st = data.get("startup")
 	if typeof(st) == TYPE_DICTIONARY:
 		startup_disabled = (st as Dictionary).duplicate(true)
-	var rs = data.get("remote")
-	if typeof(rs) == TYPE_DICTIONARY:
-		remote_state = {}
-		var saved_remote: Dictionary = rs
-		for key in saved_remote.keys():
-			var entry = saved_remote[key]
-			if typeof(entry) != TYPE_DICTIONARY:
-				continue
-			var root = (entry as Dictionary).get("root")
-			if typeof(root) != TYPE_DICTIONARY:
-				continue
-			var copy: Dictionary = (entry as Dictionary).duplicate(true)
-			_repath(copy["root"])
-			remote_state[String(key)] = copy
-	var ev_log = data.get("events")
-	if typeof(ev_log) == TYPE_ARRAY:
-		var saved_events: Array = []
-		for raw in ev_log:
-			if typeof(raw) != TYPE_DICTIONARY:
-				continue
-			saved_events.append((raw as Dictionary).duplicate(true))
-		event_log = saved_events
-		event_seq = maxi(int(data.get("event_seq", event_log.size())), event_log.size())
-	# Saves written before credentials existed still have to sign in, so missing
-	# account fields and nested-group parents fall back to the seeded template.
-	var account_templates: Dictionary = {}
-	for raw in accounts:
-		var seeded: Dictionary = raw
-		account_templates[String(seeded["name"])] = seeded.duplicate(true)
-	var group_templates: Dictionary = {}
-	for raw in local_groups:
-		var seeded_group: Dictionary = raw
-		group_templates[String(seeded_group["name"])] = seeded_group.duplicate(true)
-	var accts = data.get("accounts")
-	if typeof(accts) == TYPE_ARRAY and not (accts as Array).is_empty():
-		var saved_accounts: Array = []
-		for raw in accts:
-			if typeof(raw) != TYPE_DICTIONARY:
-				continue
-			var copy: Dictionary = (raw as Dictionary).duplicate(true)
-			var template: Dictionary = account_templates.get(String(copy.get("name", "")), {})
-			for key in template.keys():
-				if not copy.has(key):
-					copy[key] = template[key]
-			if String(copy.get("password", "")) == "" and bool(copy.get("enabled", true)):
-				copy["password"] = DEFAULT_PASSWORD
-			saved_accounts.append(copy)
-		if not saved_accounts.is_empty():
-			accounts = saved_accounts
-	var grps = data.get("groups")
-	if typeof(grps) == TYPE_ARRAY and not (grps as Array).is_empty():
-		var saved_groups: Array = []
-		for raw in grps:
-			if typeof(raw) != TYPE_DICTIONARY:
-				continue
-			var copy: Dictionary = (raw as Dictionary).duplicate(true)
-			var template: Dictionary = group_templates.get(String(copy.get("name", "")), {})
-			for key in template.keys():
-				if not copy.has(key):
-					copy[key] = template[key]
-			saved_groups.append(copy)
-		if not saved_groups.is_empty():
-			local_groups = saved_groups
-	var ifs = data.get("interfaces")
-	if typeof(ifs) == TYPE_ARRAY and not (ifs as Array).is_empty():
-		var saved_ifaces: Array = []
-		for raw in ifs:
-			if typeof(raw) != TYPE_DICTIONARY:
-				continue
-			saved_ifaces.append((raw as Dictionary).duplicate(true))
-		if not saved_ifaces.is_empty():
-			interfaces = saved_ifaces
-	var machines_saved = data.get("machines")
-	if typeof(machines_saved) == TYPE_DICTIONARY:
-		machine_overrides = (machines_saved as Dictionary).duplicate(true)
-	var custom_saved = data.get("custom_hosts")
-	if typeof(custom_saved) == TYPE_ARRAY:
-		custom_hosts = (custom_saved as Array).duplicate(true)
-		_merge_custom_hosts()
 	var acl_saved = data.get("acl")
 	if typeof(acl_saved) == TYPE_DICTIONARY:
 		acl_overrides = (acl_saved as Dictionary).duplicate(true)
@@ -10200,31 +10317,6 @@ func _apply_saved(data: Dictionary) -> void:
 	var reg_saved = data.get("registry")
 	if typeof(reg_saved) == TYPE_DICTIONARY and not (reg_saved as Dictionary).is_empty():
 		registry = (reg_saved as Dictionary).duplicate(true)
-	var logons_saved = data.get("logons")
-	if typeof(logons_saved) == TYPE_ARRAY:
-		var saved_logons: Array = []
-		for raw in logons_saved:
-			if typeof(raw) != TYPE_DICTIONARY:
-				continue
-			var session: Dictionary = (raw as Dictionary).duplicate(true)
-			if String(session.get("account", "")) != "":
-				saved_logons.append(session)
-		logon_sessions = saved_logons
-		logon_seq = maxi(int(data.get("logon_seq", saved_logons.size())), saved_logons.size())
-	var saved_account = String(data.get("account", ""))
-	if saved_account != "" and not account_by_name(saved_account).is_empty():
-		session_account = String(account_by_name(saved_account)["name"])
-	var remote_saved = data.get("remote_sessions")
-	if typeof(remote_saved) == TYPE_ARRAY:
-		var saved_remote_sessions: Array = []
-		for raw in remote_saved:
-			if typeof(raw) != TYPE_DICTIONARY:
-				continue
-			var entry: Dictionary = (raw as Dictionary).duplicate(true)
-			var ip := String(entry.get("ip", ""))
-			if ip != "" and machine_online(ip):
-				saved_remote_sessions.append(entry)
-		remote_sessions = saved_remote_sessions
 	var runtime_saved = data.get("process_runtime")
 	if typeof(runtime_saved) == TYPE_DICTIONARY:
 		for key in (runtime_saved as Dictionary).keys():

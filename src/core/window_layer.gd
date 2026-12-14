@@ -685,7 +685,10 @@ func _pick_active() -> void:
 	_active = null
 	for i in range(_windows.size() - 1, -1, -1):
 		var w = _windows[i]
-		if is_instance_valid(w) and w.visible and w.desktop == current_desktop:
+		# A minimized window is still visible until its animation ends, so the
+		# focus must not land on it: otherwise the taskbar keeps its light wash
+		# after the player minimizes the focused app.
+		if is_instance_valid(w) and w.visible and not w.minimized and w.desktop == current_desktop:
 			_active = w
 			break
 	for w in _windows:

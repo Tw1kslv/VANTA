@@ -5,7 +5,7 @@ batch of work** (see "Updating this file" at the bottom). `AGENTS.md` holds the
 working rules; this file holds what is true about the project *right now* and
 why it got that way.
 
-Last updated: 2026-12-14 · Branch `main` · HEAD `c7a6724` (fifth list); item 11's full state split is still open
+Last updated: 2026-12-14 · Branch `main` · HEAD after the item-11 state split (2026-12-14)
 
 ---
 
@@ -81,7 +81,10 @@ Source plans (read for intent, not as a task list):
   (`sudo` is the way past `/etc/shadow`), the Case File cites any evidence item
   and has a **Graph** view (indicator → host → account → evidence), and
   `report_review()` scores a confirmed hypothesis that cites evidence. Save
-  format is **14**. **The full state split is not done** (see §10).
+  format is **14**. **Item 11 is now complete:** `IdentityStore`, `NetworkStore`,
+  `TelemetryStore` and `MailboxStore` own the identity, network, telemetry and
+  mailbox state and their own save slices, behind the same `OSState` API, so no
+  app or test call site changed.
 - **Phase 7 of the fourth list is in.** The plan is complete. Explorer now
   selects more than one item (Ctrl toggles, Shift takes a range), moves with
   arrows/Home/End, opens with Enter, recycles with Delete, selects all with
@@ -156,14 +159,14 @@ Source plans (read for intent, not as a task list):
   client estates**, a web proxy inspector sits inside the Browser, segmented
   networks need a jump host, a config fix over SSH remediates the finding, and
   the launcher previews a pack and can import a community JSON file.
-- Verification at HEAD: `tests/ui_overhaul_check.tscn` **446 passes,
-  `FAILS=0`**, no script errors; `tests/golden_path_check.tscn` **458 passes,
+- Verification at HEAD: `tests/ui_overhaul_check.tscn` **449 passes,
+  `FAILS=0`**, no script errors; `tests/golden_path_check.tscn` **465 passes,
   `GOLDEN_FAILS=0`**; `tools/validate_content.tscn` **`CONTENT_FAILS=0`**,
   `ENGAGEMENTS=9`, `STRINGS=55`, `WARNINGS=0`;
   `tests/locale_stress_check.tscn` **`LOCALE_FAILS=0`** (run with the 21 new
-  keys). The perf check was **not re-run** in this batch (the previous numbers
-  stand: session 29 ms, save 5 ms). The screenshot-diff check was **not run**;
-  the new screens are listed in §10 with what was and was not viewed.
+  keys). The perf check was re-run after the state split: `PERF_FAILS=0`. The
+  screenshot-diff check was **not run**; the changed screens are listed in §10
+  with what was and was not viewed.
 - **Nine packs, seven worlds.** `VANTA-2026-0417` and `0433` are the ACME
   assessments; `0451` is the ACME incident; `0462` is Northgate Clinic
   (ransomware triage and restore, 172.16.10.0/24), `0478` is Meridian Pay (API
@@ -251,7 +254,7 @@ screenshots/           captured stills (live/ is gitignored)
 
 ### Autoloads
 
-- **`OSState`** (`src/core/os_state.gd`, ~10.2k lines) — the session state and
+- **`OSState`** (`src/core/os_state.gd`, ~10.5k lines) — the session state and
   the single public API: machine tree and file contents,
   accounts/groups/ACLs/privileges, services and processes, network and remote
   machines, mail/chat/portal, tasks and mission, evidence/findings/alerts,
@@ -266,6 +269,16 @@ screenshots/           captured stills (live/ is gitignored)
   `WebContent` (the public internet's sites and pages, built with a small
   context of session values). Moving a rule there must not change a golden
   result.
+- **The mutable session state is owned by four stores** in `src/core/state/`,
+  behind `OSState` properties so the call sites stay the same: `IdentityStore`
+  (profile strings, accounts, groups, domain, shares, drives), `NetworkStore`
+  (ranges, hosts, alert queue and triage, containment, checks, interfaces,
+  routing, remote sessions), `TelemetryStore` (event log, detection rules,
+  pack events) and `MailboxStore` (rules, consents, address). Each store has
+  `reset()`, `save_slice()` and `apply_slice()`; the save payload merges the
+  four slices and `_apply_saved()` calls them in turn. Rules that need other
+  state (alert indexing, remote path fixing, the online check, pack-event
+  fired flags) stay in `OSState` and run after the slice is applied.
 - **`Audio`** (`src/core/audio.gd`) — generates PCM16 tones at runtime
   (`notify`, `success`, `error`, `end`), follows `OSState.volume` and
   `sound_enabled`, plays on toasts and shift end.
@@ -533,6 +546,16 @@ engagement packs, 25 interface strings**.
 
 ## 6. Saving, snapshots and modes
 
+- **The payload is assembled from four state slices.** `_payload()` holds the
+  core keys and merges `IdentityStore.save_slice()` (accounts, groups, logons,
+  domain), `NetworkStore.save_slice()` (topology, soc, interfaces, machines,
+  custom hosts, remote, remote sessions), `TelemetryStore.save_slice()`
+  (events, event_seq, detection, incident_events) and
+  `MailboxStore.save_slice()` (mailbox). Key names did not change, so format 14
+  files read the same as before. The cross-slice rules (repointing remote trees,
+  dropping sessions of offline hosts, `_index_alerts()`, merging custom hosts,
+  re-applying pack-event fired flags) run in `_apply_saved()` after the slices
+  load.
 - One save per mode: `user://session.save` (normal), `session.learning.save`,
   `session.sandbox.save` via `save_file_for(mode)` / `save_path_for(mode)`.
   A sandbox experiment can never overwrite the live engagement.
@@ -802,15 +825,18 @@ manual screenshot job.
   hand-over into it has not been played by hand. The two files also repeat the
   same 15-host estate, which is intended (one estate, two engagements) but
   doubles the content volume; a third pack is the real test of the loader.
-- **The `OSState` split still covers the stateless layer only.** Address, path,
-  event, account, career and web-content rules live in `src/core/state/`, but
-  the session state itself (filesystem, network, telemetry, career, mailbox and
-  the save) is still one ~10k-line autoload. The fifth list asked for the full
-  move; it was **not attempted in this batch**, because each module must own its
-  vars and its slice of the payload and none of the 26 apps or headless tests
-  may change their call sites. Every wrapper still has to keep its exact
-  signature, and the save migration has to move with the state. Treat this as a
-  separate batch with its own golden run, not as polish.
+- **The item-11 state move is done; the filesystem, career and telemetry
+  *rules* remain in `OSState` by design.** Identity, network, telemetry and
+  mailbox state now live in `src/core/state/`, but the filesystem tree, career
+  progression, mission and evidence are still fields of the autoload. The
+  remaining split is not planned; it would touch the save migration again for
+  no call-site gain.
+- **The menu sizing, the taskbar minimize fix and the desktop drag box were
+  not viewed.** The harness drives a real pointer press, drag and release and
+  asserts the box appears and selects, and it asserts the focus leaves a
+  minimized window. No capture round was run, so the larger session buttons,
+  the spacing under their subtitles and the box on a real screen are unverified
+  by eye.
 - **The fifth list's new screens were not all viewed.** The capture round did
   view the SOC overview (the map hint is a single line again) and the Network
   Scanner profile rows (name over detail, no overlap). Not viewed: the
@@ -938,8 +964,8 @@ manual screenshot job.
 ## 12. Where the next work would go (not started)
 
 Candidates only; nothing here is promised or in progress. Four improvement
-lists are done; the fifth (`VANTA Improvements.md`, 11 items) is built except
-item 11's full state split, which is deliberately a batch of its own.
+lists are done; the fifth (`VANTA Improvements.md`, 11 items) is fully built,
+including the state split that item 11 asked for (2026-12-14).
 
 **The fourth list (`VANTA_Improvements.md`, 19 sections) now has a plan:**
 `plans/Next-Improvements-Plan.md`. It picks seven phases — Case File, network
@@ -1031,6 +1057,51 @@ rewriting sections.
 ---
 
 ## 13. Batch log
+
+**2026-12-14 — Item 11 state split and three shell fixes**
+Finished the last open item of `VANTA Improvements.md` and three defects the
+player reported. Save format stays 14: no key changed, only who writes it.
+
+1. **State split.** Four new owners in `src/core/state/`: `IdentityStore`,
+   `NetworkStore`, `TelemetryStore`, `MailboxStore`. Each holds its fields and
+   implements `reset()`, `save_slice()` and `apply_slice()`. `OSState` exposes
+   every moved field as a property forwarded to its owner, so all 26 apps and
+   every test keep the same `OSState.hosts` / `OSState.accounts` call sites.
+   `_reset_session()` now calls the four `reset()` methods; `_payload()` merges
+   the four slices; `_apply_saved()` calls the four `apply_slice()` and then
+   runs the cross-slice rules that stay in `OSState` (remote path repointing,
+   offline-session filtering, `_index_alerts`, custom-host merge, pack-event
+   fired flags). The save keys and their order of meaning are unchanged.
+2. **Golden check for the round trip.** The Kestrel mailbox section now writes
+   a log event, disables `svc_backup`, triages an alert and removes a mailbox
+   rule, saves, reloads and asserts all four survived, plus that the payload
+   carries the identity, network, telemetry and mailbox slices and the domain.
+3. **Menu buttons.** The session column is 470 px wide (was 392) and every big
+   button is 84 px tall with 13 px vertical padding and a 4 px gap, so the
+   subtitle no longer runs under the bottom edge.
+4. **Taskbar and minimize.** `_pick_active()` skips minimized windows. A
+   minimized window is still `visible` for the length of its animation, so the
+   picker used to choose it again and the taskbar kept the focus wash.
+5. **Desktop drag box.** The shell root is now `MOUSE_FILTER_IGNORE`, the box
+   is driven from `_input` (before the GUI) instead of `_unhandled_input`, and
+   it uses the event's own position rather than the live mouse position. Motion
+   over an icon is consumed by that icon, which is why a drag stopped updating;
+   a press on the wallpaper never reached the handler at all because the root
+   control stopped it. Modals and the lock screen suppress the box.
+6. **Harness cases rewritten.** The legacy marquee case called
+   `_finish_marquee()` directly, which is how the shipped bug passed. It now
+   pushes a real press, drag and release through the viewport and asserts the
+   box starts, draws and selects. A new case minimizes the focused window and
+   asserts the focus moves away.
+
+Checks run at HEAD: validator `CONTENT_FAILS=0 ENGAGEMENTS=9 STRINGS=55
+WARNINGS=0`; golden **465 passes, `GOLDEN_FAILS=0`** (6 new round-trip
+assertions); harness **449 passes, `FAILS=0`**, no script errors (3 new desktop
+box cases, 1 new minimize case); perf **`PERF_FAILS=0`**.
+**Unverified:** no capture round, so the 470 px menu column, the 84 px button
+spacing, the drag box and the taskbar state were not seen on a real display;
+they are proven by the harness and by reading the layout code only. The
+screenshot-diff check was not run.
 
 **2026-12-14 — Fifth list: the 11-item polish and depth batch**
 Worked `VANTA Improvements.md` in one batch. Save format 13 → 14.

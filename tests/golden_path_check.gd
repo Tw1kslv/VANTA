@@ -660,12 +660,25 @@ func _ready() -> void:
 	_check(OSState.mailbox_delete_rule(rule_id).contains("already"), "a removed rule cannot be removed twice")
 	_check(OSState.mailbox_revoke_consent(consent_id).contains("revoked"), "the OAuth consent can be revoked")
 	_check(OSState.objective_done("t4", 0), "revoking the consent closes its objective")
+	# Item 11: one round trip now crosses all four state owners. Each one is
+	# changed through the public API, saved and read back through the same API.
+	OSState.log_event("Endpoint", 9001, "Info", OSState.machine_name, "Round-trip marker written before the save.")
+	_check(OSState.set_account_enabled("svc_backup", false), "an account can be disabled for the round trip")
+	var triaged_id := String((OSState.alerts[0] as Dictionary)["id"])
+	_check(OSState.triage_alert(triaged_id, "Investigating"), "an alert can be triaged for the round trip")
+	var events_before := OSState.event_log.size()
+	var round_trip_payload := OSState._payload()
+	_check(round_trip_payload.has("accounts") and round_trip_payload.has("soc") and round_trip_payload.has("events") and round_trip_payload.has("mailbox"), "the save carries the identity, network, telemetry and mailbox slices")
 	_check(OSState.save_game(), "the mailbox state saves")
 	OSState.session_ready = false
 	_check(OSState.load_game(), "the mailbox save loads")
 	var reloaded_mailbox := OSState.mailbox_state()
 	_check(bool(((reloaded_mailbox["rules"] as Array)[0] as Dictionary).get("deleted", false)), "a removed rule stays removed after a reload")
 	_check(bool(((reloaded_mailbox["consents"] as Array)[0] as Dictionary).get("revoked", false)), "a revoked consent stays revoked after a reload")
+	_check(not bool(OSState.account_by_name("svc_backup").get("enabled", true)), "a disabled account survives the round trip")
+	_check(String(OSState.alert_status.get(triaged_id, "")) == "Investigating", "a triaged alert survives the round trip")
+	_check(OSState.event_log.size() == events_before, "the event log survives the round trip")
+	_check(not OSState.domain_groups.is_empty() and not OSState.shares.is_empty(), "the domain slice survives the round trip")
 
 	# A second world: isolating the insider host answers with its own event.
 	OSState.discard_save()

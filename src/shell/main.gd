@@ -85,6 +85,10 @@ func _ready() -> void:
 	OSState.ensure_session()
 	get_tree().auto_accept_quit = false
 	theme = Ui.theme()
+	# The shell root must not swallow the wallpaper click: a mouse STOP control
+	# under the cursor eats the event before the unhandled-input handler can
+	# start the desktop selection box. Children keep their own filters.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_background()
 	_build_marquee()
 	_build_desktop_icons()
@@ -2160,21 +2164,6 @@ func _build_marquee() -> void:
 	_marquee.visible = false
 	add_child(_marquee)
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		var mb := event as InputEventMouseButton
-		if mb.pressed:
-			get_tree().call_group("desktop_icons", "clear_selection")
-			if _desktop_clickable(get_global_mouse_position()):
-				_marquee_origin = get_global_mouse_position()
-				_marquee_on = true
-				_marquee.visible = false
-				if windows != null:
-					windows.deactivate()
-		elif _marquee_on:
-			_finish_marquee(get_global_mouse_position())
-	elif event is InputEventMouseMotion and _marquee_on:
-		_update_marquee(get_global_mouse_position())
 
 # True only for a point on the wallpaper: no window, no shell flyout and no
 # desktop shortcut under it.
@@ -2231,6 +2220,23 @@ func _input(event: InputEvent) -> void:
 			_wake()
 			get_viewport().set_input_as_handled()
 		return
+	# The box is driven here, before the GUI, because a motion event over an
+	# icon is consumed by that icon and would stop updating the rectangle. The
+	# event's own position is used because that is the point the player clicked.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var box_click := event as InputEventMouseButton
+		if box_click.pressed:
+			var tree := get_tree()
+			var blocked := not tree.get_nodes_in_group("modal").is_empty() or not tree.get_nodes_in_group("lock_screen").is_empty()
+			if not blocked and _desktop_clickable(box_click.position):
+				_marquee_origin = box_click.position
+				_marquee_on = true
+				if _marquee != null:
+					_marquee.visible = false
+		elif _marquee_on:
+			_finish_marquee(box_click.position)
+	elif event is InputEventMouseMotion and _marquee_on:
+		_update_marquee((event as InputEventMouseMotion).position)
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		get_tree().call_group("desktop_icons", "clear_selection")
 		if windows != null and _desktop_clickable(get_global_mouse_position()):
